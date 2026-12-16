@@ -1,0 +1,25 @@
+{
+  "name": "11",
+  "saved_at": "2026-11-13T10:34:41.626732",
+  "symbol": "ETHUSDT",
+  "interval": "5min",
+  "start_date": null,
+  "end_date": null,
+  "initial_capital": 100.0,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 13,
+  "position_size": 0.4,
+  "stop_loss_pct": 19.5,
+  "take_profit_pct": 27.5,
+  "data_limit": 100000,
+  "strategy_display": "MACD趋势策略",
+  "strategy": "MACDStrategy",
+  "strategy_params": {
+    "trade_mode": "both",
+    "hist_filter": 7.0,
+    "fast_period": 5,
+    "slow_period": 22,
+    "signal_period": 7
+  }
+}

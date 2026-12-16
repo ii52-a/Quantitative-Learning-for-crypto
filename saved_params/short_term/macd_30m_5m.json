@@ -1,0 +1,31 @@
+{
+  "name": "MACD 30＋5提前确认",
+  "saved_at": "2026-11-13T03:58:02.727158+00:00",
+  "symbol": "ETHUSDT",
+  "interval": "5min",
+  "strategy": "MACD30FiveStrategy",
+  "strategy_display": "MACD 30＋5提前确认",
+  "strategy_params": {
+    "trade_mode": "both",
+    "fast_period": 12,
+    "slow_period": 26,
+    "signal_period": 9,
+    "confirm_bars": 2,
+    "hist_filter": 0.0
+  },
+  "initial_capital": 10000,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 1,
+  "position_size": 0.1,
+  "stop_loss_pct": 0.5,
+  "take_profit_pct": 1.5,
+  "data_limit": 10000,
+  "reference_metadata": {
+    "classification": "custom_research_candidate",
+    "validation_status": "not_performance_validated",
+    "backtest_only": true,
+    "description": "用已收盘30分钟EMA状态预览当前30分钟HIST，连续两根已收盘5分钟同侧确认；次根开盘执行",
+    "performance_claim": null
+  }
+}

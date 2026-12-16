@@ -1,0 +1,39 @@
+{
+  "name": "中频趋势回踩 · 30分钟趋势＋5分钟入场 · 待验证",
+  "saved_at": "2026-11-13T03:29:58.022Z",
+  "symbol": "ETHUSDT",
+  "interval": "5min",
+  "initial_capital": 10000,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 1,
+  "position_size": 0.1,
+  "stop_loss_pct": 0,
+  "take_profit_pct": 0,
+  "data_limit": 10000,
+  "strategy_display": "中频趋势回踩（30分钟＋5分钟）",
+  "strategy": "MediumFrequencyPullbackStrategy",
+  "strategy_params": {
+    "trade_mode": "both",
+    "trend_fast": 20,
+    "trend_slow": 60,
+    "slope_bars": 3,
+    "entry_ema": 20,
+    "pullback_bars": 3,
+    "breakout_bars": 3,
+    "atr_period": 14,
+    "stop_atr": 1.5,
+    "trail_activation_r": 1.5,
+    "trail_atr": 2.5,
+    "max_hold_bars": 144
+  },
+  "reference_metadata": {
+    "classification": "custom_research_candidate",
+    "validation_status": "not_performance_validated",
+    "backtest_only": true,
+    "description": "30分钟EMA20/60及慢线3根斜率决定方向；此前3根5分钟K线触及EMA20后，本根收盘突破此前3根高点（空头对称），下一根开盘加滑点成交；不加仓。",
+    "risk_rules": "以信号时5分钟ATR14的1.5倍作为初始距离，相对实际入场价设止损；最高浮盈达到1.5R后，按持仓后最高/最低价与当前ATR的2.5倍移动止损，只收紧且次根生效；收盘已越过新止损时次根开盘退出；30分钟趋势失效或持仓12小时退出。ATR使用14根真实波幅简单均值，与本项目ATR一致。",
+    "implementation_notes": "仅使用已收盘且连续的六根5分钟K线更新30分钟趋势。5分钟为必选执行周期。第一版不启用ADX过滤。普通回测、独立测试、参数探索可用；尚不支持实盘。费用、币种、仓位为本地研究假设。",
+    "performance_claim": null
+  }
+}

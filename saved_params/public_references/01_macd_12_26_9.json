@@ -1,0 +1,39 @@
+{
+  "name": "公开参考 · MACD经典12-26-9 · 待验证",
+  "saved_at": "2026-11-13T03:06:50.976Z",
+  "symbol": "ETHUSDT",
+  "interval": "30min",
+  "initial_capital": 10000,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 1,
+  "position_size": 0.1,
+  "stop_loss_pct": 0,
+  "take_profit_pct": 0,
+  "data_limit": 10000,
+  "strategy_display": "MACD趋势策略",
+  "strategy": "MACDStrategy",
+  "strategy_params": {
+    "trade_mode": "long_only",
+    "hist_filter": 0,
+    "fast_period": 12,
+    "slow_period": 26,
+    "signal_period": 9
+  },
+  "reference_metadata": {
+    "retrieved_on": "2026-11-13",
+    "classification": "public_indicator_settings_local_strategy",
+    "validation_status": "not_backtested",
+    "performance_claim": null,
+    "description": "趋势跟踪参考；震荡期间可能反复交易。",
+    "sources": [
+      {
+        "title": "Fidelity — MACD",
+        "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/macd",
+        "supports": "MACD 快线12、慢线26、信号线9；MACD线与信号线交叉的解释。"
+      }
+    ],
+    "implementation_note": "当前引擎按HIST从非正转正开多、从非负转负平多；HIST=DIF-DEA。方向long_only和过滤值0为本地配置选择。",
+    "local_assumptions": "ETHUSDT、30分钟、10000根、初始资金10000、1倍杠杆、10%仓位为统一对照选择，未获来源针对该币种/周期的推荐；手续费每次成交0.04%、滑点0.01%为本地回测假设，需按实际账户调整；不设额外固定止盈止损，使用策略信号退出。"
+  }
+}

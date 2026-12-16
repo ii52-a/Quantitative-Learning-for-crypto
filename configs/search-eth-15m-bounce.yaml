@@ -1,0 +1,22 @@
+study_id: eth-15m-bounce-final
+origin: agent
+hypothesis: "Final positive-validation oversold bounce strategy from eth-15m-bounce-c: 15m RSI(10) crosses up 18 above lower Bollinger band (22, 1.5), exit RSI>72 or close crosses below EMA5; 2x leverage, fee 0.0004, slippage 2bps"
+market: {dataset: eth-perp, interval: 15m, version: "2481149e3b0025028b71a8a15709527f19cd2ab4a975677d29ddfa7b6da6966f", start: 1784592000000}
+costs: {leverage: 2, fee_rate: 0.0004, slippage_bps: 2}
+split: {train: 6000, validation: 1500, folds: 3, test: 3500}
+method: grid
+seed: 1
+budget: 1
+min_trades: 2
+drawdown_weight: 0.75
+strategy:
+  entry:
+    op: all
+    rules:
+      - {op: cross_up, left: {indicator: rsi, period: 10}, right: 18.0}
+      - {op: gt, left: {indicator: close}, right: {indicator: bb_lower, period: 22, deviations: 1.5}}
+  exit:
+    op: any
+    rules:
+      - {op: gt, left: {indicator: rsi, period: 10}, right: 72.0}
+      - {op: cross_down, left: {indicator: close}, right: {indicator: ema, period: 5}}

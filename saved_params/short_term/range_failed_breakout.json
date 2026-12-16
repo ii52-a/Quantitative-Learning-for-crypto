@@ -1,0 +1,39 @@
+{
+  "name": "短线·区间假突破收回",
+  "saved_at": "2026-11-13T03:58:02.730668+00:00",
+  "symbol": "ETHUSDT",
+  "interval": "1min",
+  "strategy": "FailedBreakoutStrategy",
+  "strategy_display": "短线·区间假突破收回",
+  "strategy_params": {
+    "trade_mode": "both",
+    "trend_fast": 20,
+    "trend_slow": 60,
+    "lookback": 20,
+    "atr_period": 14,
+    "stop_buffer_atr": 0.2,
+    "min_stop_atr": 0.8,
+    "max_stop_pct": 0.35,
+    "reward_r": 3.0,
+    "min_net_rr": 1.5,
+    "no_progress_bars": 3,
+    "progress_r": 0.5,
+    "max_hold_bars": 15,
+    "cooldown_bars": 5
+  },
+  "initial_capital": 10000,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 1,
+  "position_size": 0.1,
+  "stop_loss_pct": 0,
+  "take_profit_pct": 0,
+  "data_limit": 10000,
+  "reference_metadata": {
+    "classification": "custom_research_candidate",
+    "validation_status": "not_performance_validated",
+    "backtest_only": true,
+    "description": "5分钟均线接近时等待1分钟区间假突破并收回；止损放假突破极值外，区间另一端必须容纳目标",
+    "performance_claim": null
+  }
+}

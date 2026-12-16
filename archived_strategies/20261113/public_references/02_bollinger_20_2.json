@@ -1,0 +1,36 @@
+{
+  "name": "公开参考 · 布林带经典20-2 · 待验证",
+  "saved_at": "2026-11-13T03:06:50.993Z",
+  "symbol": "ETHUSDT",
+  "interval": "30min",
+  "initial_capital": 10000,
+  "commission_rate": 0.0004,
+  "slippage": 0.0001,
+  "leverage": 1,
+  "position_size": 0.1,
+  "stop_loss_pct": 0,
+  "take_profit_pct": 0,
+  "data_limit": 10000,
+  "strategy_display": "布林带策略",
+  "strategy": "BollingerBandsStrategy",
+  "strategy_params": {
+    "period": 20,
+    "std_dev": 2
+  },
+  "reference_metadata": {
+    "retrieved_on": "2026-11-13",
+    "classification": "public_indicator_settings_local_strategy",
+    "validation_status": "not_backtested",
+    "performance_claim": null,
+    "description": "中等观察窗口的布林带回归参考。",
+    "sources": [
+      {
+        "title": "John Bollinger — Bollinger Bands Rules",
+        "url": "https://www.bollingerbands.com/bollinger-band-rules",
+        "supports": "规则9说明20周期/2倍标准差为默认值；规则11说明10/1.9及50/2.1的搭配。来源没有承诺这些设置在任何市场盈利。"
+      }
+    ],
+    "implementation_note": "使用项目现有布林带回归规则：收盘价由下轨外回到下轨上方开多，由上轨外回到上轨下方平多。来源提供指标设置，未提供此项目整套交易规则的收益验证。",
+    "local_assumptions": "ETHUSDT、30分钟、10000根、初始资金10000、1倍杠杆、10%仓位为统一对照选择，未获来源针对该币种/周期的推荐；手续费每次成交0.04%、滑点0.01%为本地回测假设，需按实际账户调整；不设额外固定止盈止损，使用策略信号退出。"
+  }
+}
