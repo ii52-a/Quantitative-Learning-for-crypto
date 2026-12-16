@@ -16,11 +16,13 @@ from typer.exceptions import Abort, TyperException
 from quantlab.application.experiments import TrialFailed, run
 from quantlab.domain.experiments import Experiment, Macd, Scenario, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
+from quantlab.domain.search import SearchPlan, Strategy
 from quantlab.infrastructure.settings import configure_logging, load_request, workspace
 from quantlab.infrastructure.store import TrialStore
 
 from .data import data
 from .output import Compact, emit
+from .search import search
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -32,13 +34,21 @@ experiments = typer.Typer(help="Run or read persistent offline trials.")
 benchmarks = typer.Typer(help="Reproduce the legacy CPU baseline.")
 strategies = typer.Typer(help="Discover available strategies.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
+app.add_typer(search, name="search")
 app.add_typer(data, name="data")
 app.add_typer(experiments, name="experiment")
 app.add_typer(benchmarks, name="benchmark")
 app.add_typer(strategies, name="strategy")
 app.add_typer(config, name="config")
 
-MODELS = {"experiment": Experiment, "trial": Trial, "macd": Macd, "market": MarketInput}
+MODELS = {
+    "search": SearchPlan,
+    "strategy": Strategy,
+    "experiment": Experiment,
+    "trial": Trial,
+    "macd": Macd,
+    "market": MarketInput,
+}
 
 
 @app.command()
@@ -99,11 +109,13 @@ def capabilities(json_output: Compact = False):
                 "data repair",
                 "data query",
                 "experiment run",
+                "search run",
             ],
             "market_sources": SOURCES,
             "backend": "cpu",
             "trial_formats": ["json", "jsonl"],
-            "strategies": ["macd.long", "legacy.macd_long"],
+            "strategies": ["macd.long", "legacy.macd_long", "rules.long"],
+            "search_methods": ["grid", "random", "tpe"],
         },
         json_output,
     )
@@ -111,7 +123,7 @@ def capabilities(json_output: Compact = False):
 
 @app.command()
 def schema(name: str = typer.Argument("experiment"), json_output: Compact = False):
-    """Describe experiment, macd, market or trial using JSON Schema."""
+    """Describe a command input or output using JSON Schema."""
     if name not in MODELS:
         raise ValueError(f"Expected one of {list(MODELS)}")
     emit(MODELS[name].model_json_schema(), json_output)
@@ -131,6 +143,12 @@ def list_strategies(json_output: Compact = False):
                 "requires_market": True,
             },
             spec.model_dump(mode="json"),
+            {
+                "strategy": "rules.long",
+                "command": "search run",
+                "schema": "strategy",
+                "requires_market": True,
+            },
         ],
         json_output,
     )

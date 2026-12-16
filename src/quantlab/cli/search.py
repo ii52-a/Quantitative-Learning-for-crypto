@@ -1,0 +1,165 @@
+"""Machine-readable discovery, planning and execution of P4 studies."""
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+import yaml
+
+from quantlab.application.plans import generate, periods
+from quantlab.domain.search import SearchPlan
+from quantlab.infrastructure.search_store import SearchStore
+from quantlab.infrastructure.settings import configure_logging, workspace
+
+from .output import Compact, emit
+
+search = typer.Typer(help="Plan, resume, rank and finalize custom long strategies.")
+Study = Annotated[str, typer.Option("--study")]
+
+
+def read(path):
+    raw = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        return SearchPlan.model_validate_json(raw)
+    return SearchPlan.model_validate(yaml.safe_load(raw))
+
+
+@search.command()
+def plan(
+    study: Study,
+    symbol: str | None = None,
+    dataset: str | None = None,
+    interval: str = "1m",
+    confirm: list[str] | None = None,
+    indicator: list[str] | None = None,
+    lengths: Annotated[
+        str, typer.Option("--periods", help="Comma list or inclusive START:STOP:STEP")
+    ] = "8,12,16",
+    method: str = "random",
+    budget: int = 20,
+    seed: int = 42,
+    json_output: Compact = False,
+):
+    """Print editable JSON. Repeat --indicator ema|rsi|bb|macd|atr and --confirm."""
+    name = dataset or (symbol.lower() + "-perp" if symbol else "demo")
+    result = generate(
+        study,
+        name,
+        symbol,
+        interval,
+        confirm or [],
+        indicator or ["ema", "macd", "rsi", "bb", "atr"],
+        periods(lengths),
+        method,
+        budget,
+        seed,
+    )
+    emit(result.model_dump(mode="json", exclude_none=True), json_output)
+
+
+@search.command()
+def validate(path: Path, json_output: Compact = False):
+    """Validate every expanded rule without accessing markets."""
+    plan = read(path)
+    candidates, higher = plan.candidates()
+    emit(
+        dict(
+            unique=len(candidates),
+            higher=higher,
+            windows=list(plan.split.windows()),
+            test=[plan.split.development, plan.split.development + plan.split.test],
+        ),
+        json_output,
+    )
+
+
+@search.command()
+def run(
+    config: Annotated[Path | None, typer.Option()] = None,
+    study: str | None = None,
+    budget: Annotated[int | None, typer.Option(min=1, max=50000)] = None,
+    workers: Annotated[int, typer.Option(min=1, max=32)] = 1,
+    json_output: Compact = False,
+    jsonl: bool = False,
+):
+    """Run up to a cumulative unique budget. JSONL streams new checkpoints only."""
+    from quantlab.application.search import load, report
+    from quantlab.application.search import run as execute
+
+    if jsonl and json_output:
+        raise ValueError("Choose --json or --jsonl")
+    if (config is None) == (study is None):
+        raise ValueError("Choose --config FILE or --study NAME to resume")
+    if config is not None:
+        plan = read(config)
+    else:
+        meta, _, _ = load(SearchStore(workspace(), study), limit=0)
+        plan = SearchPlan.model_validate(meta["plan"])
+    if budget is not None:
+        plan = plan.model_copy(update={"budget": budget})
+    root = workspace()
+    configure_logging(root)
+    execute(root, plan, workers, (lambda row: emit(row, True)) if jsonl else None)
+    if not jsonl:
+        emit(report(root, plan.study_id), json_output)
+
+
+@search.command("list")
+def studies(json_output: Compact = False):
+    """Discover searches in this workspace."""
+    emit(list(SearchStore.studies(workspace())), json_output)
+
+
+@search.command()
+def rank(
+    study: Study,
+    limit: int = typer.Option(10, min=1, max=1000),
+    offset: int = typer.Option(0, min=0),
+    json_output: Compact = False,
+):
+    """Return validation leaders, plan, pinned market and any sealed test result."""
+    from quantlab.application.search import report
+
+    emit(report(workspace(), study, limit, offset), json_output)
+
+
+@search.command()
+def inspect(
+    study: Study,
+    json_output: Compact = False,
+    trial_id: str | None = None,
+    limit: int = typer.Option(50, min=1, max=1000),
+    offset: int = typer.Option(0, min=0),
+):
+    """Read trials in completion order, including ineligible candidates."""
+    from quantlab.application.search import load
+
+    meta, records, _ = load(
+        SearchStore(workspace(), study), trial_id=trial_id, limit=limit, offset=offset
+    )
+    if trial_id:
+        for row in records:
+            if row["trial_id"] == trial_id:
+                plan = SearchPlan.model_validate(meta["plan"])
+                _, strategy = plan.expand(row["indices"])
+                emit(
+                    {
+                        **row,
+                        "strategy": strategy.model_dump(exclude_none=True),
+                        "market": meta["market"],
+                    },
+                    json_output,
+                )
+                return
+        raise LookupError("Unknown search trial")
+    emit(records, json_output)
+
+
+@search.command()
+def finalize(study: Study, json_output: Compact = False):
+    """Seal a study and test its validation leader. Subsequent reads are cached."""
+    from quantlab.application.search import finalize as seal
+
+    root = workspace()
+    configure_logging(root)
+    emit(seal(root, study), json_output)

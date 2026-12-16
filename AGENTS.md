@@ -28,3 +28,7 @@
 - 行情、实验记录、密钥和本机日志留在忽略目录。保留用户数据。需要隔离实验时指定临时的 `QUANTLAB_WORKSPACE`。
 - 新增行为要有测试。运行 `uv run --locked pytest -ra`、`uv run --locked ruff check` 和 `uv run --locked ruff format --check`。Ruff 目前覆盖新模块及单元、集成测试。
 - 旧版快照用于对照。修复已知问题时移除对应严格 XFAIL，保留目标断言。不要为消除差异覆盖旧快照。
+
+## Phase 4 自定义策略搜索
+
+先用 `quant search list --json` 检查工作区。按 [P4 指南](docs/phase4.md) 用 `search plan` 生成 JSON 或编写 YAML，检查 `schema strategy` 和 `search validate FILE`。用 `search run --config FILE --jsonl` 启动，`search run --study NAME --budget N --jsonl` 按累计预算续跑。通过 `search rank` 和 `search inspect` 比较验证结果。确定结束研究后才用 `search finalize`，它会封存该研究。区分训练、验证与最终测试结果，报告市场版本、来源、合成标记、交易成本和风险。不要根据测试反馈在相同留出数据上调参。

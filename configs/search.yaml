@@ -1,0 +1,35 @@
+study_id: eth-rules
+origin: agent
+hypothesis: Compare MACD and EMA entries under a multi-frame vote with independent exits
+market: {dataset: demo, interval: 1m}
+costs: {leverage: 1, fee_rate: 0.0004, slippage_bps: 2}
+split: {train: 1000, validation: 500, folds: 2, test: 500}
+method: random
+seed: 42
+budget: 8
+min_trades: 1
+drawdown_weight: 1
+strategy:
+  entry:
+    op: all
+    rules:
+      - "$trigger"
+      - op: vote
+        minimum: "$minimum"
+        rules:
+          - {op: gt, left: {indicator: macd_hist, interval: 5m}, right: 0}
+          - {op: gt, left: {indicator: close}, right: {indicator: ema, interval: 15m, period: 20}}
+          - op: not
+            rules:
+              - {op: ge, left: {indicator: rsi, period: 14}, right: 75}
+  exit:
+    op: any
+    rules:
+      - {op: cross_down, left: {indicator: macd_hist}, right: 0}
+      - {op: gt, left: {indicator: close}, right: {indicator: bb_upper, period: "$band"}}
+space:
+  minimum: [1, 2]
+  band: [10, 20, 30]
+  trigger:
+    - {op: cross_up, left: {indicator: macd_hist}, right: 0}
+    - {op: cross_up, left: {indicator: close}, right: {indicator: ema, period: 12}}

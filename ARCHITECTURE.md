@@ -58,3 +58,7 @@ flowchart LR
 ## Phase 3 回测路径
 
 `application.experiments.run` 选择实验引擎。新市场策略由 `application/backtest.py` 在固定清单上读取主周期与确认周期的独立预热，预先计算时间对齐索引，同批复用有容量上限的 EMA 缓存。数组计算穿越事件，逐个成交事件调用 PositionControl，每个候选独立建账。收盘盯市按持仓区间计算。规则与窗口进入 quantlab.market.v2 指纹。旧策略和基准显式启用历史模式。详见 [Phase 3](docs/phase3.md)。
+
+## Phase 4 搜索路径
+
+`domain/search.py` 定义声明式规则、计划和滚动窗口。CLI 调用 `application/plans.py` 生成计划，`application/search.py` 固定市场、分配进程并管理评估，`application/sampling.py` 按已提交的候选顺序提案。`application/rules.py` 使用 P3 共享的可用时间对齐和指标，所有成交仍通过 `backtest.execute`。`infrastructure/search_store.py` 按研究保存配置、逐候选检查点和最终测试。搜索记录使用独立存储，保留旧版 experiment/trial 的结构和可读性。详见 [Phase 4](docs/phase4.md)。

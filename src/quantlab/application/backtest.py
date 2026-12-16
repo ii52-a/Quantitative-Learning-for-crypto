@@ -44,6 +44,28 @@ def crossings(hist):
     return (np.diff(state, prepend=0) / 2).astype(np.int8)
 
 
+def aligned_history(snapshot, tf, first, decisions):
+    boundary = bounds(first, first, tf)[0]
+    begin = shift(boundary, tf, -WARMUP)
+    last = int(decisions[-1])
+    stop = bounds(last, last, tf)[0]
+    frame = snapshot.read(tf, begin, stop)
+    if (
+        frame.is_empty()
+        or frame["open_time"][0] != begin
+        or frame["close_time"][-1] + 1 != stop
+        or not gaps(frame).is_empty()
+        or not frame["available_at"].is_sorted()
+    ):
+        raise ValueError(f"Need continuous {tf} confirmation history with {WARMUP} warmup bars")
+    # Delayed data never becomes visible retroactively. Reject stale higher states.
+    indices = np.searchsorted(frame["available_at"].to_numpy(), decisions, side="right") - 1
+    expected = np.searchsorted(frame["close_time"].to_numpy() + 1, decisions, side="right") - 1
+    if (indices != expected).any() or indices.min() < 0:
+        raise ValueError(f"Delayed {tf} confirmation data")
+    return frame, indices
+
+
 @dataclass
 class Confirmation:
     indicators: Indicators
@@ -51,24 +73,7 @@ class Confirmation:
 
     @classmethod
     def read(cls, snapshot, tf, first, decisions):
-        boundary = bounds(first, first, tf)[0]
-        begin = shift(boundary, tf, -WARMUP)
-        last = int(decisions[-1])
-        stop = bounds(last, last, tf)[0]
-        frame = snapshot.read(tf, begin, stop)
-        if (
-            frame.is_empty()
-            or frame["open_time"][0] != begin
-            or frame["close_time"][-1] + 1 != stop
-            or not gaps(frame).is_empty()
-            or not frame["available_at"].is_sorted()
-        ):
-            raise ValueError(f"Need continuous {tf} confirmation history with {WARMUP} warmup bars")
-        # Delayed data never becomes visible retroactively. Reject stale higher states.
-        indices = np.searchsorted(frame["available_at"].to_numpy(), decisions, side="right") - 1
-        expected = np.searchsorted(frame["close_time"].to_numpy() + 1, decisions, side="right") - 1
-        if (indices != expected).any() or indices.min() < 0:
-            raise ValueError(f"Delayed {tf} confirmation data")
+        frame, indices = aligned_history(snapshot, tf, first, decisions)
         return cls(Indicators(frame["close"].to_numpy()), indices)
 
     def bullish(self, params):

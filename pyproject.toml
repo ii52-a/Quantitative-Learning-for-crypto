@@ -21,6 +21,8 @@ dependencies = [
     "requests==2.34.2",
     "tenacity==9.2.1",
     "typer>=0.29.3,<0.30",
+    "optuna>=4.3,<5",
+    "numba>=0.62,<1",
 ]
 
 [project.scripts]

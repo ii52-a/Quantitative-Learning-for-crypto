@@ -224,3 +224,60 @@ def test_multiframe_replay_and_mode(tmp_path):
     other = invoke(tmp_path, *args, "--mode", "any", "--confirm", "5m", "--candidate", "12,26,9")[0]
     assert other["scenario_id"] != first["scenario_id"]
     assert other["scenario"]["confirm"] == ["5m"]
+
+
+def test_agent_search_lifecycle(tmp_path):
+    assert "search plan" in invoke(tmp_path, "capabilities")["commands"]
+    assert "entry" in invoke(tmp_path, "schema", "strategy")["properties"]
+    plan = invoke(
+        tmp_path,
+        "search",
+        "plan",
+        "--study",
+        "agent-test",
+        "--confirm",
+        "5m",
+        "--indicator",
+        "ema",
+        "--indicator",
+        "macd",
+        "--periods",
+        "6:12:3",
+        "--budget",
+        "5",
+    )
+    plan["min_trades"] = 0
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan))
+    info = invoke(tmp_path, "search", "validate", str(path))
+    assert info["unique"] == 36 and info["higher"] == ["5m"]
+    assert invoke(tmp_path, "search", "validate", "configs/search.yaml")["unique"] == 12
+    invoke(tmp_path, "data", "sample")
+    cmd = ("search", "run", "--config", str(path))
+    first = invoke(tmp_path, *cmd, "--budget", "2", "--jsonl")
+    rest = invoke(
+        tmp_path,
+        "search",
+        "run",
+        "--study",
+        "agent-test",
+        "--budget",
+        "5",
+        "--workers",
+        "2",
+        "--jsonl",
+    )
+    assert invoke(tmp_path, "search", "list")[0]["completed"] == 5
+    assert len(first) == 2 and len(rest) == 3
+    assert len({r["candidate"] for r in first + rest}) == 5
+    assert all(r["market"] == first[0]["market"] and "test" not in r for r in first + rest)
+    assert invoke(tmp_path, *cmd, "--jsonl") == []
+    study = ("--study", "agent-test")
+    rank = invoke(tmp_path, "search", "rank", *study)
+    assert rank["completed"] == 5 and rank["plan"]["budget"] == 5
+    leader = rank["ranking"][0]
+    inspected = invoke(tmp_path, "search", "inspect", *study, "--trial-id", leader["trial_id"])
+    assert inspected["strategy"]["exit"] == leader["params"]["sell"]
+    final = invoke(tmp_path, "search", "finalize", *study)
+    assert final["trial_id"] == leader["trial_id"] and final["test"]["bars"] == 500
+    assert invoke(tmp_path, *cmd, code=2)["code"] == "invalid_config"
