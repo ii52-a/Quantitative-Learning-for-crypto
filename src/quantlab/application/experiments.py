@@ -23,7 +23,7 @@ class TrialFailed(RuntimeError):
     """A simulation failed after a trial ID was allocated."""
 
 
-def run(request: Experiment, store: TrialStore) -> Iterator[Trial]:
+def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator[Trial]:
     if request.parent_trial_id:
         parent = store.get(request.parent_trial_id)
         if parent.study_id != request.study_id:
@@ -40,6 +40,8 @@ def run(request: Experiment, store: TrialStore) -> Iterator[Trial]:
     else:
         simulate = prepare(request.bars)
     for params in dict.fromkeys(request.candidates):
+        if should_stop and should_stop():
+            raise InterruptedError("Experiment cancelled")
         if request.strategy == "macd.long":
             spec = MarketScenario(
                 bars=request.bars,

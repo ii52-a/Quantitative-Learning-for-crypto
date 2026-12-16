@@ -27,6 +27,7 @@ import {
   Results,
 } from "./components";
 import { EquityView, Library, LiveView, Modal } from "./management";
+import { Research } from "./research";
 import "./styles.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
@@ -34,11 +35,12 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 
 const NAVIGATION = [
+  ["research", "Agent 研究", FileJson],
   ["backtest", "策略回测", BarChart3],
   ["optimization", "参数探索", SlidersHorizontal],
   ["holdout", "独立测试", FlaskConical],
   ["parameters", "加载参数", FolderOpen],
-  ["live", "交易运行", Activity],
+  ["live", "模拟回放", Activity],
   ["equity", "资产曲线", TrendingUp],
   ["jobs", "任务记录", History],
   ["audits", "审核日志", ShieldCheck],
@@ -393,8 +395,8 @@ function App() {
           </div>
         </div>
         {[
-          [0, 4, "研究工作台"],
-          [4, NAVIGATION.length, "运行与管理"],
+          [0, 5, "研究工作台"],
+          [5, NAVIGATION.length, "运行与管理"],
         ].map(([start, end, label]) => (
           <React.Fragment key={label}>
             <div className="nav-label">{label}</div>
@@ -425,7 +427,7 @@ function App() {
         <header className="topbar">
           <div>
             <span className="muted">
-              {["backtest", "optimization", "holdout", "parameters"].includes(
+              {["research", "backtest", "optimization", "holdout", "parameters"].includes(
                 view,
               )
                 ? "研究"
@@ -473,6 +475,14 @@ function App() {
               </button>
             </div>
           </div>
+          {view === "research" && (
+            <Research jobs={jobs} cancel={cancel} notify={notify}
+              onSubmit={(job) => {
+                setJobs((rows) => [job, ...rows.filter((row) => row.id !== job.id)]);
+                success("任务已提交，可在任务记录查看进度");
+              }}
+            />
+          )}
           {view === "equity" && (
             <EquityView job={currentJob} legacy={equityHistory} />
           )}
@@ -707,7 +717,7 @@ function App() {
                           </td>
                           <td>{timeText(job.created_at)}</td>
                           <td>
-                            {job.config.symbol ||
+                            {job.config.study_id || job.config.symbol ||
                               job.config.context?.symbol ||
                               "—"}{" "}
                             <span className="muted">
@@ -727,7 +737,7 @@ function App() {
                                 "backtest",
                                 "optimization",
                                 "holdout",
-                                "live",
+                                "live", "search", "experiment",
                               ].includes(job.kind) && (
                                 <button
                                   onClick={() => {
@@ -735,7 +745,7 @@ function App() {
                                       ...previous,
                                       [job.kind]: job.id,
                                     }));
-                                    setView(job.kind);
+                                    setView(["search", "experiment"].includes(job.kind) ? "research" : job.kind);
                                   }}
                                 >
                                   查看

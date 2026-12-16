@@ -31,3 +31,7 @@ Logs/
 *.parquet
 acl-recovery/
 audit/ui_after_fix.png
+LocalData/*.db-*
+web_quant/runtime/
+saved_params/last_session.json
+saved_params/desktop-session.json

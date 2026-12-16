@@ -1320,3 +1320,32 @@ td .toolbar button {
   background: #ed9c90;
   box-shadow: none;
 }
+
+.research, .research-grid, .research-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.research-grid { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); align-items: start; }
+.research-body { padding: 18px; gap: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.research-body textarea, .research-body pre {
+  width: 100%;
+  background: #101318;
+  color: #cbd6e1;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.6 monospace;
+}
+.research-body textarea { height: 390px; resize: vertical; }
+.research-body pre { max-height: 340px; overflow: auto; white-space: pre-wrap; }
+.research-job { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+.research-job[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.research-body input { width: 86px; }
+.research-body .toolbar { flex-wrap: wrap; }
+.research-body summary { cursor: pointer; }
+@media (max-width: 1040px) {
+  .research-grid { grid-template-columns: minmax(0, 1fr); }
+}

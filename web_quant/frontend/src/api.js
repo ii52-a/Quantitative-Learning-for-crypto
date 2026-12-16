@@ -62,6 +62,8 @@ export const kindNames = {
   holdout: "独立测试",
   enhanced: "强化回测",
   report: "导出报告",
-  live: "交易会话",
+  live: "模拟回放",
+  experiment: "QuantLab 实验",
+  search: "QuantLab 搜索",
   engine: "逐根回测",
 };

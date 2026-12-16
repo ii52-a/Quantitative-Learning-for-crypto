@@ -140,6 +140,11 @@ def optimize(spec, service, emit, stop):
 
 
 def run_research(kind, spec, directory, emit, stop):
+    if kind in ("search", "experiment"):
+        from web_quant.backend.research import run_job
+        result = run_job(kind, spec, emit, stop)
+        atomic_json(Path(directory) / "result.json", result)
+        return result
     service = UnifiedDataService()
     try:
         if kind == "optimization":
@@ -218,83 +223,6 @@ def run_research(kind, spec, directory, emit, stop):
         service._close_client()
 
 
-def run_live(spec, emit, stop, commands):
-    from Trading.live_trader import LiveTrader, TradingConfig, TradingMode
-    from Strategy.templates import get_strategy
-    interval = spec["interval"].replace("min", "m")
-    config_fields = TradingConfig.__dataclass_fields__
-    values = {key: value for key, value in spec.items() if key in config_fields}
-    values.update(
-        mode=TradingMode[spec["mode"]], interval=interval, testnet=spec["mode"] == "TEST",
-        api_key=spec.get("api_key") or os.getenv("BINANCE_API_KEY", "") or os.getenv("API_KEY", ""),
-        api_secret=spec.get("api_secret") or os.getenv("BINANCE_API_SECRET", "") or os.getenv("API_SECRET", ""),
-    )
-    trader = LiveTrader(TradingConfig(**values))
-    latest = None
-    live_finished = threading.Event()
-
-    def stop_on_disconnect():
-        while not live_finished.wait(.2):
-            if stop.is_set():
-                trader.stop()
-                return
-
-    guardian = threading.Thread(target=stop_on_disconnect, name="live-stop-watch", daemon=True)
-    guardian.start()
-    try:
-        if not trader.connect():
-            raise ValueError("连接交易环境失败，请检查配置")
-        trader.set_strategy(get_strategy(spec["strategy"], spec["strategy_params"]))
-        trader.set_callbacks(
-            order_callback=lambda order: emit("order", order),
-            error_callback=lambda text: emit("log", text),
-        )
-        emit("log", "交易环境已连接，等待启动策略")
-        history = []
-        refresh_at = 0.0
-        while not stop.is_set():
-            try:
-                command = commands.get(timeout=.15)
-                if command["action"] == "start":
-                    if not trader.start():
-                        raise ValueError("交易策略启动失败")
-                    emit("log", "交易策略已启动")
-                elif command["action"] == "stop":
-                    trader.stop()
-                    emit("log", "交易策略已停止")
-                elif command["action"] == "refresh":
-                    refresh_at = 0
-            except queue.Empty:
-                pass
-            if time.monotonic() >= refresh_at:
-                trader._update_positions()
-                stats = trader.get_statistics()
-                point = {"time": int(time.time()), "value": stats["balance"] + stats["unrealized_pnl"]}
-                if history and history[-1]["time"] == point["time"]:
-                    history[-1] = point
-                else:
-                    history.append(point)
-                history = history[-2000:]
-                latest = {
-                    "connected": True, "running": trader.is_running, "mode": spec["mode"],
-                    "symbol": trader.config.symbol, "strategy": spec["strategy"],
-                    "stats": stats, "positions": [clean(value) for value in list(trader.positions.values())],
-                    "orders": trader.get_pending_orders(), "indicators": trader.get_indicators(),
-                    "reason": trader.get_signal_reason(), "trades": trader.get_trade_history(100),
-                    "equity": history, "ticker": trader.get_ticker_24hr(trader.config.symbol),
-                }
-                emit("live", latest)
-                refresh_at = time.monotonic() + 3
-    finally:
-        try:
-            trader.stop()
-        finally:
-            live_finished.set()
-            guardian.join()
-        if latest is not None:
-            emit("live", {**latest, "connected": False, "running": False})
-
-
 def task_entry(kind, spec, directory, events, stop, commands):
     """The only multiprocessing entry point. All API data stays JSON serializable."""
     directory = Path(directory)
@@ -340,7 +268,8 @@ def task_entry(kind, spec, directory, events, stop, commands):
                 if stop.is_set():
                     raise InterruptedError("任务已取消")
                 if kind == "live":
-                    run_live(spec, emit, stop, commands)
+                    from web_quant.backend.paper import simulate
+                    simulate(spec, emit, stop, commands)
                 else:
                     run_research(kind, spec, directory, emit, stop)
                 if stop.is_set():

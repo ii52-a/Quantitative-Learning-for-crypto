@@ -125,7 +125,7 @@ class ArtifactInput(BaseModel):
 
 
 class LiveInput(BacktestInput):
-    mode: Literal["TEST", "LIVE"] = "TEST"
+    mode: Literal["TEST"] = "TEST"
     api_key: str = ""
     api_secret: str = ""
     max_positions: int = Field(default=1, ge=1)

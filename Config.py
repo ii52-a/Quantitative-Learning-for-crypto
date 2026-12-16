@@ -28,7 +28,7 @@ class ApiConfig:
     # 项目根目录（绝对路径）
     PROJECT_ROOT: str = os.path.dirname(os.path.abspath(__file__))
     # 本地数据统一目录：绝对路径，读写共用同一份数据库
-    LOCAL_DATA_SQLITE_DIR: str = os.path.join(PROJECT_ROOT, 'Data', 'LocalData')
+    LOCAL_DATA_SQLITE_DIR: str = os.path.join(PROJECT_ROOT, 'LocalData')
     # csv 已废弃，仅保留路径定义兼容旧代码
     LOCAL_DATA_CSV_DIR: str = os.path.join(PROJECT_ROOT, 'data_csv')
 

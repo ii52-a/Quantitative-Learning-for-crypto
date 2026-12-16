@@ -170,6 +170,8 @@ class JobManager:
             state["message"] = data if isinstance(data, str) else "订单状态已更新"
         elif event_type == "progress":
             state["progress"] = data
+            if state["kind"] in ("search", "experiment"):
+                state["message"] = f"已完成 {data['current']:,}/{data['total']:,} 个候选"
         elif event_type == "snapshot":
             state["snapshot"] = data
             state["progress"] = {"current": data["current"], "total": data["total"], "phase": "backtest"}

@@ -23,6 +23,7 @@ from web_quant.backend.common import (
     PARAMETERS, RUNTIME, WEB_ROOT, atomic_json, clean, file_name, read_json,
 )
 from web_quant.backend.jobs import JobManager
+from web_quant.backend.research import router
 from web_quant.backend.models import (
     ArtifactInput, BacktestInput, HoldoutInput, JobInput, LiveInput, OptimizationInput, SaveInput,
 )
@@ -40,6 +41,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Quantitative Learning Web", version="1.0.0", lifespan=lifespan)
+app.include_router(router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
@@ -56,6 +58,7 @@ async def local_origin(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(LookupError)
 @app.exception_handler(KeyError)
 async def not_found(request, exc):
     return JSONResponse({"detail": "记录不存在"}, status_code=404)
@@ -106,8 +109,9 @@ def metadata():
         except (OSError, ValueError):
             defaults = BacktestInput().model_dump()
     return clean({
+        "engine": "legacy", "research_api": "/api/research",
         "strategies": strategies, "defaults": defaults,
-        "intervals": ["1s", "5s", "15s", "1min", "5min", "15min", "30min", "1h", "4h", "1d"],
+        "intervals": [*SECOND_INTERVAL_TO_SECONDS, *INTERVAL_MAP],
         "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT",
                     "AVAXUSDT", "TRXUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT", "MATICUSDT",
                     "WIFUSDT", "PEPEUSDT", "1000BONKUSDT", "SUIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT"],
@@ -338,7 +342,7 @@ def equity_history():
 
 @app.post("/api/live/connect", status_code=202)
 def connect_live(payload: LiveInput, request: Request):
-    return manager(request).submit("live", payload.model_dump())
+    return manager(request).submit("live", payload.model_dump(exclude={"api_key", "api_secret"}))
 
 
 @app.post("/api/live/{identifier}/{action}")

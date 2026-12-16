@@ -155,14 +155,7 @@ export function Library({ library, onRefresh, onApply, onHoldout, notify }) {
 }
 
 export function LiveView({ meta, form, setForm, job, onConnect, onCommand }) {
-  const [mode, setMode] = useState("TEST");
-  const [key, setKey] = useState("");
-  const [secret, setSecret] = useState("");
-  const [limits, setLimits] = useState({
-    max_positions: 1,
-    max_daily_loss: 20,
-    max_daily_trades: 10,
-  });
+  const mode = "TEST";
   const [tab, setTab] = useState("positions");
   const live = job?.live;
   const connected = active(job);
@@ -175,20 +168,7 @@ export function LiveView({ meta, form, setForm, job, onConnect, onCommand }) {
           <span>{live?.mode || mode}</span>
         </div>
         <fieldset disabled={connected} className="config-scroll">
-          <div className="segmented">
-            {[
-              ["TEST", "模拟盘"],
-              ["LIVE", "实盘"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                className={mode === value ? "selected" : ""}
-                onClick={() => setMode(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <p className="muted">本地合成行情回放 · 无需账户，不发送订单</p>
           <Field label="交易策略">
             <select
               value={form.strategy}
@@ -203,7 +183,7 @@ export function LiveView({ meta, form, setForm, job, onConnect, onCommand }) {
                 });
               }}
             >
-              {meta.strategies.map((row) => (
+              {meta.strategies.filter((row) => !row.backtest_only).map((row) => (
                 <option key={row.name} value={row.name}>
                   {row.display_name}
                 </option>
@@ -261,58 +241,14 @@ export function LiveView({ meta, form, setForm, job, onConnect, onCommand }) {
               onChange={(value) => setForm({ ...form, strategy_params: value })}
             />
           </details>
-          <details open={mode === "LIVE"}>
-            <summary>账户与交易限制</summary>
-            <Field label="API Key">
-              <input
-                type="password"
-                autoComplete="off"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="留空使用原项目 .env"
-              />
-            </Field>
-            <Field label="API Secret">
-              <input
-                type="password"
-                autoComplete="off"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            </Field>
-            <div className="form-grid">
-              {[
-                ["max_positions", "最大持仓数"],
-                ["max_daily_loss", "日亏损限制"],
-                ["max_daily_trades", "日成交限制"],
-              ].map(([name, label]) => (
-                <NumberField
-                  key={name}
-                  label={label}
-                  value={limits[name]}
-                  onChange={(value) => setLimits({ ...limits, [name]: value })}
-                />
-              ))}
-            </div>
-          </details>
         </fieldset>
         <div className="config-actions">
           {!connected ? (
             <button
-              className={
-                "primary wide " + (mode === "LIVE" ? "real-action" : "")
-              }
-              onClick={() =>
-                onConnect({
-                  ...form,
-                  ...limits,
-                  mode,
-                  api_key: key,
-                  api_secret: secret,
-                })
-              }
+              className="primary wide"
+              onClick={() => onConnect({ ...form, mode })}
             >
-              连接{mode === "TEST" ? "模拟环境" : "实盘账户"}
+              连接模拟环境
             </button>
           ) : (
             <>
@@ -324,7 +260,7 @@ export function LiveView({ meta, form, setForm, job, onConnect, onCommand }) {
                 {live?.running ? <CircleStop size={16} /> : <Play size={16} />}
                 {live?.running
                   ? "停止策略"
-                  : "启动" + (live?.mode === "LIVE" ? "实盘交易" : "模拟交易")}
+                  : "启动模拟交易"}
               </button>
               <button
                 className="text-button"

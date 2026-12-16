@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+P4.1 已接通 CLI 和网页的「Agent 研究」入口。参阅 [Web 启动与使用](web_quant/README.md) 和 [P5 交接清单](docs/phase5.md)。
+
 [Phase 4](docs/phase4.md) 支持自定义跨周期规则、网格和随机搜索、Optuna TPE、滚动验证与断点续跑。[配置示例](configs/search.yaml) 展示如何搜索完整的信号分支。
 
 Phase 3 提供多周期 MACD 回测、版本化行情目录、跨周期查询和面向 Agent 的实验 CLI。用一份配置提交多组 MACD 参数，保存每组的输入、汇总和父实验 ID，下一次运行可接着上次记录继续探索。
@@ -80,5 +82,5 @@ uv run --locked quant benchmark run --bars 10000 --repeat 5 --json
 - [模块依赖、数据和实验生命周期](ARCHITECTURE.md)
 - [基准测量与已知差异](docs/phase0.md)
 - [原项目学习记录](docs/history/learning.md) · [历史练习](examples/legacy/) · [原审计脚本](audit/)
-
 - [P4.1 工程整合计划与 P5、P6 展望](docs/phase4.1.md)
+- [P5 统一研究工作台与顺延事项](docs/phase5.md)
