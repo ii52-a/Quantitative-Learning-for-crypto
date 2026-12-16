@@ -80,3 +80,5 @@ uv run --locked quant benchmark run --bars 10000 --repeat 5 --json
 - [模块依赖、数据和实验生命周期](ARCHITECTURE.md)
 - [基准测量与已知差异](docs/phase0.md)
 - [原项目学习记录](docs/history/learning.md) · [历史练习](examples/legacy/) · [原审计脚本](audit/)
+
+- [P4.1 工程整合计划与 P5、P6 展望](docs/phase4.1.md)
