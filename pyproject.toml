@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantlab-crypto"
+version = "0.2.0"
+description = "Offline quantitative research tools and legacy MACD migration baselines"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "polars>=1.30,<2",
+    "duckdb>=1.3,<2",
+    "filelock>=3.18,<4",
+    "pandas==2.3.3",
+    "pydantic>=2.10,<3",
+    "python-binance==1.0.38",
+    "python-dotenv==1.2.4",
+    "pyyaml>=6.0.2,<7",
+    "requests==2.34.2",
+    "tenacity==9.2.1",
+    "typer>=0.29.3,<0.30",
+]
+
+[project.scripts]
+quant = "quantlab.cli:main"
+
+[project.optional-dependencies]
+desktop = ["PyQt5==5.15.11"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff>=0.11,<1", "PyQt5==5.15.11"]
+
+[tool.uv]
+cache-dir = ".uv-cache"
+
+[tool.setuptools]
+include-package-data = false
+package-dir = {quantlab = "src/quantlab"}
+packages = [
+    "quantlab", "quantlab.data", "quantlab.domain", "quantlab.application", "quantlab.infrastructure", "quantlab.cli",
+    "benchmarks", "Data", "Strategy", "Strategy.CTA", "Strategy.CTA.CTA_MACD_CORE",
+    "Strategy.PositionContral", "app_logger", "UI",
+]
+py-modules = ["Config", "urlibs"]
+
+[tool.setuptools.package-data]
+benchmarks = ["baselines/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+include = ["src/**/*.py", "tests/unit/**/*.py", "tests/integration/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

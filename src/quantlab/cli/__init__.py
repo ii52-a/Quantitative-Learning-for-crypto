@@ -1,0 +1,272 @@
+"""QuantLab command-line entry point."""
+
+import json
+import platform
+import sqlite3
+import sys
+from importlib.metadata import version
+from pathlib import Path
+from typing import Annotated
+
+import typer
+import yaml
+from pydantic import ValidationError
+from typer.exceptions import Abort, TyperException
+
+from quantlab.application.experiments import TrialFailed, run
+from quantlab.domain.experiments import Experiment, Macd, Scenario, Trial
+from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
+from quantlab.infrastructure.settings import configure_logging, load_request, workspace
+from quantlab.infrastructure.store import TrialStore
+
+from .data import data
+from .output import Compact, emit
+
+app = typer.Typer(
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_enable=False,
+    help="QuantLab research with offline samples or versioned local markets.",
+)
+experiments = typer.Typer(help="Run or read persistent offline trials.")
+benchmarks = typer.Typer(help="Reproduce the legacy CPU baseline.")
+strategies = typer.Typer(help="Discover available strategies.")
+config = typer.Typer(help="Validate inputs without executing a trial.")
+app.add_typer(data, name="data")
+app.add_typer(experiments, name="experiment")
+app.add_typer(benchmarks, name="benchmark")
+app.add_typer(strategies, name="strategy")
+app.add_typer(config, name="config")
+
+MODELS = {"experiment": Experiment, "trial": Trial, "macd": Macd, "market": MarketInput}
+
+
+@app.command()
+def doctor(json_output: Compact = False):
+    """Check runtime, installed dependencies and workspace write access."""
+    from tempfile import TemporaryFile
+
+    root = workspace()
+    root.mkdir(exist_ok=True, parents=True)
+    with TemporaryFile(dir=root) as probe:
+        probe.write(b"ok")
+        probe.flush()
+    packages = {
+        name: version(name)
+        for name in (
+            "quantlab-crypto",
+            "pydantic",
+            "typer",
+            "pandas",
+            "numpy",
+            "polars",
+            "duckdb",
+            "python-binance",
+        )
+    }
+    emit(
+        {
+            "status": "ok",
+            "python": platform.python_version(),
+            "sqlite": sqlite3.sqlite_version,
+            "workspace": str(root),
+            "packages": packages,
+        },
+        json_output,
+    )
+
+
+@app.command()
+def capabilities(json_output: Compact = False):
+    """List machine-readable entry points and limitations."""
+    commands = [cmd.name or cmd.callback.__name__ for cmd in app.registered_commands]
+    for group in app.registered_groups:
+        commands.extend(
+            f"{group.name} {cmd.name or cmd.callback.__name__}"
+            for cmd in group.typer_instance.registered_commands
+        )
+    emit(
+        {
+            "version": version("quantlab-crypto"),
+            "commands": commands,
+            "schemas": list(MODELS),
+            "intervals": list(INTERVALS),
+            "offline_by_default": True,
+            "synthetic_only": False,
+            "network_commands": [
+                "data download",
+                "data update",
+                "data repair",
+                "data query",
+                "experiment run",
+            ],
+            "market_sources": SOURCES,
+            "backend": "cpu",
+            "trial_formats": ["json", "jsonl"],
+            "strategies": ["macd.long", "legacy.macd_long"],
+        },
+        json_output,
+    )
+
+
+@app.command()
+def schema(name: str = typer.Argument("experiment"), json_output: Compact = False):
+    """Describe experiment, macd, market or trial using JSON Schema."""
+    if name not in MODELS:
+        raise ValueError(f"Expected one of {list(MODELS)}")
+    emit(MODELS[name].model_json_schema(), json_output)
+
+
+@strategies.command("list")
+def list_strategies(json_output: Compact = False):
+    """Show the available strategy, default scenario and parameters."""
+    spec = Scenario(bars=2000, params=Macd())
+    emit(
+        [
+            {
+                "strategy": "macd.long",
+                "execution": "next_open_linear_v1",
+                "params": Macd().model_dump(),
+                "confirm_modes": ["all", "any"],
+                "requires_market": True,
+            },
+            spec.model_dump(mode="json"),
+        ],
+        json_output,
+    )
+
+
+@config.command()
+def validate(path: Path, json_output: Compact = False):
+    """Validate an experiment YAML or JSON file and expand defaults."""
+    emit(load_request(path, None).model_dump(mode="json"), json_output)
+
+
+@experiments.command("run")
+def run_experiment(
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
+    study: str | None = None,
+    origin: str | None = None,
+    hypothesis: str | None = None,
+    parent: str | None = None,
+    bars: int | None = None,
+    strategy: str | None = None,
+    confirm: Annotated[
+        list[str] | None, typer.Option(help="Repeat for higher MACD timeframes")
+    ] = None,
+    mode: str | None = None,
+    fee_rate: float | None = None,
+    slippage_bps: float | None = None,
+    leverage: int | None = None,
+    dataset: str | None = None,
+    symbol: str | None = None,
+    interval: str | None = None,
+    dataset_version: str | None = None,
+    start: Annotated[str | None, typer.Option("--from")] = None,
+    candidate: Annotated[
+        list[str] | None, typer.Option(help="Repeat FAST,SLOW,SIGNAL. Replaces config candidates.")
+    ] = None,
+    json_output: Compact = False,
+    jsonl: bool = False,
+):
+    """Run a batch. Supply --config or --study, --origin and --hypothesis."""
+    if json_output and jsonl:
+        raise ValueError("Choose one of --json or --jsonl")
+    request = load_request(
+        config_path,
+        candidate,
+        study_id=study,
+        origin=origin,
+        hypothesis=hypothesis,
+        parent_trial_id=parent,
+        bars=bars,
+        strategy=strategy,
+        confirm=confirm,
+        mode=mode,
+        fee_rate=fee_rate,
+        slippage_bps=slippage_bps,
+        leverage=leverage,
+        market_overrides={
+            "dataset": dataset,
+            "symbol": symbol,
+            "interval": interval,
+            "version": dataset_version,
+            "start": start,
+        },
+    )
+    root = workspace()
+    configure_logging(root)
+    records = run(request, TrialStore(root))
+    if jsonl:
+        for record in records:
+            emit(record.model_dump(mode="json"), True)
+    else:
+        emit([record.model_dump(mode="json") for record in records], json_output)
+
+
+@experiments.command("list")
+def list_trials(
+    study: str | None = None,
+    limit: int = typer.Option(50, min=1, max=1000),
+    offset: int = typer.Option(0, min=0),
+    json_output: Compact = False,
+):
+    """Fetch the latest trials first, optionally filtering by study."""
+    records = TrialStore(workspace()).recent(study, limit, offset)
+    emit([record.model_dump(mode="json") for record in records], json_output)
+
+
+@experiments.command()
+def inspect(trial_id: str, json_output: Compact = False):
+    """Read one trial by its ID."""
+    emit(TrialStore(workspace()).get(trial_id).model_dump(mode="json"), json_output)
+
+
+@benchmarks.command("snapshot")
+def baseline(json_output: Compact = False):
+    """Emit the deterministic Phase 0 snapshot."""
+    configure_logging(workspace())
+    from benchmarks.legacy import snapshot
+
+    emit(snapshot(), json_output)
+
+
+@benchmarks.command("run")
+def measure(
+    bars: int = typer.Option(2000, min=30, max=1_000_000),
+    repeat: int = typer.Option(3, min=1),
+    json_output: Compact = False,
+):
+    """Collect warm-cache CPU timings in milliseconds."""
+    configure_logging(workspace())
+    from benchmarks.legacy import benchmark
+
+    emit(benchmark(bars, repeat), json_output)
+
+
+def failure(code: str, message: str, status: int) -> None:
+    print(
+        json.dumps({"error": {"code": code, "message": message}}, ensure_ascii=False),
+        file=sys.stderr,
+    )
+    raise SystemExit(status)
+
+
+def main() -> None:
+    try:
+        app(standalone_mode=False)
+    except (Abort, KeyboardInterrupt):
+        failure("interrupted", "Run interrupted", 130)
+    except TyperException as exc:
+        failure("arguments", exc.format_message(), 2)
+    except TrialFailed as exc:
+        failure("trial_failed", str(exc), 1)
+    except ValidationError as exc:
+        errors = exc.errors(include_input=False, include_url=False, include_context=False)
+        failure("invalid_config", "; ".join(f"{e['loc']}: {e['msg']}" for e in errors), 2)
+    except (ValueError, yaml.YAMLError) as exc:
+        failure("invalid_config", str(exc), 2)
+    except (LookupError, FileNotFoundError) as exc:
+        failure("not_found", str(exc), 3)
+    except Exception as exc:
+        failure("runtime", str(exc), 1)

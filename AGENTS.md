@@ -1,0 +1,30 @@
+# QuantLab Agent 指南
+
+在仓库根目录使用 Python 3.12 和 uv。执行 `uv sync --locked` 安装完整开发环境。仅变更依赖时才更新 `pyproject.toml` 并执行 `uv lock`。
+
+## 运行研究
+
+1. 用 `uv run --locked quant capabilities --json` 发现可用功能。用 `quant schema experiment --json`、`quant schema trial --json` 和 `quant strategy list --json` 查看约束。下文省略命令前缀 `uv run --locked`。
+2. 用 `quant experiment list --study NAME --limit 50 --offset 0 --json` 检查已有结果，列表按新到旧分页。用 `quant experiment inspect TRIAL_ID --json` 读取具体记录。
+3. 使用 `configs/default.yaml` 作为模板。用户指定的参数标记 origin=user，Agent 提出的新候选标记 origin=agent。保留用户约束，在 hypothesis 记录可展示的研究目的，避免写入秘密或私密上下文。
+4. 用 `quant config validate FILE --json` 校验。执行 `quant experiment run --config FILE --jsonl`，同轮尽量批量提交。每行返回一个完成的候选。通过 `--study NAME --parent TRIAL_ID` 接续同一研究中的已完成实验，显式传入本轮参数。参考 [README](README.md) 的完整示例。
+5. 汇报试验 ID、变动参数、费用和交易数。未指定 market 时使用合成基准。报告数据来源、版本与 synthetic 标记，不得根据合成结果推荐真实交易参数。旧版 return_pct 和 win_rate 使用百分数，价格、盈亏和费用以 USDT 计。
+
+输出默认为缩进 JSON，`--json` 为紧凑 JSON，`experiment run --jsonl` 为逐条输出。CLI 错误对象写入 stderr。退出码 0 表示成功，1 表示运行错误，2 表示参数或配置错误，3 表示文件或实验不存在，130 表示中断。批次出错后先查已有记录，避免整批重跑。跨进程用相同工作目录或 `QUANTLAB_WORKSPACE`。
+
+## Phase 2.1 行情
+
+- 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。
+- 使用 `quant schema market --json` 检查选择器。比较多组参数时固定相同的 dataset、interval、version、start 和 bars。需要预留 300 根连续预热行情。
+- 本地 CSV 和 SQLite 导入不会修改原文件。新交易所数据集用 --dataset NAME --symbol ETHUSDT 自动建库。download、query 和 experiment run 缺行情时按 Binance、OKX、Bitget 顺序获取，记录返回的实际 dataset、source 和版本。update 和 repair 保持原交易所。固定版本时离线回放。不要将网络失败当作空行情或改用未标记的模拟数据。
+
+## Phase 3 多周期研究
+
+使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。指定 market 后默认 macd.long，每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只用于历史对照。
+
+## 修改项目
+
+- 先读 [架构](ARCHITECTURE.md) 和 [迁移验收](docs/phase0.md)。新逻辑放入 `src/quantlab/` 相应模块，CLI 只负责输入输出。避免在前端或 CLI 重写收益算法。
+- 行情、实验记录、密钥和本机日志留在忽略目录。保留用户数据。需要隔离实验时指定临时的 `QUANTLAB_WORKSPACE`。
+- 新增行为要有测试。运行 `uv run --locked pytest -ra`、`uv run --locked ruff check` 和 `uv run --locked ruff format --check`。Ruff 目前覆盖新模块及单元、集成测试。
+- 旧版快照用于对照。修复已知问题时移除对应严格 XFAIL，保留目标断言。不要为消除差异覆盖旧快照。

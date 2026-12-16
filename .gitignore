@@ -1,28 +1,33 @@
+# Local tools and builds
+.idea/
+.vscode/
+.venv/
+.uv-cache/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
 node_modules/
 vendor/
+.DS_Store
+Thumbs.db
 
-# 环境文件
+# Local settings and generated data
 .env
-.env.local
-
-# 日志文件
-*.log
-STUDY01/app_logger/logs/
-**/__pycache__/
+.env.*
+!.env.example
+/workspace/
 Logs/
-
-#数据文件co
+*.log
+*.log.*
 *.csv
 *.db
 *.db-wal
 *.db-shm
-*.txt
-
-# 系统文件
-.DS_Store
-Thumbs.db
-
-# 审查/修复产物
+*.sqlite*
+*.parquet
 acl-recovery/
 audit/ui_after_fix.png
-EOF

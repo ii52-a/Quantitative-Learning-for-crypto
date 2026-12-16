@@ -1,0 +1,9 @@
+study_id: macd-demo
+origin: user
+hypothesis: 比较不同快线周期的交易次数和费用
+strategy: legacy.macd_long
+bars: 2000
+candidates:
+  - {fast: 12, slow: 26, signal: 9}
+  - {fast: 8, slow: 26, signal: 9}
+  - {fast: 16, slow: 26, signal: 9}

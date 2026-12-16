@@ -1,16 +1,17 @@
 import os
 import time
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if not os.environ.get("QT_QPA_PLATFORM"):
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import pytest
 from PyQt5.QtWidgets import QApplication
 
+from Strategy.CTA.cta_macd_strategy import StrategyMacd
 from UI.Ui import GetbackUi
 from UI.QtheaderWork import BacktestWorker
 
-pytestmark = pytest.mark.skipif(not os.environ.get("QT_QPA_PLATFORM"),
-                                reason="需要 offscreen Qt")
+pytestmark = pytest.mark.usefixtures("offline_market")
 
 
 @pytest.fixture(scope="module")
@@ -21,11 +22,11 @@ def qapp():
 
 def wait_until_idle(app, window, timeout=60.0):
     deadline = time.time() + timeout
-    while window._running and time.time() < deadline:
+    while (window._running or window._workers) and time.time() < deadline:
         app.processEvents()
         time.sleep(0.01)
     app.processEvents()
-    return not window._running
+    return not window._running and not window._workers
 
 
 def test_ui_backtest_runs_in_worker(qapp, tmp_path):
@@ -79,3 +80,16 @@ def test_worker_exposes_no_blocking_api():
     assert worker._stop is False
     worker.cancel()
     assert worker._stop is True
+
+
+def test_cancelled_summary_has_distinct_status(qapp, tmp_path):
+    window = GetbackUi(csv_dir=tmp_path)
+    try:
+        # Drive the slot directly to isolate display behavior from thread scheduling.
+        summary = StrategyMacd("ETHUSDT", "30min", 100).main(should_stop=lambda: True)
+        assert summary["stopped"]
+        window._on_backtest_done(summary)
+        label = window.progress_label.text()
+        assert "取消" in label
+    finally:
+        window.close()

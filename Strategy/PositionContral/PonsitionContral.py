@@ -15,7 +15,8 @@ logger = Logger(__name__)
 class PositionControl:
     """把策略信号翻译成仓位动作，并维护账户余额、手续费与交易统计。"""
 
-    def __init__(self, usdt: float = 1000, leverage: int | None = None, fee_rate: float | None = None):
+    def __init__(self, usdt: float = 1000, leverage: int | None = None, fee_rate: float | None = None, *, legacy=False):
+        self.legacy = legacy
         self.position: dict[str, Position] = {}
         self.init_usdt: float = float(usdt)
         self.all_usdt: float = float(usdt)   # 已实现余额（含手续费）
@@ -81,7 +82,7 @@ class PositionControl:
             return None
 
         if symbol not in self.position:
-            self.position[symbol] = Position(symbol, self.leverage, self.fee_rate)
+            self.position[symbol] = Position(symbol, self.leverage, self.fee_rate, legacy=self.legacy)
 
         changed_usdt, change_type, direction = self._sign_transform(symbol, strategy_result)
 
@@ -144,3 +145,26 @@ class PositionControl:
         pos = self.position.get(symbol)
         if pos is not None and pos.get_avg_price == 0:
             self.position.pop(symbol, None)
+
+    def summary(self, symbol, k_line, bars, stopped=False):
+        pc = self
+        net = pc.all_usdt - pc.init_usdt
+        fees = pc.fees_total
+        return {
+            'symbol': symbol,
+            'k_line': k_line,
+            'bars': bars,
+            'initial': round(pc.init_usdt, 6),
+            'final': round(pc.all_usdt, 6),
+            'net_pnl': round(net, 6),
+            'gross_pnl': round(net + fees, 6),
+            'fees': round(fees, 6),
+            'return_pct': round(net * 100 / pc.init_usdt, 4) if pc.init_usdt else 0.0,
+            'trades': pc.total,
+            'win': pc.win,
+            'lose': pc.lose,
+            'breakeven': pc.breakeven,
+            'win_rate': round(pc.win * 100 / pc.total, 4) if pc.total else 0.0,
+            'avg_trade': round(net / pc.total, 6) if pc.total else 0.0,
+            'stopped': stopped,
+        }

@@ -1,0 +1,12 @@
+study_id: minute-demo
+origin: user
+hypothesis: 固定同一段五分钟行情，比较快线周期与交易次数
+strategy: macd.long
+market:
+  dataset: demo
+  interval: 5m
+  start: "2025-01-03T00:00:00Z"
+bars: 500
+candidates:
+  - {fast: 12, slow: 26, signal: 9}
+  - {fast: 8, slow: 26, signal: 9}

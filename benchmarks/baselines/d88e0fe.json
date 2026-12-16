@@ -1,0 +1,67 @@
+{
+    "data_sha256": "f48ac6a257ff779aced58d1fc28dd4437652a03d1c9010480d28ba24cc4f1a5e",
+    "first_trade": {
+        "balance": 1010.148895,
+        "close": 2009.36,
+        "close_time": "2025-01-08T08:59:59.999000+00:00",
+        "close_type": "PositionChange.FULL",
+        "fee": 4.0,
+        "leverage": 5,
+        "open": 2003.69,
+        "open_time": "2025-01-07T19:29:59.999000+00:00",
+        "pnl": 10.148895,
+        "pnl_percent": 1.01489,
+        "symbol": "ETHUSDT"
+    },
+    "last_trade": {
+        "balance": 1015.09777,
+        "close": 2011.09,
+        "close_time": "2025-02-17T14:29:59.999000+00:00",
+        "close_type": "PositionChange.FULL",
+        "fee": 4.010707,
+        "leverage": 5,
+        "open": 2004.52,
+        "open_time": "2025-02-16T14:59:59.999000+00:00",
+        "pnl": 12.421121,
+        "pnl_percent": 1.238796,
+        "symbol": "ETHUSDT"
+    },
+    "ledger_sha256": "b6e34a7d74a18958244b78faf216fd490235e99a7bdc2ff90911750f36861522",
+    "scenario": {
+        "bars": 2000,
+        "dataset": "synthetic-triangle-v1",
+        "execution": "legacy_same_close_entry_notional_fees",
+        "fee_rate": 0.0004,
+        "initial_usdt": 1000,
+        "interval": "30min",
+        "leverage": 5,
+        "params": {
+            "fast": 12,
+            "signal": 9,
+            "slow": 26
+        },
+        "schema": "phase0.legacy.v1",
+        "strategy": "legacy.macd_long",
+        "symbol": "ETHUSDT",
+        "synthetic": true,
+        "warmup": 300
+    },
+    "summary": {
+        "avg_trade": 0.235903,
+        "bars": 2000,
+        "breakeven": 0,
+        "fees": 256.433683,
+        "final": 1015.09777,
+        "gross_pnl": 271.531453,
+        "initial": 1000.0,
+        "k_line": "30min",
+        "lose": 39,
+        "net_pnl": 15.09777,
+        "return_pct": 1.5098,
+        "stopped": false,
+        "symbol": "ETHUSDT",
+        "trades": 64,
+        "win": 25,
+        "win_rate": 39.0625
+    }
+}

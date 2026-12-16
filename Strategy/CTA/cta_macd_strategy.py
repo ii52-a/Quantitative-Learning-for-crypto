@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -16,15 +17,18 @@ TRADE_COLUMNS = ['close_type', 'symbol', 'leverage', 'open', 'close', 'open_time
 
 class StrategyMacd:
     def __init__(self, symbol: str, k_line: str, number: int = 2000, usdt: float = 1000,
-                 leverage: int | None = None, fee_rate: float | None = None):
+                 leverage: int | None = None, fee_rate: float | None = None, *,
+                 core: BaseMacd | None = None, raw: pd.DataFrame | None = None, legacy=False):
+        self.legacy = legacy
         self.symbol = symbol
         self.k_line = k_line
         self.number = int(number)
         self.usdt = float(usdt)
         self.positionControl: PositionControl = PositionControl(
-            self.usdt, leverage=leverage, fee_rate=fee_rate)
-        self.core = BaseMacd()
-        self.core.init_data(symbol, k_line, self.number)
+            self.usdt, leverage=leverage, fee_rate=fee_rate, legacy=legacy)
+        self.core = core if core is not None else BaseMacd()
+        self.core.legacy = legacy
+        self.core.init_data(symbol, k_line, self.number, raw=raw)
 
     @property
     def status(self):
@@ -44,6 +48,8 @@ class StrategyMacd:
             progress(0)
 
         stopped = False
+        last = 0
+        pending = None
         with get_progress(total=count - 1, desc="回测进度") as pbar:
             for i in range(1, count):
                 if should_stop is not None and should_stop():
@@ -51,13 +57,17 @@ class StrategyMacd:
                     stopped = True
                     break
 
-                strategy_result = self.core.run_step(i)
-                if strategy_result is not None:
-                    self.positionControl.main(strategy_result)
-
-                # 策略状态与真实仓位对齐：订单被拒时不会出现“以为有仓”的漂移
-                if not self.positionControl.status:
-                    self.core.open = False
+                last = i
+                if pending is not None:
+                    frame = self.core.macd_data
+                    self.positionControl.main(replace(
+                        pending, execution_price=float(frame["open"].iloc[i]),
+                        execution_time=frame.index[i]))
+                self.core.open = self.status
+                pending = self.core.run_step(i)
+                if self.legacy and pending is not None:
+                    self.positionControl.main(pending)
+                    pending = None
 
                 if i % 100 == 0:
                     pbar.n = i
@@ -66,19 +76,20 @@ class StrategyMacd:
                         progress(int(i * 100 / (count - 1)))
 
         if self.status:
-            self.all_full()
+            self.all_full(last)
 
-        summary = self.summary(bars=count, stopped=stopped)
+        summary = self.summary(bars=last + 1, stopped=stopped)
         if output_csv:
             self.export_trades(output_csv)
-        if progress:
+        if progress and not stopped:
             progress(100)
         return summary
 
-    def all_full(self) -> None:
-        """回测结束一键平仓（价格取最后一根 K 线收盘）。"""
-        price = self.core.get_close_price
-        last_time = self.core.get_last_time
+    def all_full(self, last=-1) -> None:
+        """按最后已处理的收盘价结算。"""
+        row = self.core.macd_data.iloc[last]
+        price = row["close"]
+        last_time = row["close_time"]
         for symbol in list(self.positionControl.position):
             st = StrategyResult(
                 symbol=symbol,
@@ -91,27 +102,7 @@ class StrategyMacd:
             self.positionControl.main(st)
 
     def summary(self, bars: int, stopped: bool = False) -> dict:
-        pc = self.positionControl
-        net = pc.all_usdt - pc.init_usdt
-        fees = pc.fees_total
-        return {
-            'symbol': self.symbol,
-            'k_line': self.k_line,
-            'bars': bars,
-            'initial': round(pc.init_usdt, 6),
-            'final': round(pc.all_usdt, 6),
-            'net_pnl': round(net, 6),
-            'gross_pnl': round(net + fees, 6),
-            'fees': round(fees, 6),
-            'return_pct': round(net * 100 / pc.init_usdt, 4) if pc.init_usdt else 0.0,
-            'trades': pc.total,
-            'win': pc.win,
-            'lose': pc.lose,
-            'breakeven': pc.breakeven,
-            'win_rate': round(pc.win * 100 / pc.total, 4) if pc.total else 0.0,
-            'avg_trade': round(net / pc.total, 6) if pc.total else 0.0,
-            'stopped': stopped,
-        }
+        return self.positionControl.summary(self.symbol, self.k_line, bars, stopped)
 
     def export_trades(self, path: str | Path) -> Path:
         path = Path(path)

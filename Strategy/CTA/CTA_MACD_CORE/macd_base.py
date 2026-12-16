@@ -13,16 +13,20 @@ class BaseMacd(CtaMacdCore):
         self.signal = signal
         self.open = False
         self.number = 0
+        self.legacy = False
+        self.last_nonzero = 0
 
-    def init_data(self, symbol, k_line, number) -> None:
+    def init_data(self, symbol, k_line, number, *, raw=None) -> None:
         self.symbol = symbol
         self.k_line = k_line
         self.number = int(number)
-        raw = Dataservice.get_data(self.symbol, self.k_line, self.number)
+        if raw is None:
+            raw = Dataservice.get_data(self.symbol, self.k_line, self.number)
         macd = Dataservice.macd_data(raw, fast=self.fast, slow=self.slow, signal=self.signal)
         # 只保留最近 number 根，保证回测区间与请求一致
         self.macd_data = macd.iloc[-self.number:] if len(macd) > self.number else macd
         self.data = self.macd_data
+        self.last_nonzero = 0
         self.open = False
 
     def update_context(self, i) -> None:
@@ -30,6 +34,10 @@ class BaseMacd(CtaMacdCore):
         prev = self.macd_data.iloc[i - 1]
         self.macd_now = row['MACD_HIST']
         self.macd_last = prev['MACD_HIST']
+        if not self.legacy:
+            if self.macd_last != 0:
+                self.last_nonzero = self.macd_last
+            self.macd_last = self.last_nonzero
         self.price = float(row['close'])
         self.time = row['close_time']
 

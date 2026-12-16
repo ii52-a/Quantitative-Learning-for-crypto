@@ -28,7 +28,7 @@ def test_long_round_trip_charges_fees():
 
     send(pc, PositionSignal.FULL, 110)
     gross = (110 / 100 - 1) * 5000
-    fees = 5000 * FEE * 2
+    fees = (5000 + 5500) * FEE
     assert pc.all_usdt == pytest.approx(1000 + gross - fees)
     assert pc.total == 1 and pc.win == 1
     assert pc.trades[-1]["pnl"] == pytest.approx(gross - fees)
@@ -41,7 +41,7 @@ def test_short_round_trip_profits_when_price_falls():
     assert pc.position["ETHUSDT"].get_nominal_value == pytest.approx(-5000)
     send(pc, PositionSignal.FULL, 90)
     gross = (90 / 100 - 1) * -5000
-    assert pc.all_usdt == pytest.approx(1000 + gross - 5000 * FEE * 2)
+    assert pc.all_usdt == pytest.approx(1000 + gross - (5000 + 4500) * FEE)
     assert pc.total == 1 and pc.win == 1
 
 
@@ -72,8 +72,8 @@ def test_partial_close_reduces_size_and_realizes_profit():
                             price=110, open_time=110))
     assert pos.get_nominal_value == pytest.approx(2500)
     assert pos.margin_usdt == pytest.approx(500)
-    # 开仓手续费 2 + 平仓 (2500*0.0004)=1 -> d_pnl = -2 + (250 - 1) = 247
-    assert pos.d_pnl == pytest.approx(247)
+    # 开仓手续费 2 + 平仓 25 * 110 * 0.0004 = 1.1
+    assert pos.d_pnl == pytest.approx(246.9)
 
 
 def test_zero_balance_does_not_raise():

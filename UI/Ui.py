@@ -251,10 +251,12 @@ class GetbackUi(QMainWindow):
     @pyqtSlot(dict)
     def _on_backtest_done(self, summary: dict) -> None:
         self._set_running(False)
-        self.progress.setValue(100)
-        self.progress_label.setText("完成")
+        status = "已取消" if summary.get("stopped") else "完成"
+        if not summary.get("stopped"):
+            self.progress.setValue(100)
+        self.progress_label.setText(status)
         self.text_resultput.setPlainText(self._format_summary(summary))
-        self._append_log(f"回测完成，逐笔结果: Strategy/CTA/backtest_result_"
+        self._append_log(f"回测{status}，逐笔结果: Strategy/CTA/backtest_result_"
                          f"{summary['symbol']}_{summary['k_line']}.csv")
 
     @pyqtSlot(bool)

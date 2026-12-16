@@ -6,6 +6,10 @@ from app_logger.LoggerType import PositionHistory
 
 
 def _init(logger_name, console_level=logging.INFO, file_level=logging.DEBUG):
+    # CLI processes configure this parent before importing the legacy modules.
+    if logging.getLogger("quantlab").handlers:
+        return logging.getLogger(f"quantlab.legacy.{logger_name}")
+
     LOG_DIR = Path("Logs")
     LOG_DIR.mkdir(exist_ok=True)
 

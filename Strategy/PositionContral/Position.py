@@ -21,7 +21,8 @@ class Position:
     均价、保证金、已实现盈亏都由 nominal 推导，避免“方向 + 正数保证金”两套符号互相打架。
     """
 
-    def __init__(self, symbol: str, leverage: int, fee_rate: float = 0.0004):
+    def __init__(self, symbol: str, leverage: int, fee_rate: float = 0.0004, *, legacy=False):
+        self.legacy = legacy
         self.symbol = symbol
         self.leverage = int(leverage)
         self.fee_rate = float(fee_rate)
@@ -107,6 +108,8 @@ class Position:
 
         if signal == PositionChange.PARTIAL:
             delta = -self.direction * min(self._changed_used * self.leverage, abs(self.nominal))
+            if self.nominal and abs(delta) >= abs(self.nominal):
+                return self._full_close(price, PositionChange.FULL)
             return self._partial_close(delta, price)
 
         if signal == PositionChange.RESERVED:
@@ -152,7 +155,7 @@ class Position:
             if self.nominal * delta < 0:
                 raise ValueError("_apply_open 不能用于减仓")
             a, b = abs(self.nominal), abs(delta)
-            self.avg_price = (self.avg_price * a + price * b) / (a + b)
+            self.avg_price = (a + b) / (a / self.avg_price + b / price)
             self.nominal += delta
             self.open_all += b / self.leverage
         self.margin_used = abs(self.nominal) / self.leverage
@@ -166,7 +169,8 @@ class Position:
             return 0.0, 0.0
         closed = min(abs(delta), abs(self.nominal)) * self.direction
         gross = (price / self.avg_price - 1.0) * closed
-        fee = abs(closed) * self.fee_rate
+        exit_value = abs(closed) if self.legacy else abs(closed) / self.avg_price * price
+        fee = exit_value * self.fee_rate
         self.nominal -= closed
         self.margin_used = abs(self.nominal) / self.leverage
         self.d_pnl += gross - fee

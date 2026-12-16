@@ -1,0 +1,73 @@
+"""Filesystem configuration and validation for the CLI process."""
+
+import json
+import logging
+import os
+from datetime import UTC, datetime
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+import yaml
+
+from quantlab.domain.experiments import Experiment, Macd
+
+
+def workspace() -> Path:
+    return Path(os.getenv("QUANTLAB_WORKSPACE") or "workspace").expanduser().resolve()
+
+
+def load_request(path: Path | None, candidates: list[str] | None, **overrides) -> Experiment:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path is not None else {}
+    if not isinstance(data, dict):
+        raise ValueError("Expected a YAML/JSON object")
+    market = {k: v for k, v in overrides.pop("market_overrides", {}).items() if v is not None}
+    if market:
+        existing = data.get("market") or {}
+        if not isinstance(existing, dict):
+            raise ValueError("Expected market object")
+        data["market"] = {**existing, **market}
+    data.update({key: value for key, value in overrides.items() if value is not None})
+    if candidates:
+        parsed = []
+        for value in candidates:
+            try:
+                fast, slow, signal = map(int, value.split(","))
+            except ValueError:
+                raise ValueError("Expected --candidate FAST,SLOW,SIGNAL") from None
+            parsed.append(Macd(fast=fast, slow=slow, signal=signal))
+        data["candidates"] = parsed
+    return Experiment.model_validate(data)
+
+
+class EventFormatter(logging.Formatter):
+    def format(self, record):
+        event = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "event": record.getMessage(),
+        }
+        for key in ("trial_id", "study_id"):
+            if hasattr(record, key):
+                event[key] = getattr(record, key)
+        return json.dumps(event, ensure_ascii=False)
+
+
+def configure_logging(root: Path) -> None:
+    directory = root / "logs"
+    directory.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(
+        directory / "quantlab.jsonl",
+        maxBytes=5_000_000,
+        backupCount=3,
+        encoding="utf-8",
+        delay=True,
+    )
+    handler.setFormatter(EventFormatter())
+    logger = logging.getLogger("quantlab")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    for previous in logger.handlers[:]:
+        logger.removeHandler(previous)
+        previous.close()
+    logger.addHandler(handler)

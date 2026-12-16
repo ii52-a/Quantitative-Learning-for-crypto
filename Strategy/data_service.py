@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from Config import TradeMapper
-from Data.sqlite_oper import SqliteOper
+from Data.sqlite_oper import SqliteOper, to_ms
 from app_logger.logger_setup import Logger
 
 logger = Logger(__name__)
@@ -40,9 +40,16 @@ class Dataservice:
 
         kline = f"kline_{time}"
         data_df = cls._get_data_time(symbol=symbol, kline=kline, start=start_time,
-                                     length=length + cls.additional_data)
+                                     length=length if start_time is not None else length + cls.additional_data)
         if data_df is None or data_df.empty:
             raise ValueError(f"{symbol} {kline} 本地数据为空，请先初始化本地数据库")
+        if start_time is not None and cls.additional_data:
+            history = SqliteOper.with_open_and_func(
+                symbol=symbol, kline_str=kline, func=SqliteOper.read_range_kline,
+                kline=kline, endtime=to_ms(start_time) - 1, number=cls.additional_data,
+            )
+            if not history.empty:
+                data_df = pd.concat([history, data_df])
         # 统一保证升序，指标计算依赖时间顺序
         if not data_df.index.is_monotonic_increasing:
             data_df = data_df.sort_index()

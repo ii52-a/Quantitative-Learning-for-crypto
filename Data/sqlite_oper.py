@@ -10,7 +10,7 @@ import urlibs
 from Config import ApiConfig
 
 from app_logger.logger_setup import Logger
-from decorator import catch_and_log
+from Data.decorators import catch_and_log
 
 logger = Logger("sqlite_oper")
 

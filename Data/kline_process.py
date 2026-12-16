@@ -78,20 +78,22 @@ class KlineProcess:
         # 表结构先建好：即使本次没有完整桶，策略侧也能给出"数据为空"而不是"表不存在"
         SqliteBase.init_sqlite(cursor=cursor, kline=kline)
 
-        data = df.resample(rule=rule, origin='start_day').agg(AGG_COLUMNS)
-        # 空桶（数据缺口）不写入
-        data = data.dropna(subset=['open', 'close'])
-        if data.empty:
-            logger.warning(f"{kline} 无有效聚合数据")
+        # A minute at the end of a bucket does not prove that its interior is complete.
+        if not df.index.is_unique or not df.index.floor("min").equals(df.index):
+            raise ValueError("基础 K 线时间戳必须唯一并对齐分钟")
+        closed = df[df["close_time"] < pd.Timestamp.now(tz="UTC")]
+        if closed.empty:
             return 0
-
-        # 丢掉当前未完成的桶，避免回测读到半根 K 线
-        offset = to_offset(rule)
-        last_source = df.index.max()
-        if data.index[-1] + offset > last_source + pd.Timedelta(minutes=1):
-            data = data.iloc[:-1]
+        grouped = closed.resample(rule=rule, origin='start_day')
+        data = grouped.agg(AGG_COLUMNS)
+        if rule == "1ME":
+            expected = data.index.days_in_month * 1440
+        elif rule == "1W":
+            expected = 7 * 1440
+        else:
+            expected = to_offset(rule).nanos // 60_000_000_000
+        data = data[grouped.size() == expected].dropna(subset=["open", "close"])
         if data.empty:
-            logger.warning(f"{kline} 只有未完成的桶，跳过")
             return 0
 
         data = data.copy()

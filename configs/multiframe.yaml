@@ -1,0 +1,16 @@
+study_id: multiframe-demo
+origin: agent
+hypothesis: 在 5 分钟和 15 分钟趋势共同确认时比较分钟线快线周期
+strategy: macd.long
+market:
+  dataset: demo
+  interval: 1m
+confirm: [5m, 15m]
+mode: all
+leverage: 1
+fee_rate: 0.0004
+slippage_bps: 2
+bars: 2000
+candidates:
+  - {fast: 12, slow: 26, signal: 9}
+  - {fast: 8, slow: 26, signal: 9}

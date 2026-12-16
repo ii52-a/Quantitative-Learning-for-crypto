@@ -1,0 +1,92 @@
+{
+    "aggregate_input_rows": 30000,
+    "repeats": 5,
+    "runtime": {
+        "machine": "x86_64",
+        "numpy": "2.5.5",
+        "os": "Linux",
+        "pandas": "2.3.3",
+        "python": "3.12.14",
+        "sqlite": "3.53.1"
+    },
+    "scenario": {
+        "bars": 10000,
+        "dataset": "synthetic-triangle-v1",
+        "execution": "legacy_same_close_entry_notional_fees",
+        "fee_rate": 0.0004,
+        "initial_usdt": 1000,
+        "interval": "30min",
+        "leverage": 5,
+        "params": {
+            "fast": 12,
+            "signal": 9,
+            "slow": 26
+        },
+        "schema": "phase0.legacy.v1",
+        "strategy": "legacy.macd_long",
+        "symbol": "ETHUSDT",
+        "synthetic": true,
+        "warmup": 300
+    },
+    "stages": {
+        "aggregate_1m_to_30m": {
+            "median_ms": 10.045,
+            "samples_ms": [
+                12.937,
+                8.97,
+                8.392,
+                10.045,
+                12.015
+            ]
+        },
+        "backtest_end_to_end": {
+            "median_ms": 1273.112,
+            "samples_ms": [
+                1225.361,
+                1236.586,
+                1393.144,
+                1273.112,
+                1912.268
+            ]
+        },
+        "macd": {
+            "median_ms": 15.788,
+            "samples_ms": [
+                15.171,
+                17.396,
+                19.302,
+                13.814,
+                15.788
+            ]
+        },
+        "sqlite_read": {
+            "median_ms": 40.202,
+            "samples_ms": [
+                43.247,
+                42.08,
+                39.005,
+                38.197,
+                40.202
+            ]
+        }
+    },
+    "summary": {
+        "avg_trade": 0.639568,
+        "bars": 10000,
+        "breakeven": 0,
+        "fees": 1256.562885,
+        "final": 1194.428802,
+        "gross_pnl": 1450.991687,
+        "initial": 1000.0,
+        "k_line": "30min",
+        "lose": 170,
+        "net_pnl": 194.428802,
+        "return_pct": 19.4429,
+        "stopped": false,
+        "symbol": "ETHUSDT",
+        "trades": 304,
+        "win": 134,
+        "win_rate": 44.0789
+    },
+    "warmup_runs": 1
+}
