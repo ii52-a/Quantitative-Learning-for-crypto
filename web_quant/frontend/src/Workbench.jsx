@@ -4,14 +4,12 @@ import {
   CandlestickChart,
   Layers3,
   FlaskConical,
-  Radio,
   History,
   Settings2,
   PanelLeft,
   ArrowRight,
   Plus,
   SquareActivity,
-  ChartNoAxesCombined,
   BookOpen,
   Clock3,
   ArrowUpRight,
@@ -25,26 +23,22 @@ const sections = [
   [
     "策略中心",
     Layers3,
-    { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本", parameters: "内置策略参数" },
+    { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" },
   ],
   [
     "研究实验室",
     FlaskConical,
     {
-      backtest: "策略回测",
-      optimization: "参数优化",
-      holdout: "样本外测试",
       research: "自动探索",
       robust: "稳健性验证",
     },
   ],
-  ["交易模拟", Radio, { live: "模拟回放", equity: "资产曲线" }],
   [
     "研究记录",
     History,
     { records: "全部记录", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
   ],
-  ["系统管理", Settings2, { audits: "审核日志", versions: "版本记录" }],
+  ["系统管理", Settings2, { audits: "审核日志" }],
 ];
 export const views = Object.assign({}, ...sections.map((s) => s[2]));
 export const researchViews = ["research", "robust", "editor", "experiments"];
@@ -84,7 +78,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
       >
         <Icon size={19} strokeWidth={1.8} />
         <span>{title}</span>
-        {i === 5 && running > 0 && <small>{running}</small>}
+        {links.jobs && running > 0 && <small>{running}</small>}
       </button>
     );
   };
@@ -146,7 +140,6 @@ export function Shell({ view, go, running, connected, clock, children, controls,
             <div className="section-tabs">
               {Object.entries(tabs).map(([key, title]) => (
                 <React.Fragment key={key}>
-                  {key === "backtest" && <span>内置策略</span>}
                   {key === "research" && <span>自定义规则</span>}
                   <button aria-pressed={key === view} onClick={() => go(key)}>
                     {title}
@@ -228,7 +221,7 @@ function Templates({ start }) {
     </div>
   );
 }
-export function StrategyCenter({ start, meta, apply }) {
+export function StrategyCenter({ start }) {
   return (
     <div className="stack">
       <div className="subheading">
@@ -236,23 +229,6 @@ export function StrategyCenter({ start, meta, apply }) {
         <span>QuantLab · 单仓做多</span>
       </div>
       <Templates start={start} />
-      <div className="subheading">
-        <h2>内置策略</h2>
-        <span>支持行情快照回测与独立参数优化</span>
-      </div>
-      <div className="cards">
-        {meta.strategies.map((s) => (
-          <button key={s.name} className="preset built-in" onClick={() => apply(s)}>
-            <div className="line">
-              <ChartNoAxesCombined size={20} />
-              {s.required_interval || "多周期"}
-              <ArrowRight size={16} className="push" />
-            </div>
-            <strong>{s.display_name}</strong>
-            <small>{s.description}</small>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

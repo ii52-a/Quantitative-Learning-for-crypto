@@ -636,6 +636,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
                   )}
                   {type === "searches" && parsed?.strategy && (
                     <SingleRun
+                      single={intent?.single}
                       plan={parsed}
                       disabled={busy || shortage || Object.values(badAxes).some(Boolean)}
                       run={(body) => submit("searches", body)}
@@ -662,7 +663,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
 }
 
 // A single candidate uses the same folds, scorer and untouched holdout as a search.
-function SingleRun({ plan, disabled, run }) {
+function SingleRun({ plan, disabled, run, single }) {
   const [picks, select] = useState({});
   const axes = Object.entries(plan.space || {});
   if (axes.some(([, values]) => !Array.isArray(values) || !values.length)) return null;
@@ -678,7 +679,7 @@ function SingleRun({ plan, disabled, run }) {
     });
   }
   return (
-    <details>
+    <details open={single || undefined}>
       <summary>单组回测</summary>
       <p className="muted">
         固定每个参数，使用相同的训练与验证区间。在自动探索中单独记为一项研究，不查看测试段。

@@ -5,15 +5,13 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from quantlab.application.backtest import prepare_batch
 from quantlab.domain.experiments import (
-    CatalogScenario,
     Experiment,
     MarketScenario,
     Rules,
-    Scenario,
     Trial,
 )
-from quantlab.infrastructure.legacy import prepare, prepare_market
 from quantlab.infrastructure.store import TrialStore
 
 logger = logging.getLogger("quantlab.experiments")
@@ -31,30 +29,16 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
         if parent.status != "completed":
             raise ValueError("Parent trial is not complete")
 
-    if request.strategy == "macd.long":
-        from quantlab.application.backtest import prepare_batch
-
-        simulate, metadata = prepare_batch(store.path.parent, request)
-    elif request.market:
-        simulate, metadata = prepare_market(store.path.parent, request.market, request.bars)
-    else:
-        simulate = prepare(request.bars)
+    simulate, metadata = prepare_batch(store.path.parent, request)
     for params in dict.fromkeys(request.candidates):
         if should_stop and should_stop():
             raise InterruptedError("Experiment cancelled")
-        if request.strategy == "macd.long":
-            spec = MarketScenario(
-                bars=request.bars,
-                params=params,
-                **metadata,
-                **request.model_dump(include=set(Rules.model_fields)),
-            )
-        elif request.market:
-            spec = CatalogScenario(
-                strategy=request.strategy, bars=request.bars, params=params, **metadata
-            )
-        else:
-            spec = Scenario(strategy=request.strategy, bars=request.bars, params=params)
+        spec = MarketScenario(
+            bars=request.bars,
+            params=params,
+            **metadata,
+            **request.model_dump(include=set(Rules.model_fields)),
+        )
         trial = Trial(
             study_id=request.study_id,
             trial_id=uuid4().hex,

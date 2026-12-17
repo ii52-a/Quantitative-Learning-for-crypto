@@ -155,7 +155,7 @@ function RecordRow({ row, open, archive, cancel, inspect, saving }) {
   );
 }
 
-export function Records({ view, go, notify, cancel, openJob, detail }) {
+export function Records({ view, go, notify, cancel, detail }) {
   const [scope, setScope] = useState({ jobs: "job", reports: "report" }[view] || "all");
   const [channel, setChannel] = useState("");
   const [status, setStatus] = useState("");
@@ -242,8 +242,7 @@ export function Records({ view, go, notify, cancel, openJob, detail }) {
           filter: row.study_id,
           trial: row.type === "trial" ? row.id : null,
         });
-      if (row.job_kind === "enhanced") return inspect(row, true);
-      openJob(await api("/jobs/" + row.id));
+      return inspect(row, row.has_result);
     } catch (e) {
       notify(e);
     }

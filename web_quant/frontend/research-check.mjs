@@ -15,7 +15,6 @@ const env = {
   ...process.env,
   QUANTLAB_WORKSPACE: join(tmp, "workspace"),
   QUANTLAB_WEB_RUNTIME: join(tmp, "runtime"),
-  QUANTLAB_LEGACY_DATA: join(tmp, "legacy"),
   QUANTLAB_AUDIT_DIR: join(tmp, "audit"),
 };
 const python =
@@ -125,14 +124,13 @@ try {
   await button("检查完整性").click();
   await expect(page.getByText("校验通过 · 无缺口")).toBeVisible();
   await button("载入回测").click();
-  await button("开始回测").click();
-  await button("交易图表").click({ timeout: 25000 });
-  await expect(page.locator(".candle-area canvas").first()).toBeVisible();
-  await button("权益曲线").click();
-  await button("回撤").click();
+  await button("回测所选组合").click();
+  await expect(button("全部候选 · 1")).toBeVisible({ timeout: 25000 });
+  await button("回放").first().click();
+  await expect(label("逐根回放")).toBeVisible({ timeout: 25000 });
   await button("研究记录").click();
-  await label("记录类型").selectOption("job");
-  await button("归档").click();
+  await label("记录类型").selectOption("search");
+  await button("归档").first().click();
   const preview = page.frameLocator('iframe[title="报告内容"]');
   await expect(preview.getByText("合成行情", { exact: true })).toBeVisible();
   await button("关闭报告").click();
@@ -141,8 +139,8 @@ try {
   await page.getByRole("link", { name: "HTML" }).click();
   expect((await download).suggestedFilename()).toMatch(/^QuantLab-.*html$/);
   await button("运行任务").click();
-  await button("查看").click();
-  await expect(button("交易图表")).toBeVisible();
+  await button("查看").first().click();
+  await expect(button("全部候选 · 1")).toBeVisible();
   await button("策略中心").click();
   await page.getByText("RSI 超卖反弹", { exact: true }).click();
   await expect(label("研究 ID")).toHaveValue(/^web-/);
@@ -234,14 +232,14 @@ try {
   await button("全部记录").click();
   await label("记录类型").selectOption("verification");
   await expect(page.locator(".record-item")).toContainText("跨市场验证");
-  await button("归档").click();
+  await button("归档").first().click();
   await expect(preview.getByText("BTCUSDT", { exact: true })).toBeVisible();
   await button("关闭报告").click();
   await label("记录类型").selectOption("search");
   await label("搜索记录").fill("browser-copy");
   await label("记录状态").selectOption("sealed");
   await expect(page.locator(".record-item")).toHaveCount(1);
-  await button("归档").click();
+  await button("归档").first().click();
   await expect(preview.getByText("已封存", { exact: true })).toBeVisible();
   await button("关闭报告").click();
   await button("研究报告").click();

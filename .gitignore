@@ -35,3 +35,8 @@ LocalData/*.db-*
 web_quant/runtime/
 saved_params/last_session.json
 saved_params/desktop-session.json
+
+# Local historical data and retired exports
+/archived_strategies/
+/LocalData/
+/saved_params/

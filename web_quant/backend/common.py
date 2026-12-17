@@ -12,7 +12,6 @@ import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WEB_ROOT = PROJECT_ROOT / "web_quant"
-PARAMETERS = PROJECT_ROOT / "saved_params"
 
 
 def clean(value):
@@ -55,27 +54,3 @@ def atomic_json(path, value, *, exclusive=False):
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def curve_points(series, limit=2000):
-    if series is None or series.empty:
-        return []
-    stride = max(1, math.ceil(len(series) / limit))
-    selected = series.iloc[::stride]
-    if selected.index[-1] != series.index[-1]:
-        selected = pd.concat([selected, series.iloc[-1:]])
-    return [
-        {"time": int(pd.Timestamp(t).timestamp()), "value": float(v)} for t, v in selected.items()
-    ]
-
-
-def file_name(name):
-    name = name.strip()
-    if (
-        not name
-        or name in (".", "..")
-        or len(name) > 160
-        or any(char in name for char in '/\\:*?"<>|')
-    ):
-        raise ValueError("请输入有效的文件名")
-    return name.removesuffix(".json")

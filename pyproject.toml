@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantlab-crypto"
-version = "0.2.0"
-description = "Offline quantitative research tools and legacy MACD migration baselines"
+version = "0.3.0"
+description = "QuantLab research CLI, backtesting and web workbench"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -15,11 +15,8 @@ dependencies = [
     "filelock>=3.18,<4",
     "pandas==2.3.3",
     "pydantic>=2.10,<3",
-    "python-binance==1.0.38",
-    "python-dotenv==1.2.4",
     "pyyaml>=6.0.2,<7",
     "requests==2.34.2",
-    "tenacity==9.2.1",
     "typer>=0.29.3,<0.30",
     "optuna>=4.3,<5",
     "numba>=0.62,<1",
@@ -30,10 +27,9 @@ quant = "quantlab.cli:main"
 
 [project.optional-dependencies]
 web = ["fastapi>=0.115,<1","uvicorn>=0.30,<1","websockets>=12","httpx>=0.27,<1"]
-desktop = ["PyQt5==5.15.11"]
 
 [dependency-groups]
-dev = ["fastapi>=0.115,<1","uvicorn>=0.30,<1","httpx>=0.27,<1","pytest==9.2.0", "ruff>=0.11,<1", "PyQt5==5.15.11"]
+dev = ["fastapi>=0.115,<1","uvicorn>=0.30,<1","websockets>=12","httpx>=0.27,<1","pytest==9.2.0", "ruff>=0.11,<1"]
 
 [tool.uv]
 cache-dir = ".uv-cache"
@@ -43,13 +39,10 @@ include-package-data = false
 package-dir = {quantlab = "src/quantlab"}
 packages = [
     "quantlab", "quantlab.data", "quantlab.domain", "quantlab.application", "quantlab.infrastructure", "quantlab.cli",
-    "web_quant", "web_quant.backend", "core", "backtest", "Strategy.templates", "benchmarks", "Data", "Strategy", "Strategy.CTA", "Strategy.CTA.CTA_MACD_CORE",
-    "Strategy.PositionContral", "app_logger", "UI",
+    "web_quant", "web_quant.backend",
 ]
-py-modules = ["Config", "urlibs"]
 
 [tool.setuptools.package-data]
-benchmarks = ["baselines/*.json"]
 web_quant = ["frontend/dist/*", "frontend/dist/assets/*"]
 
 [tool.pytest.ini_options]
@@ -63,10 +56,7 @@ line-length = 100
 include = [
     "src/**/*.py", "tests/unit/**/*.py", "tests/integration/**/*.py",
     "web_quant/backend/**/*.py", "web_quant/tests/**/*.py",
-    "core/**/*.py", "backtest/**/*.py",
-    "Data/{consolidate_database,data_service,database,kline_aggregator,kline_process,rate_limiter}.py",
-    "Strategy/{base,composite_param_optimizer,indicators,medium_frequency,parameter_optimizer,short_term}.py",
-    "Strategy/templates/**/*.py", "UI/{main_ui,saved_parameters}.py",
+    "tests/regression/**/*.py", "tests/conftest.py",
 ]
 
 [tool.ruff.lint]

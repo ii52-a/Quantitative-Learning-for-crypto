@@ -26,7 +26,7 @@ if ($Restart -and (Test-QuantService)) {
     $jobStates = Invoke-RestMethod -Uri "$serviceUrl/api/jobs" -TimeoutSec 5
     $runningJobs = @($jobStates | Where-Object { $_.status -notin @('completed', 'failed', 'cancelled', 'interrupted') })
     if ($runningJobs.Count -gt 0) {
-        throw 'Tasks or trading sessions are active. Nothing was stopped; retry after they finish.'
+        throw 'Research tasks are active. Nothing was stopped; retry after they finish.'
     }
     $listener = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction Stop | Select-Object -First 1
     $backendProcessId = $listener.OwningProcess

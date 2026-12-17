@@ -22,7 +22,7 @@ ENDPOINT = "https://fapi.binance.com/fapi/v1/klines"
 
 
 def sample(count: int, start: int) -> pl.DataFrame:
-    from benchmarks.market import synthetic_bars
+    from .synthetic import synthetic_bars
 
     raw = synthetic_bars(count, minutes=1)
     offset = pl.Series("open_time", range(start, start + count * MINUTE, MINUTE))
@@ -279,3 +279,32 @@ def update(root, name, stop=None, *, repair=False):
     if start == end:
         return {**snapshot.describe(), "changed_base_partitions": 0}
     return download(root, name, symbol, start, end, pinned=True)
+
+
+def experiment_sample(root, count):
+    """Pin a reproducible offline input. Never replace an existing user dataset."""
+    from quantlab.domain.market import MarketInput, timestamp
+
+    name = f"quantlab-synthetic-v1-{count}"
+    path = dataset_path(root, name)
+    path.mkdir(exist_ok=True, parents=True)
+    with FileLock(path / ".sample.lock", timeout=60):
+        if not (path / "HEAD").exists():
+            ingest(
+                root,
+                name,
+                "ETHUSDT",
+                "sample",
+                sample(count, timestamp("2025-01-01")),
+                synthetic=True,
+                create_only=True,
+            )
+        snap = Snapshot(root, name)
+        if (
+            snap.meta["source"] != "sample"
+            or not snap.meta["synthetic"]
+            or snap.meta["symbol"] != "ETHUSDT"
+            or snap.describe()["intervals"]["1m"]["rows"] != count
+        ):
+            raise ValueError("Synthetic dataset name already in use")
+    return MarketInput(dataset=name, version=snap.version, interval="1m")

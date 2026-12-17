@@ -29,7 +29,6 @@ class JobManager:
         max_workers=2,
         *,
         cancel_timeout=5,
-        live_cancel_timeout=15,
         worker_target=task_entry,
     ):
         self.root = Path(root) if root is not None else web_runtime() / "jobs"
@@ -53,7 +52,6 @@ class JobManager:
             raise RuntimeError("此工作区已有 Web 服务在运行，请使用已有服务或先关闭它") from exc
         self.max_workers = max_workers
         self.cancel_timeout = cancel_timeout
-        self.live_cancel_timeout = live_cancel_timeout
         self.worker_target = worker_target
         self.context = multiprocessing.get_context("spawn")
         self.lock = threading.RLock()
@@ -64,7 +62,10 @@ class JobManager:
         for state in job_entries(workspace(), self.root):
             try:
                 path = self.root / state["id"] / "job.json"
-                resume_queued = state["status"] == "queued" and state["kind"] != "live"
+                resume_queued = state["status"] == "queued" and state["kind"] in {
+                    "experiment",
+                    "search",
+                }
                 if state["status"] not in TERMINAL and not resume_queued:
                     cancelling = state["status"] == "cancelling"
                     state.update(
@@ -123,13 +124,9 @@ class JobManager:
         with self.lock:
             if self.closing:
                 raise ValueError("服务正在关闭")
-            if kind == "live" and any(
-                row["kind"] == "live" and row["status"] not in TERMINAL
-                for row in self.jobs.values()
-            ):
-                raise ValueError("已有交易会话，请先断开当前会话")
-            if kind in {"experiment", "search"}:
-                self.check_idle(kind, spec["study_id"])
+            if kind not in {"experiment", "search"}:
+                raise ValueError("Unsupported research job")
+            self.check_idle(kind, spec["study_id"])
             identifier = uuid4().hex
             state = {
                 "id": identifier,
@@ -212,7 +209,7 @@ class JobManager:
             return self.public(state)
 
     def _request_cancel(self, state, handle):
-        timeout = self.live_cancel_timeout if state["kind"] == "live" else self.cancel_timeout
+        timeout = self.cancel_timeout
         handle["cancel_deadline"] = time.monotonic() + timeout
         handle["stop"].set()
         state.update(
@@ -220,17 +217,6 @@ class JobManager:
             cancel_requested_at=utc_now(),
             message=f"正在取消，最多等待 {timeout:g} 秒后结束后台进程",
         )
-
-    def command(self, identifier, action):
-        with self.lock:
-            state = self.jobs[identifier]
-            if (
-                state["kind"] != "live"
-                or identifier not in self.active
-                or state["status"] in TERMINAL
-            ):
-                raise ValueError("交易会话尚未就绪")
-            self.active[identifier]["commands"].put({"action": action})
 
     def _persist(self, state):
         state["version"] += 1
@@ -251,30 +237,19 @@ class JobManager:
             )
         elif event_type == "audit":
             state["audit_path"] = data
-        elif event_type in ("log", "order"):
+        elif event_type == "log":
             state["logs"].append(
                 {"time": utc_now(), "text": data if isinstance(data, str) else str(data)}
             )
             state["logs"] = state["logs"][-250:]
-            state["message"] = data if isinstance(data, str) else "订单状态已更新"
+            state["message"] = str(data)
         elif event_type == "progress":
             state["progress"] = data
             if state["kind"] in ("search", "experiment"):
                 state["message"] = f"已完成 {data['current']:,}/{data['total']:,} 个候选"
-        elif event_type == "snapshot":
-            state["snapshot"] = data
-            state["progress"] = {
-                "current": data["current"],
-                "total": data["total"],
-                "phase": "backtest",
-            }
-            state["message"] = f"回测进度 {data['current']:,}/{data['total']:,}"
         elif event_type == "trial":
             state.setdefault("trials", []).append(data)
             state["trials"] = state["trials"][-100:]
-        elif event_type == "live":
-            state["live"] = data
-            state["message"] = "交易运行中" if data["running"] else "交易环境已连接"
         elif event_type == "completed":
             state.update(
                 status="cancelled" if cancelling else "completed",
@@ -323,7 +298,6 @@ class JobManager:
             "reader_finished": threading.Event(),
             "reader_stop": threading.Event(),
             "stop": self.context.Event(),
-            "commands": self.context.Queue(),
         }
         process = self.context.Process(
             target=self.worker_target,
@@ -333,7 +307,6 @@ class JobManager:
                 str(self.root / state["id"]),
                 PipeEvents(writer),
                 handle["stop"],
-                handle["commands"],
             ),
             name=f"quant-{state['kind']}-{state['id'][:6]}",
         )
@@ -341,7 +314,6 @@ class JobManager:
             process.start()
         except Exception:
             reader.close()
-            handle["commands"].close()
             raise
         finally:
             writer.close()
@@ -425,14 +397,10 @@ class JobManager:
                     )
                 if state["status"] == "cancelled":
                     state["has_result"] = (self.root / identifier / "result.json").exists()
-                if state["kind"] == "live" and state.get("live"):
-                    state["live"].update(connected=False, running=False)
                 if state["status"] != "completed":
                     self._recover_trials(state)
                 self._close_audit(state, state.get("forced_termination", False))
                 handle["reader_stop"].set()
-                handle["commands"].cancel_join_thread()
-                handle["commands"].close()
                 process.close()
                 del self.active[identifier]
                 dirty = True
@@ -448,7 +416,7 @@ class JobManager:
                     except Exception:
                         # One damaged event channel must not kill the scheduler.
                         logger.exception("Task monitor error for %s", identifier)
-                research_count = sum(self.jobs[key]["kind"] != "live" for key in self.active)
+                research_count = len(self.active)
                 for _ in range(len(self.waiting)):
                     identifier, spec = self.waiting.popleft()
                     state = self.jobs[identifier]
@@ -462,7 +430,7 @@ class JobManager:
                         )
                         self._persist(state)
                         continue
-                    if state["kind"] != "live" and research_count >= self.max_workers:
+                    if research_count >= self.max_workers:
                         self.waiting.append((identifier, spec))
                         continue
                     try:
@@ -473,7 +441,7 @@ class JobManager:
                         )
                         self._persist(state)
                         logger.exception("Could not start task %s", identifier)
-                    research_count += state["kind"] != "live" and identifier in self.active
+                    research_count += identifier in self.active
                 if self.closing and not self.active and not self.waiting:
                     return
             time.sleep(0.05)
@@ -486,7 +454,7 @@ class JobManager:
                 if state["status"] not in TERMINAL and state["status"] != "cancelling":
                     self._request_cancel(state, handle)
                     self._persist(state)
-        self.monitor.join(timeout=max(self.cancel_timeout, self.live_cancel_timeout) + 7)
+        self.monitor.join(timeout=self.cancel_timeout + 7)
         if self.monitor.is_alive():
             raise RuntimeError("后台任务未在关闭期限内退出")
         self._ownership.close()

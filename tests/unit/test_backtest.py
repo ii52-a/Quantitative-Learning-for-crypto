@@ -1,7 +1,6 @@
 from unittest.mock import Mock
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
@@ -11,7 +10,6 @@ from quantlab.data.catalog import Snapshot, ingest
 from quantlab.data.sources import sample
 from quantlab.domain.experiments import Experiment, Macd, MarketScenario
 from quantlab.domain.market import timestamp
-from Strategy.data_service import Dataservice
 
 START = timestamp("2025-01-01")
 
@@ -73,11 +71,21 @@ def test_final_signal_ignored_and_open_trade_settled():
 
 
 def test_indicator_reference_and_future_invariance():
+    def reference(xs, period):
+        values = np.full(len(xs), np.nan)
+        start = np.flatnonzero(np.isfinite(xs))[0]
+        seed = start + period - 1
+        values[seed] = xs[start : seed + 1].mean()
+        for i in range(seed + 1, len(xs)):
+            values[i] = values[i - 1] + (xs[i] - values[i - 1]) * 2 / (period + 1)
+        return values
+
     values = 100 + np.random.default_rng(12).normal(size=1000).cumsum()
     indicator = Indicators(values)
     for params in [Macd(), Macd(fast=8), Macd()]:
         hist = indicator.histogram(params)
-        expected = Dataservice.macd(pd.Series(values), **params.model_dump())[2]
+        line = reference(values, params.fast) - reference(values, params.slow)
+        expected = line - reference(line, params.signal)
         np.testing.assert_allclose(hist, expected, atol=1e-11)
         np.testing.assert_array_equal(Indicators(values[:500]).histogram(params), hist[:500])
     assert crossings(np.array([-1, 0, 0, 1, 1, 0, -1]))[1:].tolist() == [0, 0, 1, 0, 0, -1]
@@ -138,3 +146,10 @@ def test_invalid_settings(options):
             market={"dataset": "sample"},
             **options,
         )
+
+
+def test_macd_reference_after_warmup():
+    values = 100 + np.random.default_rng(42).normal(size=500).cumsum()
+    hist = Indicators(values).histogram(Macd())
+    assert hist[33] == pytest.approx(0.2887657382992425)
+    assert hist[300] == pytest.approx(-0.28254294559711035, abs=1e-10, rel=0)

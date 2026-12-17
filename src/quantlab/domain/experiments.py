@@ -57,37 +57,19 @@ class Experiment(Rules):
     origin: Origin
     hypothesis: str = Field(min_length=1, max_length=1000)
     parent_trial_id: TrialId | None = None
-    strategy: Literal["legacy.macd_long", "macd.long"] = "legacy.macd_long"
+    strategy: Literal["macd.long"] = "macd.long"
     bars: BarCount = 2000
     market: MarketInput | None = None
     candidates: tuple[Macd, ...] = Field(default=(Macd(),), min_length=1)
 
-    @model_validator(mode="before")
-    @classmethod
-    def default_strategy(cls, data):
-        if isinstance(data, dict) and data.get("market") and "strategy" not in data:
-            return {**data, "strategy": "macd.long"}
-        return data
-
     @model_validator(mode="after")
     def check_strategy(self):
-        if self.strategy == "legacy.macd_long":
-            if (
-                self.confirm
-                or self.mode != "all"
-                or self.slippage_bps
-                or self.fee_rate != 0.0004
-                or self.leverage != 5
-            ):
-                raise ValueError(
-                    "Legacy strategy uses fixed settings, use macd.long for configurable execution"
-                )
-        elif any(p.slow + p.signal > 301 for p in self.candidates):
+        if any(p.slow + p.signal > 301 for p in self.candidates):
             raise ValueError(
                 "macd.long needs a prior histogram value, require slow + signal <= 301"
             )
-        elif not self.market:
-            raise ValueError("macd.long requires a market dataset")
+        elif self.confirm and not self.market:
+            raise ValueError("Confirmation periods require a market dataset")
         elif any(
             INTERVALS.index(tf) <= INTERVALS.index(self.market.interval) for tf in self.confirm
         ):
@@ -115,7 +97,7 @@ class Execution(Model):
 
 
 class Scenario(Execution):
-    """Snapshot of effective settings. Fixed to Phase 0 semantics in this release."""
+    """Read-only historical record. No legacy execution path."""
 
     schema_version: Literal["phase0.legacy.v1"] = "phase0.legacy.v1"
     dataset: Literal["synthetic-triangle-v1"] = "synthetic-triangle-v1"

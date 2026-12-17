@@ -20,7 +20,7 @@
 
 ## Phase 3 多周期研究
 
-使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。指定 market 后默认 macd.long，每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只用于历史对照。
+使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。当前执行策略为 macd.long，每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只能读取已有记录。升级范围见 [P6F03](docs/p6f03.md)。
 
 ## 修改项目
 

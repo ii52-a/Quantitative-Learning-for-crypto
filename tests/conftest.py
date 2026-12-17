@@ -1,18 +1,16 @@
+import sqlite3
+from contextlib import closing
+
 import pytest
 
-from benchmarks.market import seed_market
-from Config import ApiConfig
-
-
-@pytest.fixture(scope="session")
-def offline_market_dir(tmp_path_factory):
-    directory = tmp_path_factory.mktemp("synthetic_market")
-    seed_market(directory, 10_000)
-    return directory
+from quantlab.data.synthetic import synthetic_bars
 
 
 @pytest.fixture
-def offline_market(offline_market_dir, monkeypatch):
-    # The strategy and Qt worker open this shared fixture in read-only mode.
-    monkeypatch.setattr(ApiConfig, "LOCAL_DATA_SQLITE_DIR", str(offline_market_dir))
-    return offline_market_dir
+def offline_market(tmp_path):
+    data = synthetic_bars(1000)
+    data["open_time"] = data.index.as_unit("ms").asi8
+    data["close_time"] = data["close_time"].dt.as_unit("ms").astype("int64")
+    with closing(sqlite3.connect(tmp_path / "ETHUSDT_aggerate.db")) as db:
+        data.to_sql("kline_30min", db, index=False)
+    return tmp_path

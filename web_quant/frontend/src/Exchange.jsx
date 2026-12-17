@@ -103,7 +103,7 @@ function Tape({ bars, interval }) {
   );
 }
 
-function Ticket({ state, templates, planFor, openConfig, go, backtest }) {
+function Ticket({ state, templates, planFor, openConfig, go }) {
   const { market, interval, pending } = state;
   const [preset, choose] = useState(0);
   const [method, setMethod] = useState("tpe");
@@ -114,6 +114,7 @@ function Ticket({ state, templates, planFor, openConfig, go, backtest }) {
   async function launch(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const single = event.nativeEvent.submitter?.value === "single";
     const snapshot = market.dataset ? market : await state.create();
     if (!snapshot) return;
     const plan = planFor(preset, { ...snapshot, base: interval });
@@ -126,7 +127,7 @@ function Ticket({ state, templates, planFor, openConfig, go, backtest }) {
         fee_rate: Number(values.get("fee")) / 10000,
         slippage_bps: Number(values.get("slippage")),
       },
-    });
+    }, single);
   }
   return (
     <form className="ticket" onSubmit={launch}>
@@ -213,14 +214,11 @@ function Ticket({ state, templates, planFor, openConfig, go, backtest }) {
           {market.dataset ? "打开规则编辑器" : "创建合成快照并编辑"}
         </button>
         <button
-          type="button"
+          type="submit"
+          value="single"
           disabled={pending || !interval || !state.catalog || !!state.failure}
-          onClick={async () => {
-            const snapshot = market.dataset ? market : await state.create();
-            if (snapshot) backtest(snapshot, interval);
-          }}
         >
-          载入内置回测
+          载入单组回测
         </button>
       </div>
     </form>

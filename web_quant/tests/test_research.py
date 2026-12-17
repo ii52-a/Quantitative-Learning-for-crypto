@@ -235,7 +235,7 @@ def test_real_checkpoint_cancel_resume(web):
     assert before == web.get(url + f"/interrupt/trials?limit={len(before)}").json()
 
 
-def hold_trial(kind, spec, directory, events, stop, commands):
+def hold_trial(kind, spec, directory, events, stop):
     # Block at the real transaction boundary so cancellation is deterministic.
     from quantlab.infrastructure.store import TrialStore
     from web_quant.backend.tasks import task_entry
@@ -247,7 +247,7 @@ def hold_trial(kind, spec, directory, events, stop, commands):
         stop.wait(30)
 
     TrialStore.start = start
-    task_entry(kind, spec, directory, events, stop, commands)
+    task_entry(kind, spec, directory, events, stop)
 
 
 @pytest.mark.parametrize("kill", [False, True])
@@ -463,14 +463,22 @@ def test_fixed_snapshot_backtest_and_trade_markers(web):
     dataset = web.get("/api/research/markets").json()[0]
     ref = {"dataset": "demo", "version": dataset["version"]}
     response = web.post(
-        "/api/jobs",
-        json={"kind": "backtest", "config": {"snapshot": ref, "interval": "1min", "data_num": 500}},
+        "/api/research/experiments",
+        json={
+            "study_id": "pinned",
+            "origin": "user",
+            "hypothesis": "pin",
+            "market": {**ref, "interval": "1m"},
+            "bars": 500,
+        },
     )
-    result = complete(web, response)
-    assert result["snapshot"] == {**ref, "source": "sample", "synthetic": True}
-    assert len(result["chart"]["bars"]) == 850
-    assert len(result["chart"]["markers"]) == result["fills"] > 0
-    assert result["chart"]["bars"][-1]["open_time"] == dataset["intervals"]["1m"]["last"]
+    trial = complete(web, response)["trials"][0]
+    assert trial["scenario"]["dataset_version"] == ref["version"]
+    assert trial["scenario"]["synthetic"]
+    result = web.get(f"/api/research/experiments/{trial['trial_id']}/replay").json()
+    assert len(result["times"]) == 500
+    assert len(result["trades"]) == trial["summary"]["trades"] > 0
+    assert result["times"][-1] == dataset["intervals"]["1m"]["last"]
 
 
 def test_market_upload_rejects_replacement_and_reports_gaps(web):
@@ -512,3 +520,29 @@ def test_pinned_custom_factor_search(web):
     plan["study_id"] = "missing-factor"
     plan["strategy"]["entry"]["left"]["version"] = 99
     assert web.post(url, json=plan).status_code == 404
+
+
+def test_only_quantlab_jobs_are_executable(web):
+    from importlib.metadata import version
+
+    assert web.get("/api/health").json()["version"] == version("quantlab-crypto")
+    assert web.post("/api/jobs", json={"kind": "backtest", "config": {}}).status_code in (404, 405)
+    assert (
+        web.post(
+            "/api/research/experiments",
+            json={
+                "study_id": "old",
+                "origin": "user",
+                "hypothesis": "archive",
+                "strategy": "legacy.macd_long",
+            },
+        ).status_code
+        == 422
+    )
+    assert web.get("/api/jobs").json() == []
+    assert (
+        web.post(
+            "/api/research/experiments", headers={"origin": "https://outside.invalid"}, json={}
+        ).status_code
+        == 403
+    )

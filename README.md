@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P6F03 · 第三代独立运行](docs/p6f03.md)**。当前版本 0.3.0 只提供 QuantLab CLI 和 [Web 研究台](web_quant/README.md)。首次升级请重新同步依赖并构建前端。历史实验和报告可查阅，旧桌面、CTA 和传统优化任务已下线。
+
 [P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持 F01 映射库迁移、跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
 
 [P6F01 交易所式研究台](docs/p6f01.md) 将 K 线、近期行情、策略配置与研究记录放在同一屏。Agent 可用 `search coverage`、`search next` 和 `search lookup` 查覆盖率、预览提案和追溯已复用的计算。[桌面截图](docs/screenshots/terminal.png) · [手机截图](docs/screenshots/terminal-mobile.png)
@@ -14,7 +16,7 @@ P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候�
 
 Phase 3 提供多周期 MACD 回测、版本化行情目录、跨周期查询和面向 Agent 的实验 CLI。用一份配置提交多组 MACD 参数，保存每组的输入、汇总和父实验 ID，下一次运行可接着上次记录继续探索。
 
-CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线。查询和回测优先读本地缓存，缺失时依次尝试 Binance、OKX、Bitget。**指定行情后默认使用下一根开盘成交的 macd.long**。旧版策略保留用于复现。
+CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线。查询和回测优先读本地缓存，缺失时依次尝试 Binance、OKX、Bitget。实验使用下一根开盘成交的 `macd.long`，自定义规则通过 `search run` 运行。
 
 ## 下一阶段
 
@@ -33,9 +35,9 @@ uv run --locked quant experiment run --config configs/default.yaml --jsonl
 uv run --locked quant experiment list --study macd-demo --json
 ```
 
-[示例配置](configs/default.yaml) 在相同的 2,000 根合成 K 线上比较三组快线周期。每次执行创建新的 trial。默认参数 12/26/9 应得到 64 笔交易，完整统计可与[旧版快照](benchmarks/baselines/d88e0fe.json)核对。
+[示例配置](configs/default.yaml) 在相同的 2,000 根合成 K 线上比较三组快线周期。每次执行创建新的 trial。默认参数 12/26/9 应得到 64 笔交易，完整统计可与[升级前的第三代基准](benchmarks/baselines/p6-macd.json)核对。
 
-开发环境包含测试和 PyQt5。仅运行命令行可使用 `uv sync --locked --no-dev`，随后调用 `.venv/bin/quant` 或 `uv run --locked --no-dev quant`。旧桌面入口保留为 `uv run --locked python main.py`，使用原有本地行情库。CLI 的合成数据不会写入桌面行情目录。
+仅运行 CLI 可用 `uv sync --locked --no-dev`，随后使用 `uv run --locked --no-dev quant`。未指定行情时，实验会在当前工作区创建或复用固定的合成 1m 快照。合成结果仅用于软件验证。
 
 ## 行情管理和多周期分析
 
@@ -86,13 +88,13 @@ uv run --locked quant experiment inspect "$parent" --json
 uv run --locked pytest -ra
 uv run --locked ruff check
 uv run --locked ruff format --check
-uv run --locked quant benchmark snapshot --json
-uv run --locked quant benchmark run --bars 10000 --repeat 5 --json
+uv run --locked quant data sample --dataset demo --json
+uv run --locked quant benchmark search --config configs/benchmark-p6.yaml --workers 2 --repeat 1 --json
 ```
 
 - [Agent 操作与开发约定](AGENTS.md)
 - [模块依赖、数据和实验生命周期](ARCHITECTURE.md)
 - [基准测量与已知差异](docs/phase0.md)
-- [原项目学习记录](docs/history/learning.md) · [历史练习](examples/legacy/) · [原审计脚本](audit/)
+- [原项目学习记录](docs/history/learning.md)
 - [P4.1 工程整合计划与 P5、P6 展望](docs/phase4.1.md)
 - [P5 统一研究工作台与验收记录](docs/phase5.md)

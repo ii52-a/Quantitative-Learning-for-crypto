@@ -97,16 +97,13 @@ def signals(hist, confirmations, params, mode):
 
 
 def execute(spec: MarketScenario, frame, events, *, trace=None):
-    from Strategy.PositionContral.PonsitionContral import PositionControl
-    from Strategy.StrategyTypes import PositionSignal, StrategyResult
+    from .account import Account
 
-    account = PositionControl(spec.initial_usdt, spec.leverage, spec.fee_rate)
+    account = Account(spec.initial_usdt, spec.leverage, spec.fee_rate)
     opens = frame["open"].to_numpy()
     closes = frame["close"].to_numpy()
     times = frame["open_time"].to_numpy()
     slip = spec.slippage_bps / 10000
-    # Reserve the entry fee before allocating the available collateral.
-    size = 1 / (1 + spec.leverage * spec.fee_rate)
     equity = np.empty(len(frame) + 1)
     equity[0] = spec.initial_usdt
     held = 0
@@ -117,19 +114,16 @@ def execute(spec: MarketScenario, frame, events, *, trace=None):
         segment = equity[1 + start : 1 + stop]
         segment[:] = account.all_usdt
         if account.status:
-            position = account.position[spec.symbol]
+            position = account
             segment += (closes[start:stop] / position.avg_price - 1) * position.nominal
             held += stop - start
 
     def fill(buy, price, time):
-        order = StrategyResult(
-            spec.symbol,
-            size if buy else 1.0,
-            float(price) * (1 + slip if buy else 1 - slip),
-            int(time),
-            PositionSignal.LONG if buy else PositionSignal.FULL,
-        )
-        account.main(order)
+        price = float(price) * (1 + slip if buy else 1 - slip)
+        if buy:
+            account.enter(price, int(time))
+        else:
+            account.exit(spec.symbol, price, int(time))
 
     # A signal on the last candle has no executable open within the experiment.
     for i in np.flatnonzero(events[:-1]):
@@ -164,6 +158,10 @@ def execute(spec: MarketScenario, frame, events, *, trace=None):
 
 def prepare_batch(root, request: Experiment):
     market = request.market
+    if market is None:
+        from quantlab.data.sources import experiment_sample
+
+        market = experiment_sample(root, request.bars + WARMUP)
     snapshot = resolve(root, market, request.bars, higher=request.confirm, warmup=WARMUP)
     history = window(snapshot, market.interval, request.bars, WARMUP, market.start)
     frame = history.tail(request.bars)

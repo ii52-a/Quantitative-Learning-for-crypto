@@ -78,6 +78,8 @@ def test_migrate_preserves_legacy_and_restores(tmp_path):
     assert store.prepare()["previous"] == 2
     row = store.lookup(key)
     assert row["strategy"]["entry"]["op"] == "all"
+    assert store.strategy(row["strategy_id"])["strategy"] == row["strategy"]
+    assert store.strategy(row["canonical_strategy_id"])["strategy"]["entry"]["op"] == "lt"
     current = store.lookup(row["canonical_evaluation_id"])
     assert current["strategy"]["entry"]["op"] == "lt"
     assert row["report_id"] == current["report_id"]

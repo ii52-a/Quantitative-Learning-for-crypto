@@ -1,0 +1,25 @@
+{
+  "commit": "7abc3dd",
+  "synthetic": true,
+  "summary": {
+    "symbol": "ETHUSDT",
+    "k_line": "1m",
+    "bars": 2000,
+    "initial": 1000.0,
+    "final": 1014.964808,
+    "net_pnl": 14.964808,
+    "gross_pnl": 270.981941,
+    "fees": 256.017133,
+    "return_pct": 1.4965,
+    "trades": 64,
+    "win": 25,
+    "lose": 39,
+    "breakeven": 0,
+    "win_rate": 39.0625,
+    "avg_trade": 0.233825,
+    "stopped": false,
+    "max_drawdown_pct": 5.662945,
+    "exposure_pct": 49.55,
+    "forced_exit": false
+  }
+}

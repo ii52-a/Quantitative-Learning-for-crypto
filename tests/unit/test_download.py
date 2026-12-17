@@ -150,8 +150,17 @@ def test_only_missing_minutes_and_local_aggregation(tmp_path, monkeypatch):
 
 
 def test_backtest_prefetch_and_reuse(tmp_path, monkeypatch):
+    from quantlab.application.backtest import prepare_batch
+    from quantlab.domain.experiments import Experiment
     from quantlab.domain.market import MarketInput
-    from quantlab.infrastructure.legacy import prepare_market
+
+    def prepare_market(root, market, bars):
+        return prepare_batch(
+            root,
+            Experiment(
+                study_id="prefetch", origin="agent", hypothesis="prefetch", market=market, bars=bars
+            ),
+        )
 
     calls = Mock(return_value=response(*range(330)))
     monkeypatch.setattr(sources.requests.Session, "get", calls)

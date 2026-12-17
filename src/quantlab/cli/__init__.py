@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from typer.exceptions import Abort, TyperException
 
 from quantlab.application.experiments import TrialFailed, run
-from quantlab.domain.experiments import Experiment, Macd, Scenario, Trial
+from quantlab.domain.experiments import Experiment, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
@@ -34,7 +34,7 @@ app = typer.Typer(
     help="QuantLab research with offline samples or versioned local markets.",
 )
 experiments = typer.Typer(help="Run or read persistent offline trials.")
-benchmarks = typer.Typer(help="Reproduce the legacy CPU baseline.")
+benchmarks = typer.Typer(help="Benchmark QuantLab research workloads.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
 app.add_typer(search, name="search")
 app.add_typer(mapping, name="mapping")
@@ -79,7 +79,6 @@ def doctor(json_output: Compact = False):
             "numpy",
             "polars",
             "duckdb",
-            "python-binance",
         )
     }
     emit(
@@ -122,7 +121,7 @@ def capabilities(json_output: Compact = False):
             "market_sources": SOURCES,
             "backend": "cpu",
             "trial_formats": ["json", "jsonl"],
-            "strategies": ["macd.long", "legacy.macd_long", "rules.long"],
+            "strategies": ["macd.long", "rules.long"],
             "search_methods": ["grid", "random", "tpe"],
             "adaptive_search": {
                 "method": "tpe",
@@ -158,7 +157,6 @@ def schema(name: str = typer.Argument("experiment"), json_output: Compact = Fals
 @strategies.command("list")
 def list_strategies(json_output: Compact = False):
     """Show the available strategy, default scenario and parameters."""
-    spec = Scenario(bars=2000, params=Macd())
     emit(
         [
             {
@@ -166,9 +164,9 @@ def list_strategies(json_output: Compact = False):
                 "execution": "next_open_linear_v1",
                 "params": Macd().model_dump(),
                 "confirm_modes": ["all", "any"],
-                "requires_market": True,
+                "requires_market": False,
+                "default_input": "synthetic",
             },
-            spec.model_dump(mode="json"),
             {
                 "strategy": "rules.long",
                 "command": "search run",
@@ -264,28 +262,6 @@ def list_trials(
 def inspect(trial_id: str, json_output: Compact = False):
     """Read one trial by its ID."""
     emit(TrialStore(workspace()).get(trial_id).model_dump(mode="json"), json_output)
-
-
-@benchmarks.command("snapshot")
-def baseline(json_output: Compact = False):
-    """Emit the deterministic Phase 0 snapshot."""
-    configure_logging(workspace())
-    from benchmarks.legacy import snapshot
-
-    emit(snapshot(), json_output)
-
-
-@benchmarks.command("run")
-def measure(
-    bars: int = typer.Option(2000, min=30, max=1_000_000),
-    repeat: int = typer.Option(3, min=1),
-    json_output: Compact = False,
-):
-    """Collect warm-cache CPU timings in milliseconds."""
-    configure_logging(workspace())
-    from benchmarks.legacy import benchmark
-
-    emit(benchmark(bars, repeat), json_output)
 
 
 @benchmarks.command("search")

@@ -1,6 +1,6 @@
 """Specialized long-only path for the P3 next-open contract.
 
-Keep the account summary and operation order of PositionControl. Skip allocating
+Keep the account summary and operation order of Account. Skip allocating
 strategy, position and log objects for every fill during parameter searches.
 """
 
@@ -10,10 +10,9 @@ from quantlab.domain.experiments import MarketSummary
 
 
 def match(spec, frame, events, *, trace=None):
-    from Strategy.PositionContral.PonsitionContral import PositionControl
-    from Strategy.StrategyTypes import PositionChange
+    from .account import Account
 
-    account = PositionControl(spec.initial_usdt, spec.leverage, spec.fee_rate)
+    account = Account(spec.initial_usdt, spec.leverage, spec.fee_rate)
     opens = frame["open"].to_numpy()
     closes = frame["close"].to_numpy()
     n = len(frame)
@@ -59,7 +58,7 @@ def match(spec, frame, events, *, trace=None):
             margin = nominal / spec.leverage
             account.trades.append(
                 dict(
-                    close_type=str(PositionChange.FULL),
+                    close_type="PositionChange.FULL",
                     symbol=spec.symbol,
                     leverage=spec.leverage,
                     open=buy,

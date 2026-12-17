@@ -46,7 +46,7 @@ def peak():
 
 class Meter(Evaluator):
     def __init__(self, root, plan, market, mode):
-        importlib.import_module("Strategy.PositionContral.PonsitionContral")
+        importlib.import_module("quantlab.application.account")
         start = perf_counter()
         super().__init__(root, plan, market)
         self.times = Counter(load=elapsed(start))
@@ -303,7 +303,7 @@ if __name__ == "__main__":
     request = json.load(sys.stdin)
     request["root"] = Path(request["root"])
     request["plan"] = SearchPlan.model_validate(request["plan"])
-    importlib.import_module("Strategy.PositionContral.PonsitionContral")
+    importlib.import_module("quantlab.application.account")
     cold = elapsed(request["boot"])
     try:
         result = measure(**request)

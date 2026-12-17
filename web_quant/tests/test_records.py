@@ -88,25 +88,27 @@ def test_trials_and_jobs(web):
         assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='trial_jobs'").fetchone()
 
 
-def test_backtest_and_errors(web):
-    response = web.post(
-        "/api/jobs",
-        json={
-            "kind": "backtest",
-            "config": {
-                "symbol": "ETHUSDT",
-                "interval": "1min",
-                "data_num": 500,
-                "strategy": "MACDStrategy",
-            },
-        },
+def test_archived_job_and_errors(web):
+    # Existing job journals are read-only historical inputs after the engine retires.
+    from web_quant.backend.common import atomic_json
+
+    manager = web.app.state.manager
+    job = "d" * 32
+    manager.jobs[job] = dict(
+        id=job,
+        kind="backtest",
+        status="completed",
+        config={},
+        created_at="2025-01-01",
+        version=1,
+        has_result=True,
     )
-    result = complete(web, response)
-    job = response.json()["id"]
+    result = {"metrics": {"trades": 3}, "audit": "private"}
+    atomic_json(manager.directory(job) / "result.json", result)
+    atomic_json(manager.directory(job) / "job.json", manager.jobs[job])
     header = web.post(REPORTS, json={"kind": "job", "identifier": job}).json()
     assert header == cli("records", "archive", "job", job)
-    data = ReportStore(workspace()).get(header["id"])["data"]
-    assert data["metrics"] == result["metrics"] and "audit" not in data
+    assert ReportStore(workspace()).get(header["id"])["data"] == {"metrics": result["metrics"]}
     assert web.post(REPORTS, json={"kind": "job", "identifier": "missing"}).status_code == 404
     assert web.get(REPORTS + "/missing").status_code == 404
     assert web.get(URL + "?scope=missing").status_code == 422

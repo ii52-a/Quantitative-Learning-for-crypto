@@ -1,67 +1,41 @@
 # QuantLab 工程结构
 
-## 当前执行路径
+## 运行边界
+
+从 [P6F03](docs/p6f03.md) 起，产品由 `quantlab` 和 `web_quant` 两个 Python 包组成。领域模型、行情、回测和持久化由 QuantLab 负责。FastAPI 管理 Web 任务，React 提供交互。CLI 和 Web 都使用同一套应用服务。
 
 ```mermaid
-flowchart LR
-    A[quant CLI] --> B[Experiment 请求]
-    B --> C[application.experiments.run]
-    C --> D[TrialStore]
-    D --> E[(SQLite 实验记录)]
-    C --> K[application.backtest.prepare_batch]
-    K --> I2
-    K --> H
-    C --> F[legacy.prepare]
-    F --> G[合成基准或固定行情窗口与旧版 MACD]
-    F --> I2[Snapshot / DuckDB]
-    I2 --> J[Parquet 月分区]
-    G --> H[Summary]
-    H --> C
-    C --> I[Trial JSON / JSONL]
+flowchart TD
+    CLI[quant] --> A[application]
+    UI[React] --> API[FastAPI]
+    API --> Worker[独立工作进程]
+    Worker --> A
+    API --> A
+    A --> D[domain]
+    A --> M[data]
+    A --> S[infrastructure]
+    M --> P[Parquet 与 DuckDB]
+    S --> Q[SQLite 与任务日志]
 ```
 
-| 位置 | 职责 |
+| 模块 | 职责 |
 | --- | --- |
-| `src/quantlab/domain/experiments.py` | Pydantic 参数、场景、状态和输出契约。仅依赖标准库与 Pydantic |
-| `src/quantlab/application/experiments.py` | 校验跨实验关系，协调批次、账户隔离、运行记录与终态 |
-| `src/quantlab/infrastructure/settings.py` | 解析 YAML/JSON、工作目录和滚动 JSONL 日志 |
-| `src/quantlab/infrastructure/store.py` | 参数化 SQLite 查询、分页及终态保护 |
-| `src/quantlab/infrastructure/legacy.py` | 复用一批合成行情，为每个参数组创建独立策略与账户 |
-| `src/quantlab/cli/` | Typer 命令、Schema 导出、输出格式、退出码 |
-| `benchmarks/` | 固定样本、历史快照与性能基准 |
-| `Data/`、`Strategy/`、`UI/`、`Config.py` | 兼容旧版业务、桌面端与历史数据布局 |
-| `tests/unit/`、`tests/integration/`、`tests/regression/` | 领域和存储测试、跨进程 CLI 验证、迁移约束 |
+| `src/quantlab/domain` | 实验、行情、搜索与因子的输入契约，规范化与身份计算 |
+| `src/quantlab/data` | 行情校验、补缺、时间对齐、不可变快照和合成数据 |
+| `src/quantlab/application` | 账户结算、实验、规则评估、搜索、跨市场验证、回放及报告 |
+| `src/quantlab/infrastructure` | 工作区、压缩审计日志、实验与研究账本、映射库、迁移 |
+| `src/quantlab/cli` | 参数解析、命令发现、JSON 和 JSONL 输出 |
+| `web_quant/backend` | API、任务调度、取消、故障恢复和只读历史结果 |
+| `web_quant/frontend` | 交易所式总览、规则编辑、行情、研究、回放与归档 |
+| `benchmarks` | 参考快照与离线性能脚本，生产包不依赖该目录 |
 
-旧策略支持显式传入指标核心和内存行情。省略时仍从旧 SQLite 获取行情。新 CLI 的实验路径复用同一批内存数据，不切换全局数据目录。历史基准仍会临时切换旧数据库路径，只作为独立命令运行。CLI 先配置 quantlab 日志，再延迟加载旧模块，旧桌面端保留原日志行为。
+## 回测与数据
 
-## 实验记录
+`experiments.run` 执行 `macd.long`。省略 market 时，`data.sources.experiment_sample` 为本批次固定一份合成 1m 行情。提供 market 时按 [行情契约](docs/phase2.md) 读取指定来源和版本。任何在线请求失败都不会触发合成行情替换。旧 SQLite K 线仍可只读导入。
 
-`Experiment` 表达研究任务、来源、假设、父 ID 和候选参数。每个 `Scenario` 记录实际使用的数据、预热长度、策略、费用和成交规则。`scenario_id` 兼容 Phase 0 摘要，相同配置可重复执行。它只标识配置，不能代替源代码版本或独立交易凭证。
+`application.account.Account` 维护单仓做多的余额与交易统计。`application.backtest.execute` 作为标准路径处理实验与回放，`application.linear.match` 为搜索使用专门的批处理路径。两者按同一份 [成交契约](docs/phase3.md) 核对逐笔、净值、回撤和汇总。更改成交、指标或对齐语义时需同步升级映射的引擎标识。
 
-`Trial` 对应一次尝试，版本为 `quantlab.trial.v1`。数据库按 trial_id 存储完整 JSON，并按 study_id 建索引。父实验必须已完成且属于同一研究。执行前提交 running，执行后更新为 completed 或 failed，终态禁止二次写入。计算期间不持有数据库写事务。单个候选失败就停止当前批次，先前完成的记录仍可查询。手动中断在模拟阶段记为 failed / KeyboardInterrupt，强制杀进程可能留下 running。当前没有任务守护或自动恢复。
-
-可视化端后续应复用相同的应用服务和 Schema，通过 study_id 取回一组记录，按 parent_trial_id 重建分支，按 origin 区分用户与 Agent。父节点仅表示参考关系。比较时应核对数据区间、预热和成交约定。机器学习搜索需要另行记录数据切分、目标函数、搜索空间和种子。
-
-## 迁移边界
-
-- 日期和可用时间遵守 [Phase 0](docs/phase0.md) 的 UTC 规则。合成样本标记 synthetic。
-- PyQt5 是桌面和界面测试依赖，命令行 wheel 的基础安装无需图形环境。
-- `workspace/`、`.venv/`、`.uv-cache/`、旧日志、IDE 文件和行情库不进入 Git。构建 wheel 只包含显式 Python 包、旧版必要模块与基准 JSON。
-- `examples/legacy/` 保存早期学习代码，部分依赖已淘汰的接口，不能作为运行入口。历史文档和复现脚本保留在 `docs/history/` 与 `audit/`。
-
-
-## Phase 2.1 数据路径
-
-`domain/market.py` 定义时间、周期和 MarketInput，`data/sources.py` 提供文件、离线样本和公开网络输入。查询与回测通过 data.service.resolve 计算窗口，固定版本直接读快照。在线数据集按名称加补取锁，检查各来源缓存，再按 Binance、OKX、Bitget 顺序请求缺失分钟。交易所切换使用独立数据集。`data/bars.py` 负责 Polars 校验、聚合及可用时间对齐，`data/catalog.py` 管理版本清单、分区、原子发布和 DuckDB 查询。`data/service.py` 向 CLI 提供对齐查询，向 `infrastructure/legacy.py` 提供带预热段的连续窗口。兼容旧版实验的指纹，新行情实验记录 quantlab.market.v1 场景和清单版本。详细约定见 [数据操作指南](docs/phase2.md)。
-
-
-## Phase 3 回测路径
-
-`application.experiments.run` 选择实验引擎。新市场策略由 `application/backtest.py` 在固定清单上读取主周期与确认周期的独立预热，预先计算时间对齐索引，同批复用有容量上限的 EMA 缓存。数组计算穿越事件，逐个成交事件调用 PositionControl，每个候选独立建账。收盘盯市按持仓区间计算。规则与窗口进入 quantlab.market.v2 指纹。旧策略和基准显式启用历史模式。详见 [Phase 3](docs/phase3.md)。
-
-## Phase 4 搜索路径
-
-`domain/search.py` 定义声明式规则、计划和滚动窗口。CLI 调用 `application/plans.py` 生成计划，`application/search.py` 固定市场、分配进程并管理评估，`application/sampling.py` 按已提交的候选顺序提案。`application/rules.py` 使用 P3 共享的可用时间对齐和指标，所有成交仍通过 `backtest.execute`。`infrastructure/search_store.py` 按研究保存配置、逐候选检查点和最终测试。搜索记录使用独立存储，保留旧版 experiment/trial 的结构和可读性。详见 [Phase 4](docs/phase4.md)。
+`TrialStore` 每次执行分配独立的 trial ID。旧的 `phase0.legacy.v1` 和 `quantlab.market.v1` 仅用于反序列化。新实验写入 `quantlab.market.v2`。研究按 study ID 独立保存候选、预算和最终封存结果。全局映射只共享开发段计算。独立研究仍保留分折汇总副本，归档报告保留生成时的正文。
 
 ## P6.5 记录和报告
 

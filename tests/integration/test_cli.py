@@ -52,7 +52,7 @@ def test_user_agent_lineage_and_baseline(tmp_path):
         "12,26,9",
         "--json",
     )
-    baseline = json.loads((ROOT / "benchmarks/baselines/d88e0fe.json").read_text())
+    baseline = json.loads((ROOT / "benchmarks/baselines/p6-macd.json").read_text())
     assert root["summary"] == baseline["summary"]
     assert root["origin"] == "user" and root["parent_trial_id"] is None
     children = invoke(
