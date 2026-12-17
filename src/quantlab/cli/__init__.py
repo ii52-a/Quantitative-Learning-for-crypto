@@ -18,6 +18,7 @@ from quantlab.domain.experiments import Experiment, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
+from quantlab.domain.simulation import Control, Simulation, Step
 from quantlab.infrastructure.settings import configure_logging, load_request, workspace
 from quantlab.infrastructure.store import TrialStore
 
@@ -27,6 +28,7 @@ from .output import Compact, emit
 from .records import records
 from .runs import Actor, runs
 from .search import search
+from .simulation import simulation
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -42,6 +44,7 @@ app.add_typer(runs, name="runs")
 app.add_typer(mapping, name="mapping")
 app.add_typer(factor, name="factor")
 app.add_typer(records, name="records")
+app.add_typer(simulation, name="simulation")
 app.add_typer(data, name="data")
 app.add_typer(experiments, name="experiment")
 app.add_typer(benchmarks, name="benchmark")
@@ -49,6 +52,9 @@ app.add_typer(strategies, name="strategy")
 app.add_typer(config, name="config")
 
 MODELS = {
+    "simulation": Simulation,
+    "step": Step,
+    "control": Control,
     "search": SearchPlan,
     "factor": FactorDefinition,
     "robustness": Review,

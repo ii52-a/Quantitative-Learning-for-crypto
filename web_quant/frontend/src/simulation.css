@@ -1,0 +1,137 @@
+.sim {
+  gap: 16px;
+}
+.sim .stack {
+  gap: 16px;
+}
+.sim-box {
+  padding: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sim-box small,
+.sim code,
+.sim-box p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sim-box input:not([type="checkbox"]),
+.sim-box select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+}
+.sim-box .field {
+  min-width: 0;
+  margin: 0;
+}
+.sim-fields,
+.sim-layout,
+.sim-stats {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.sim-layout {
+  grid-template-columns: minmax(0, 1fr) 348px;
+  align-items: start;
+}
+.sim-stats {
+  margin-top: 20px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.sim-stats strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.sim-chip,
+.sim-receipt {
+  font-size: 12px;
+  color: var(--accent);
+  border-radius: 5px;
+  background: #97aaff12;
+  padding: 6px 10px;
+}
+.sim-receipt {
+  margin-top: 10px;
+}
+.sim-summary .line {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sim-ticket {
+  display: grid;
+  gap: 14px;
+}
+.sim-ticket .line button {
+  flex: 1;
+}
+.sim-ticket button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.sim-ticket .sim-buy[aria-pressed="true"] {
+  color: #44dba1;
+}
+.sim-ticket .sim-sell[aria-pressed="true"] {
+  color: #ff707f;
+}
+.sim-ticket .sim-fields {
+  grid-template-columns: 1fr 1fr;
+}
+.sim-turn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 175px minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 10px;
+  padding: 14px 6px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sim-turn small {
+  display: block;
+  margin-top: 4px;
+}
+.sim-turn[aria-pressed="true"] {
+  background: #97aaff12;
+  color: var(--accent);
+}
+@media (max-width: 1024px) {
+  .sim-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sim-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .sim-box {
+    padding: 12px;
+  }
+  .sim-turn {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .sim-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sim-stats strong {
+    font-size: 16px;
+  }
+  .sim-box .line {
+    gap: 8px;
+  }
+}
+.sim .field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}

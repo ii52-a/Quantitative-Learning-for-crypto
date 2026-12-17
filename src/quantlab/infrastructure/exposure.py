@@ -30,6 +30,10 @@ def save_external(root, receipt):
 
 
 def history(root):
+    from quantlab.infrastructure.simulation import entries
+
+    for session in entries(root):
+        yield session["id"], "simulation", session, session["start"], session["end_exclusive"]
     for study in SearchStore.studies(root):
         market = study["market"]
         yield study["study_id"], "development", market, market["start"], market["test_start"]

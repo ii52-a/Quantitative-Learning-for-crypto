@@ -21,6 +21,7 @@ const types = {
   all: "全部类型",
   search: "策略搜索",
   trial: "单次实验",
+  simulation: "历史模拟",
   verification: "跨市场验证",
   job: "运行任务",
   report: "研究报告",
@@ -28,6 +29,7 @@ const types = {
 const icons = {
   search: ChartNoAxesCombined,
   trial: FlaskConical,
+  simulation: History,
   verification: ShieldCheck,
   job: ClipboardList,
   report: FileText,
@@ -45,6 +47,7 @@ const states = {
     "interrupted",
   ],
   search: ["ready", "partial", "sealed"],
+  simulation: ["active","paused","completed","cancelled","liquidated","risk_stop"],
   trial: ["running", "completed", "failed"],
   verification: ["completed"],
 };
@@ -59,6 +62,7 @@ function Downloads({ id }) {
 }
 
 function canArchive(row) {
+  if (row.type === "simulation") return true;
   if (row.type === "search") return row.progress.current > 0;
   if (row.status !== "completed") return false;
   if (row.type === "job")
@@ -155,8 +159,8 @@ function RecordRow({ row, open, archive, cancel, inspect, saving }) {
   );
 }
 
-export function Records({ view, go, notify, cancel, detail }) {
-  const [scope, setScope] = useState({ jobs: "job", reports: "report" }[view] || "all");
+export function Records({ initialScope, view, go, notify, cancel, detail }) {
+  const [scope, setScope] = useState(initialScope || { jobs: "job", reports: "report" }[view] || "all");
   const [channel, setChannel] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQuery] = useState("");
@@ -234,6 +238,7 @@ export function Records({ view, go, notify, cancel, detail }) {
         setReport(row);
         return;
       }
+      if (row.type === "simulation") return go("simulation", {id:row.id});
       if (row.type === "verification") return go("robust", { study: row.study_id });
       if (row.type === "search" || row.job_kind === "search")
         return go("research", { study: row.study_id });
@@ -249,7 +254,7 @@ export function Records({ view, go, notify, cancel, detail }) {
   }
   const filters =
     states[scope] ||
-    (scope === "report" ? ["archived", ...states.job] : ["active", ...Object.keys(statusNames)]);
+    (scope === "report" ? ["archived", ...states.job] : Object.keys(statusNames));
   return (
     <div className="stack">
       {report && (

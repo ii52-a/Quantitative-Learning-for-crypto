@@ -47,6 +47,10 @@ export const active = (job) =>
   job &&
   !["completed", "failed", "cancelled", "interrupted"].includes(job.status);
 export const statusNames = {
+  active: "进行中",
+  paused: "已暂停",
+  liquidated: "已强平",
+  risk_stop: "风险终止",
   ready: "预算完成",
   partial: "可续跑",
   archived: "已归档",

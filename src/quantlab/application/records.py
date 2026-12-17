@@ -89,6 +89,10 @@ def verification_entry(item):
 
 
 def entries(root, scope, jobs):
+    if scope in ("all", "simulation"):
+        from quantlab.infrastructure.simulation import entries as simulations
+
+        yield from simulations(root)
     if scope in ("all", "trial"):
         yield from trial_entries(root)
     if scope in ("all", "search"):
@@ -107,7 +111,7 @@ def entries(root, scope, jobs):
 
 
 def records(root, *, scope="all", channel="", status="", q="", limit=25, offset=0, jobs=None):
-    if scope not in ("all", "trial", "search", "verification", "job", "report"):
+    if scope not in ("all", "trial", "search", "verification", "job", "report", "simulation"):
         raise ValueError("Unknown record type")
     if limit < 1 or limit > 200 or offset < 0:
         raise ValueError("Expected limit 1..200 and nonnegative offset")
@@ -117,7 +121,7 @@ def records(root, *, scope="all", channel="", status="", q="", limit=25, offset=
         if channel and r["channel"] != channel:
             continue
         if status == "active":
-            if r["status"] not in ("running", "queued", "starting", "cancelling"):
+            if r["status"] not in ("running", "queued", "starting", "cancelling", "active"):
                 continue
         elif status and r["status"] != status:
             continue
@@ -135,7 +139,11 @@ def records(root, *, scope="all", channel="", status="", q="", limit=25, offset=
 
 def freeze(root, kind, identifier, *, channel, manager=None):
     """Freeze completed data only. Never call the evaluator or consume the holdout."""
-    if kind == "search":
+    if kind == "simulation":
+        from quantlab.application.simulation import report as simulation_report
+
+        source, data = simulation_report(root, identifier)
+    elif kind == "search":
         from quantlab.application.search import report
 
         data = report(root, identifier, limit=10)
@@ -216,6 +224,11 @@ def freeze(root, kind, identifier, *, channel, manager=None):
 
 def render_html(document):
     """Static standalone report. Values in old records and user hypotheses are untrusted text."""
+    if document["source"]["type"] == "simulation":
+        from quantlab.application.simulation_report import render
+
+        return render(document)
+
     header = document["record"]
     source = document["source"]
     data = document["data"]

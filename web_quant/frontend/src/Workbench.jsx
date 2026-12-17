@@ -6,6 +6,7 @@ import {
   FlaskConical,
   History,
   Settings2,
+  Timer,
   PanelLeft,
   ArrowRight,
   Plus,
@@ -38,6 +39,7 @@ const sections = [
     History,
     { records: "全部记录", runs: "Agent 运行", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
   ],
+  ["交易模拟", Timer, {simulation: "历史行情模拟"}],
   ["系统管理", Settings2, { audits: "审核日志" }],
 ];
 export const views = Object.assign({}, ...sections.map((s) => s[2]));

@@ -1,0 +1,22 @@
+dataset: p7-okx
+version: 03bd598dbc373343b2dcd2d28ab7db3cb46ae77fef88490c1461d26fbf75a6f4
+start: "2026-10-01T00:00:00Z"
+end: "2026-12-11T00:00:00Z"
+warmup: 300
+window: 12
+initial: 1000
+maker: 0.0002
+taker: 0.0004
+slippage_bps: 2
+max_leverage: 15
+max_margin: 0.9
+max_notional: 18000
+max_loss: 0.7
+max_drawdown: 0.6
+maintenance: 0.005
+liquidation_fee: 0.005
+funding_rate: 0
+participation: 0.1
+owner: model
+budget: 500
+disclosure: "曾使用相同 ETH 时段的 5m 数据。操作者有本地文件权限，未隔离模型历史知识。本次决策仅使用会话逐轮返回的行情。资金费取零，未使用标记价格。"

@@ -39,7 +39,7 @@ def catalog(
 
 class Archive(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["trial", "search", "verification", "job"]
+    kind: Literal["trial", "search", "verification", "job", "simulation"]
     identifier: str
 
 

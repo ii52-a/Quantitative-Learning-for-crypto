@@ -20,7 +20,7 @@ def list_records(
     offset: int = 0,
     json_output: Compact = False,
 ):
-    """Scope: all, trial, search, verification, job or report. Use --status active for pending work."""
+    """Scope: all, trial, search, verification, simulation, job or report. Use --status active for pending work."""
     from quantlab.application.records import records as query
 
     emit(
@@ -39,7 +39,7 @@ def list_records(
 
 @records.command()
 def archive(kind: str, identifier: str, json_output: Compact = False):
-    """Snapshot a trial, search, verification or completed built-in job without re-running it."""
+    """Snapshot a trial, search, verification, simulation or completed built-in job without re-running it."""
     from quantlab.application.records import freeze
 
     emit(freeze(workspace(), kind, identifier, channel="cli"), json_output)

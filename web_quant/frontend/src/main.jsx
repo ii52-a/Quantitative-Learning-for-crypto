@@ -4,6 +4,8 @@ import { Check, RefreshCw, X } from "lucide-react";
 import { api, active, kindNames, timeText } from "./api";
 import { Badge, Empty } from "./components";
 import { Runs } from "./Runs";
+import { Simulation } from "./Simulation";
+import "./simulation.css";
 import { Records } from "./Records";
 import { Research } from "./research";
 import { MarketCenter, useMarkets } from "./Market";
@@ -149,6 +151,7 @@ function App() {
           <Overview state={markets} go={setView} openConfig={openConfig}
             jobs={jobs} openStudy={openStudy} />
         )}
+        {view === "simulation" && <Simulation intent={intent} markets={markets} go={setView} notify={notify} />}
         {view === "markets" && (
           <MarketCenter state={markets} start={start} backtest={prepareBacktest} />
         )}
@@ -171,7 +174,7 @@ function App() {
         )}
         {view === "runs" && <Runs intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
         {["records", "jobs", "reports"].includes(view) && (
-          <Records
+          <Records initialScope={intent?.scope}
             key={view}
             view={view}
             go={setView}
