@@ -1,30 +1,30 @@
-"""Workspace-wide development results. No study-specific ranks or holdouts."""
+"""Shared deterministic evaluation mappings. Never store sealed test signals here."""
 
-import json
+import re
 import sqlite3
 from contextlib import closing, contextmanager
+from hashlib import sha256
+from itertools import batched
+from uuid import uuid4
 
 from filelock import FileLock
 
 from quantlab.domain.search import digest
 
-from .search_store import encode
+from . import maintenance
+from .mapping_schema import (
+    VERSION,
+    create,
+    load_evaluation,
+    read_strategy,
+    store_evaluation,
+)
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS indicators(id TEXT PRIMARY KEY, spec TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS strategies(id TEXT PRIMARY KEY, rules TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS strategy_indicators(
-    strategy_id TEXT NOT NULL REFERENCES strategies(id),
-    indicator_id TEXT NOT NULL REFERENCES indicators(id),
-    PRIMARY KEY(strategy_id, indicator_id)
-);
-CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, folds TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS evaluations(
-    id TEXT PRIMARY KEY, strategy_id TEXT NOT NULL REFERENCES strategies(id),
-    context TEXT NOT NULL, report_id TEXT NOT NULL REFERENCES reports(id)
-);
-CREATE INDEX IF NOT EXISTS by_strategy ON evaluations(strategy_id);
-"""
+
+def binary(key):
+    if not re.fullmatch("[0-9a-f]{64}", key):
+        raise LookupError("Unknown fingerprint")
+    return bytes.fromhex(key)
 
 
 class MappingStore:
@@ -34,12 +34,20 @@ class MappingStore:
 
     def prepare(self):
         self.locks.mkdir(parents=True, exist_ok=True)
-        with (
-            FileLock(self.locks / "schema.lock", timeout=30),
-            closing(sqlite3.connect(self.path, timeout=30)) as db,
-        ):
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA)
+        backup = None
+        with FileLock(self.locks / "schema.lock", timeout=300), self.session() as db, db:
+            old = maintenance.version(db)
+            if old != VERSION:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("BEGIN IMMEDIATE")
+                if old == 1:
+                    backup = self.path.with_name(f"mapping.f01-{uuid4().hex}.sqlite3")
+                    with maintenance.reader(self.path) as source:
+                        maintenance.copy_database(source, backup, verify=False)
+                        maintenance.migrate(db, source)
+                else:
+                    create(db)
+        return dict(previous=old, version=VERSION, backup=str(backup) if backup else None)
 
     @contextmanager
     def session(self):
@@ -47,100 +55,112 @@ class MappingStore:
             db.execute("PRAGMA foreign_keys=ON")
             yield db
 
-    @staticmethod
-    def _read(db, key):
-        row = db.execute(
-            """
-            SELECT e.strategy_id, e.context, e.report_id, r.folds FROM evaluations e
-            JOIN reports r ON r.id=e.report_id WHERE e.id=?
-        """,
-            (key,),
-        ).fetchone()
-        if not row:
-            return None
-        strategy_id, context, report_id, folds = row
-        context, folds = json.loads(context), json.loads(folds)
-        if digest([context, strategy_id]) != key or digest(folds) != report_id:
-            raise ValueError("Damaged evaluation mapping")
-        return dict(
-            evaluation_id=key,
-            strategy_id=strategy_id,
-            context=context,
-            report_id=report_id,
-            folds=folds,
-        )
+    @contextmanager
+    def read(self):
+        if not self.path.is_file():
+            raise LookupError("Mapping database not initialized")
+        with maintenance.reader(self.path) as db:
+            db.execute("BEGIN")
+            if maintenance.version(db) != VERSION:
+                raise ValueError("Run quant mapping migrate to upgrade the mapping database")
+            yield db
 
-    def resolve(self, db, mapping, calculate):
+    def check(self):
+        if not self.path.exists():
+            raise LookupError("Mapping database not initialized")
+        with maintenance.reader(self.path) as db:
+            db.execute("BEGIN")
+            return maintenance.check(db)
+
+    def backup(self, target):
+        if not self.path.is_file():
+            raise LookupError("Mapping database not initialized")
+        with maintenance.reader(self.path) as source:
+            return {**maintenance.copy_database(source, target), "backup": str(target)}
+
+    def restore(self, source):
+        if not source.is_file():
+            raise LookupError("Backup not found")
+        self.locks.mkdir(parents=True, exist_ok=True)
+        with FileLock(self.locks / "schema.lock", timeout=30), maintenance.reader(source) as db:
+            if self.path.exists():
+                raise ValueError("Restore requires a workspace without mapping.sqlite3")
+            # A failed validation leaves no partial live database.
+            tmp = self.path.with_name(f".restore-{uuid4().hex}.sqlite3")
+            try:
+                result = maintenance.copy_database(db, tmp)
+                tmp.replace(self.path)
+            finally:
+                tmp.unlink(missing_ok=True)
+            return {**result, "restored": str(self.path)}
+
+    def resolve(self, db, mapping, calculate, *, signature=None):
         key = mapping.evaluation_id
-        # Bounded lock files, shared by CLI/Web workers. Never hold a DB write lock
-        # while computing indicators or running a simulation.
         with FileLock(self.locks / (key[:2] + ".lock"), timeout=300):
-            saved = self._read(db, key)
+            saved = load_evaluation(db, key)
             if saved:
                 return saved["folds"], saved["report_id"], True
             folds = calculate()
             report_id = digest(folds)
+            bits = signature() if signature else None
             with db:
-                db.executemany(
-                    "INSERT OR IGNORE INTO indicators VALUES (?,?)",
-                    ((i, encode(spec)) for i, spec in mapping.indicators.items()),
-                )
-                db.execute(
-                    "INSERT OR IGNORE INTO strategies VALUES (?,?)",
-                    (mapping.strategy_id, encode(mapping.strategy)),
-                )
-                db.executemany(
-                    "INSERT OR IGNORE INTO strategy_indicators VALUES (?,?)",
-                    ((mapping.strategy_id, i) for i in mapping.indicators),
-                )
-                db.execute("INSERT OR IGNORE INTO reports VALUES (?,?)", (report_id, encode(folds)))
-                db.execute(
-                    "INSERT INTO evaluations VALUES (?,?,?,?)",
-                    (key, mapping.strategy_id, encode(mapping.context), report_id),
-                )
+                db.execute("BEGIN IMMEDIATE")
+                eid = store_evaluation(db, mapping, folds, report_id)
+                if bits is not None:
+                    db.execute(
+                        "INSERT INTO signals VALUES(?,?,?)", (eid, bits, sha256(bits).digest())
+                    )
             return folds, report_id, False
 
     def known(self, keys):
         if not self.path.exists():
             return set()
-        from itertools import batched
-
-        with self.session() as db:
+        with self.read() as db:
             found = set()
             for group in batched(keys, 500):
-                placeholders = ",".join("?" for _ in group)
+                marks = ",".join("?" for _ in group)
                 found.update(
-                    row[0]
+                    row[0].hex()
                     for row in db.execute(
-                        f"SELECT id FROM evaluations WHERE id IN ({placeholders})", group
+                        f"SELECT hash FROM evaluations WHERE hash IN ({marks})",
+                        tuple(map(binary, group)),
                     )
                 )
             return found
 
     def lookup(self, key):
-        if self.path.exists():
-            with self.session() as db:
-                row = self._read(db, key)
-                if row:
-                    strategy = row["strategy_id"]
-                    rules = json.loads(
-                        db.execute(
-                            "SELECT rules FROM strategies WHERE id=?", (strategy,)
-                        ).fetchone()[0]
-                    )
-                    indicators = {
-                        i: json.loads(spec)
-                        for i, spec in db.execute(
-                            """
-                        SELECT id,spec FROM indicators JOIN strategy_indicators
-                        ON indicator_id=id WHERE strategy_id=? ORDER BY id
-                    """,
-                            (strategy,),
-                        )
-                    }
-                    if digest(rules) != strategy or any(
-                        digest(spec) != i for i, spec in indicators.items()
-                    ):
-                        raise ValueError("Damaged strategy mapping")
-                    return dict(**row, strategy=rules, indicators=indicators)
-        raise LookupError("Unknown evaluation ID")
+        with self.read() as db:
+            alias = db.execute(
+                """SELECT e.hash,a.rules,a.costs FROM aliases a
+                JOIN evaluations e ON e.id=a.evaluation_id WHERE a.old_hash=?""",
+                (binary(key),),
+            ).fetchone()
+            current = alias[0].hex() if alias else key
+            row = load_evaluation(db, current)
+            if not row:
+                raise LookupError("Unknown evaluation ID")
+            details = read_strategy(db, row["strategy_id"])
+            if alias:
+                return maintenance.historical(key, row, details, *alias[1:])
+            return {**row, **details}
+
+    def windows(self, dataset, interval, start, end, limit, offset):
+        """Index the half-open range of decision starts, not the report creation time."""
+        if end <= start:
+            raise ValueError("Expected from < to")
+        with self.read() as db:
+            db.row_factory = sqlite3.Row
+            return [
+                {**row, "synthetic": bool(row["synthetic"])}
+                for row in db.execute(
+                    """
+              SELECT m.dataset, lower(hex(m.version)) version, m.symbol,m.source,m.synthetic,
+                     w.interval,w.start_ms,w.test_start_ms,w.end_ms,w.warmup,
+                     p.train,p.validation,p.folds,p.test,
+                     (SELECT count(*) FROM evaluations e WHERE e.window_id=w.id) evaluations
+              FROM snapshots m JOIN windows w ON w.snapshot_id=m.id JOIN splits p ON w.split_id=p.id
+              WHERE m.dataset=? AND w.interval=? AND w.start_ms>=? AND w.start_ms<?
+              ORDER BY w.start_ms,w.id LIMIT ? OFFSET ?""",
+                    (dataset, interval, start, end, limit, offset),
+                )
+            ]

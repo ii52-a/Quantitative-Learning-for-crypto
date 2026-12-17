@@ -175,7 +175,10 @@ def candidates(study: StudyId, limit: int = Query(50, ge=1, le=1000), offset: in
 
 @router.post("/searches", status_code=202)
 def submit_search(payload: SearchPlan, request: Request):
+    from quantlab.application.library import resolve_plan
     from quantlab.application.search import preflight
+
+    payload = resolve_plan(workspace(), payload)
 
     manager = request.app.state.manager
     manager.check_idle("search", payload.study_id)

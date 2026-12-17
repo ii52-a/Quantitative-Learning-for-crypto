@@ -37,9 +37,12 @@ def coverage(root, plan, study, limit):
     committed = {item["candidate"] for item in history}
     evaluations = {}
     completed_ids = set()
+    families = {}
     for key, indices in candidates.items():
         _, strategy = plan.expand(indices)
-        evaluation = describe(plan, market, strategy, WARMUP).evaluation_id
+        mapping = describe(plan, market, strategy, WARMUP)
+        evaluation = mapping.evaluation_id
+        families.setdefault(mapping.family_id, set()).add(evaluation)
         evaluations.setdefault(evaluation, key)
         if key in committed:
             completed_ids.add(evaluation)
@@ -64,6 +67,16 @@ def coverage(root, plan, study, limit):
         committed_without_mapping=len(completed_ids - known),
         uncovered=len(missing),
         uncovered_examples=examples,
+        family_count=len(families),
+        families=[
+            dict(
+                family_id=family,
+                unique=len(keys),
+                mapped=len(keys & known),
+                uncovered=len(keys & missing),
+            )
+            for family, keys in list(families.items())[:limit]
+        ],
     )
 
 
@@ -92,6 +105,7 @@ def next_candidate(root, plan, study):
             strategy=strategy.model_dump(exclude_none=True),
             evaluation_id=entry.evaluation_id,
             strategy_id=entry.strategy_id,
+            family_id=entry.family_id,
             mapped=bool(MappingStore(root).known([entry.evaluation_id])),
         ),
     )

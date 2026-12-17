@@ -492,3 +492,23 @@ def test_market_upload_rejects_replacement_and_reports_gaps(web):
     assert web.post(url + "/import", json=data).status_code == 422
     assert web.post(url + "/import", json={**data, "csv": "wrong"}).status_code == 422
     assert web.post(url + "/import", json={**data, "dataset": "../bad"}).status_code == 422
+
+
+def test_pinned_custom_factor_search(web):
+    from pathlib import Path
+
+    import yaml
+
+    cli("factor", "register", "configs/factor-strength.yaml")
+    plan = yaml.safe_load(Path("configs/search-factor.yaml").read_text(encoding="utf-8"))
+    plan.update(min_trades=0, budget=1)
+    url = "/api/research/searches"
+    result = complete(web, web.post(url, json=plan))
+    assert "expression" in result["plan"]["strategy"]["entry"]["left"]
+    assert result["market"]["higher"] == ["5m"]
+    row = result["ranking"][0]
+    assert cli("search", "lookup", row["evaluation_id"])["family_id"] == row["family_id"]
+    assert web.get(f"{url}/factor-demo/trials/{row['trial_id']}/replay").status_code == 200
+    plan["study_id"] = "missing-factor"
+    plan["strategy"]["entry"]["left"]["version"] = 99
+    assert web.post(url, json=plan).status_code == 404

@@ -1,7 +1,7 @@
 """Read-only traces using the exact pinned evaluator and execution path."""
 
 from quantlab.domain.experiments import Experiment, MarketScenario
-from quantlab.domain.search import Group, SearchPlan, Series
+from quantlab.domain.search import Factor, Group, SearchPlan, Series
 from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.store import TrialStore
 
@@ -57,7 +57,7 @@ def candidate(root, study, trial_id, fold, segment, offset, limit):
             right = node.right
             rhs = (
                 f"{right.interval or evaluator.spec.interval} {right.indicator}"
-                if isinstance(right, Series)
+                if isinstance(right, (Series, Factor))
                 else str(right)
             )
             trace["conditions"][f"{label} {tf} {node.left.indicator} {node.op} {rhs}"] = (

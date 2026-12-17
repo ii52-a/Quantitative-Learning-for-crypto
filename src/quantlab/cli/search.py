@@ -19,9 +19,14 @@ Study = Annotated[str, typer.Option("--study")]
 
 def read(path):
     raw = path.read_text(encoding="utf-8")
-    if path.suffix.lower() == ".json":
-        return SearchPlan.model_validate_json(raw)
-    return SearchPlan.model_validate(yaml.safe_load(raw))
+    from quantlab.application.library import resolve_plan
+
+    plan = (
+        SearchPlan.model_validate_json(raw)
+        if path.suffix.lower() == ".json"
+        else SearchPlan.model_validate(yaml.safe_load(raw))
+    )
+    return resolve_plan(workspace(), plan)
 
 
 @search.command()

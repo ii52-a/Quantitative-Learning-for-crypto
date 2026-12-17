@@ -53,10 +53,134 @@ class Series(Model):
         return self
 
 
+class Expression(Model):
+    """Pure causal factor AST. Windows are trailing, in native candle units."""
+
+    op: Literal[
+        "add",
+        "sub",
+        "mul",
+        "div",
+        "abs",
+        "log",
+        "delay",
+        "diff",
+        "rolling_mean",
+        "rolling_std",
+        "rolling_min",
+        "rolling_max",
+        "rolling_sum",
+        "quantile",
+        "zscore",
+        "correlation",
+        "covariance",
+    ]
+    args: tuple["Expression | Series | Number", ...] = Field(min_length=1, max_length=2)
+    window: int | None = Field(None, ge=1, le=299, strict=True)
+    q: Number | None = Field(None, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_operation(self):
+        arithmetic = self.op in ("add", "sub", "mul", "div")
+        binary = arithmetic or self.op in ("correlation", "covariance")
+        if len(self.args) != (2 if binary else 1):
+            raise ValueError(f"Wrong number of arguments for {self.op}")
+        if not arithmetic and any(isinstance(a, float) for a in self.args):
+            raise ValueError("Expected candle series")
+        if all(isinstance(a, float) for a in self.args):
+            raise ValueError("A factor requires at least one series")
+        if self.op == "div" and self.args[1] == 0:
+            raise ValueError("Division by zero")
+        timed = not arithmetic and self.op not in ("log", "abs")
+        if timed != (self.window is not None):
+            raise ValueError("Only trailing operators require window")
+        if self.window == 1 and self.op not in ("delay", "diff"):
+            raise ValueError("Rolling windows must span at least two bars")
+        if (self.op == "quantile") != (self.q is not None):
+            raise ValueError("Only quantile takes q")
+        if self.op in ("add", "mul") and digest(self.args_json()[0]) > digest(self.args_json()[1]):
+            object.__setattr__(self, "args", self.args[::-1])
+        return self
+
+    def args_json(self):
+        return [x.model_dump(exclude_none=True) if isinstance(x, Model) else x for x in self.args]
+
+    def leaves(self):
+        for child in self.args:
+            if isinstance(child, Expression):
+                yield from child.leaves()
+            elif isinstance(child, Series):
+                yield child
+
+    def history(self):
+        def lookback(arg):
+            if isinstance(arg, Expression):
+                return arg.history()
+            if isinstance(arg, Series):
+                if arg.indicator.startswith("macd"):
+                    params = arg.macd or Macd()
+                    return params.slow + params.signal - 1
+                if arg.period:
+                    return arg.period + int(arg.indicator in ("rsi", "atr"))
+                return 1
+            return 0
+
+        extra = (self.window or 1) - 1 + int(self.op in ("delay", "diff"))
+        return max(map(lookback, self.args)) + extra
+
+
+class Factor(Model):
+    indicator: Literal["factor"]
+    interval: str | None = None
+    expression: Expression
+
+    @model_validator(mode="after")
+    def validate_factor(self):
+        if self.interval is not None and interval(self.interval) != self.interval:
+            raise ValueError("Use canonical intervals")
+        if self.expression.history() > 300:
+            raise ValueError("Factor requires more than 300 warmup bars")
+        return self
+
+
+class FactorDefinition(Model):
+    name: StudyId
+    version: int = Field(ge=1, le=2147483647, strict=True)
+    expression: Expression
+
+    @model_validator(mode="after")
+    def validate_definition(self):
+        Factor(indicator="factor", expression=self.expression)
+        return self
+
+
 class Comparison(Model):
     op: Literal["gt", "ge", "lt", "le", "cross_up", "cross_down"]
-    left: Series
-    right: Series | Number
+    left: Series | Factor
+    right: Series | Factor | Number
+
+    @model_validator(mode="before")
+    @classmethod
+    def reverse_scalar(cls, value):
+        if isinstance(value, dict) and type(value.get("left")) in (int, float):
+            inverse = {
+                "gt": "lt",
+                "lt": "gt",
+                "le": "ge",
+                "ge": "le",
+                "cross_up": "cross_down",
+                "cross_down": "cross_up",
+            }
+            if value.get("op") in inverse and isinstance(
+                value.get("right"), (dict, Series, Factor)
+            ):
+                return {
+                    **value,
+                    "left": value["right"],
+                    "right": value["left"],
+                    "op": inverse[value["op"]],
+                }
+        return value
 
 
 class Group(Model):
@@ -82,17 +206,36 @@ class Strategy(Model):
     entry: Condition
     exit: Condition
 
-    def periods(self):
+    def periods(self, main=None):
         def walk(node):
             if isinstance(node, Group):
                 for sub in node.rules:
                     yield from walk(sub)
             else:
                 for side in (node.left, node.right):
-                    if isinstance(side, Series) and side.interval is not None:
+                    if isinstance(side, Factor):
+                        default = side.interval or main
+                        if main:
+                            validate_clocks(side.expression, default)
+                        for leaf in side.expression.leaves():
+                            if leaf.interval or default:
+                                yield leaf.interval or default
+                    elif isinstance(side, Series) and side.interval:
                         yield side.interval
 
         return set(walk(self.entry)) | set(walk(self.exit))
+
+
+def validate_clocks(node, default):
+    """Mixed clocks can be combined only after each native window is complete."""
+    if isinstance(node, Series):
+        return {node.interval or default}
+    if isinstance(node, float):
+        return set()
+    clocks = set().union(*(validate_clocks(arg, default) for arg in node.args))
+    if node.window and len(clocks) > 1:
+        raise ValueError("Apply trailing windows on one native interval before combining clocks")
+    return clocks
 
 
 class Split(Model):
@@ -251,7 +394,7 @@ class SearchPlan(Model):
             # Grid, random and TPE use the earliest Cartesian representative.
             if key not in unique or values < unique[key]:
                 unique[key] = values
-            higher.update(strategy.periods())
+            higher.update(strategy.periods(self.market.interval))
         if used != set(names):
             raise ValueError("Unused search parameters: " + ", ".join(sorted(set(names) - used)))
         higher.discard(self.market.interval)

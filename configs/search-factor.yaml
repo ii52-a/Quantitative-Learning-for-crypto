@@ -1,0 +1,17 @@
+study_id: factor-demo
+origin: agent
+hypothesis: Compare volume-weighted EMA spread thresholds on closed 5m bars
+market: {dataset: demo, interval: 1m}
+strategy:
+  entry:
+    op: cross_up
+    left: {indicator: factor, name: trend-strength, version: 1, interval: 5m}
+    right: $level
+  exit:
+    op: cross_down
+    left: {indicator: factor, name: trend-strength, version: 1, interval: 5m}
+    right: 0
+space:
+  level: [0.1, 0.2, 0.3, 0.4]
+method: grid
+budget: 4

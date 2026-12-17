@@ -151,15 +151,27 @@ def evaluate_worker(batch):
 def evaluate_one(evaluator, key, indices, db):
     params, strategy = evaluator.plan.expand(indices)
     mapping = describe(evaluator.plan, evaluator.market, strategy, WARMUP)
-    folds, report_id, reused = evaluator.mapping.resolve(
-        db, mapping, lambda: evaluator.fold_results(evaluator.signals.events(strategy))
-    )
+
+    def compute():
+        nonlocal events
+        events = evaluator.signals.events(strategy)
+        return evaluator.fold_results(events)
+
+    def signature():
+        import numpy as np
+
+        # Two bits per development candle, keeping long and exit signals distinct.
+        return np.packbits(np.stack([events > 0, events < 0], axis=1)).tobytes()
+
+    events = None
+    folds, report_id, reused = evaluator.mapping.resolve(db, mapping, compute, signature=signature)
     return (
         key,
         params,
         dict(
             **evaluator.score_folds(folds),
             strategy_id=mapping.strategy_id,
+            family_id=mapping.family_id,
             evaluation_id=mapping.evaluation_id,
             report_id=report_id,
             reused=reused,

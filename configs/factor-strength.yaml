@@ -1,0 +1,16 @@
+name: trend-strength
+version: 1
+expression:
+  op: mul
+  args:
+    - op: div
+      args:
+        - op: sub
+          args:
+            - {indicator: ema, period: 12}
+            - {indicator: ema, period: 26}
+        - {indicator: atr, period: 14}
+    - op: div
+      args:
+        - {indicator: volume}
+        - {op: rolling_mean, window: 20, args: [{indicator: volume}]}

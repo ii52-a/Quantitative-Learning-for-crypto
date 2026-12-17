@@ -334,3 +334,50 @@ def test_mapping_and_adaptive_preview(tmp_path):
     invoke(tmp_path, "search", "finalize", *study)
     assert invoke(tmp_path, "search", "next", *study)["status"] == "sealed"
     assert invoke(tmp_path, "search", "lookup", "missing", code=3)["code"] == "not_found"
+
+
+def test_factor_registry_and_library_cli(tmp_path):
+    def call(*args):
+        return invoke(tmp_path, *args, "--json")
+
+    call("data", "sample")
+    registration = call("factor", "register", "configs/factor-strength.yaml")
+    assert call("factor", "list")[0]["factor_id"] == registration["factor_id"]
+    args = ("trend-strength", "--version", "1")
+    assert call("factor", "inspect", *args)["history"] == 26
+    assert len(call("factor", "dependencies", *args)["inputs"]) == 4
+    config = ("--config", "configs/search-factor.yaml")
+    preview = call("search", "next", *config)["proposal"]
+    path = tmp_path / "strategy.json"
+    path.write_text(json.dumps(preview["strategy"]))
+    identified = call("strategy", "identify", str(path))
+    assert not identified["known"]
+    rows = invoke(tmp_path, "search", "run", *config, "--workers", "2", "--jsonl")
+    assert len(rows) == 4 and all(r["family_id"] == identified["family_id"] for r in rows)
+    assert call("strategy", "identify", str(path))["known"]
+    assert len(call("strategy", "family", identified["family_id"])) == 4
+    assert len(call("strategy", "using", "--indicator", "volume")) == 4
+    exported = call("strategy", "inspect", identified["strategy_id"])
+    assert exported["entry"]["left"]["expression"]
+    saved = tmp_path / "saved.json"
+    saved.write_text(json.dumps(exported))
+    assert call("strategy", "diff", str(path), str(saved))["same_strategy"]
+    same = call("strategy", "similar", rows[0]["evaluation_id"])
+    assert same["scanned"] == 3 and 0 < same["recommendations"][0]["signal_jaccard"] <= 1
+    assert call("search", "coverage", "--study", "factor-demo")["families"][0]["mapped"] == 4
+    assert call("mapping", "check")["counts"]["signals"] == 4
+    assert (
+        call(
+            "mapping",
+            "windows",
+            "--dataset",
+            "demo",
+            "--interval",
+            "1m",
+            "--from",
+            "2025-01-01",
+            "--to",
+            "2025-01-10",
+        )[0]["evaluations"]
+        == 4
+    )

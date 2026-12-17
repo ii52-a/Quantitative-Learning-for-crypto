@@ -17,11 +17,12 @@ from quantlab.application.experiments import TrialFailed, run
 from quantlab.domain.experiments import Experiment, Macd, Scenario, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
-from quantlab.domain.search import SearchPlan, Strategy
+from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
 from quantlab.infrastructure.settings import configure_logging, load_request, workspace
 from quantlab.infrastructure.store import TrialStore
 
 from .data import data
+from .library import factor, mapping, strategies
 from .output import Compact, emit
 from .records import records
 from .search import search
@@ -34,9 +35,10 @@ app = typer.Typer(
 )
 experiments = typer.Typer(help="Run or read persistent offline trials.")
 benchmarks = typer.Typer(help="Reproduce the legacy CPU baseline.")
-strategies = typer.Typer(help="Discover available strategies.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
 app.add_typer(search, name="search")
+app.add_typer(mapping, name="mapping")
+app.add_typer(factor, name="factor")
 app.add_typer(records, name="records")
 app.add_typer(data, name="data")
 app.add_typer(experiments, name="experiment")
@@ -46,6 +48,7 @@ app.add_typer(config, name="config")
 
 MODELS = {
     "search": SearchPlan,
+    "factor": FactorDefinition,
     "robustness": Review,
     "external": ExternalMarket,
     "strategy": Strategy,
@@ -131,7 +134,13 @@ def capabilities(json_output: Compact = False):
             "evaluation_mapping": {
                 "strategy": "rules.long",
                 "scope": "development",
-                "commands": ["search coverage", "search next", "search lookup"],
+                "schema_version": 2,
+                "commands": [
+                    name
+                    for name in commands
+                    if name.startswith(("factor ", "mapping ", "strategy "))
+                    or name in ("search coverage", "search next", "search lookup")
+                ],
             },
         },
         json_output,

@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+[P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持 F01 映射库迁移、跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
+
 [P6F01 交易所式研究台](docs/p6f01.md) 将 K 线、近期行情、策略配置与研究记录放在同一屏。Agent 可用 `search coverage`、`search next` 和 `search lookup` 查覆盖率、预览提案和追溯已复用的计算。[桌面截图](docs/screenshots/terminal.png) · [手机截图](docs/screenshots/terminal-mobile.png)
 
 [P6.5 研究工作台](docs/phase6.5.md) 支持网页导入行情、检查缺口、创建策略版本、固定快照回测与候选对比。CLI 和网页可以共同检索[研究记录](docs/screenshots/records.png)，按当时的结果归档和下载报告。查看 [界面截图](docs/screenshots/overview.png) 和 [启动方法](web_quant/README.md)。

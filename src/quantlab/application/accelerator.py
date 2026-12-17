@@ -3,7 +3,7 @@
 import operator
 from time import perf_counter
 
-from quantlab.domain.search import Group, Series
+from quantlab.domain.search import Factor, Group, Series
 
 
 def predicate(node, values, xp):
@@ -16,7 +16,7 @@ def predicate(node, values, xp):
         combine = xp.all if node.op == "all" else xp.any
         return combine(xp.stack(children), axis=0)
     left = values(node.left)
-    right = values(node.right) if isinstance(node.right, Series) else node.right
+    right = values(node.right) if isinstance(node.right, (Series, Factor)) else node.right
     if node.op.startswith("cross_"):
         signs = xp.sign(left - right)
         nonzero = xp.flatnonzero(signs)

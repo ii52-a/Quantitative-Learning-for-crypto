@@ -70,3 +70,9 @@ flowchart LR
 ## P6F01 评估映射
 
 `domain/mapping.py` 规范化指标、规则和固定执行条件，`infrastructure/mapping.py` 保存在工作区的 SQLite 映射库中。`application/search.py` 只在开发段搜索中复用原始分折汇总，仍按当前计划评分和提交检查点。`application/exploration.py` 提供只读的离线覆盖分析和下一提案。详见 [P6F01](docs/p6f01.md)。
+
+## P6F02.1–.3 策略与因子库
+
+`domain/search.py` 定义因子语法、预热与跨周期约束。`domain/mapping.py` 规范化规则并生成表达式、策略、家族和评估摘要。`application/library.py` 在 CLI 与 Web 提交时展开固定版本的因子，提供策略比较和开发段信号相似度。`application/rules.py` 在原生周期上计算并按 K 线可用时间对齐。
+
+`infrastructure/mapping_schema.py` 管理 SQLite v2 的因子依赖、策略、窗口、执行配置与分折报告，`mapping.py` 协调跨进程计算与复用，`registry.py` 负责版本注册和反查，`maintenance.py` 负责迁移和完整性校验。只有精确评估身份可以命中缓存。详见 [P6F02](docs/p6f02.md)。
