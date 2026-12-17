@@ -68,3 +68,9 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 `application/fill.py` 与预览共用规范化范围，在一次运行中按窗口、家族、策略位置分片。普通搜索与补全通过 `application/search.py` 的 `development_report` 共用开发段信号和分折计算。补全协调进程按顺序取得 `MappingStore` 的锁，在区间登记锁内复核留出、预占预算和登记占用。计算在事务外进行，子进程无写入权。
 
 `infrastructure/fills.py` 管理工作区的 `fills.sqlite3`。主库在第一次补全写入时增加可选的 `evaluation_receipts` 表，沿用 v2 评估身份和普通搜索读写契约。每次首次写入与凭据原子提交，账本按领取令牌结算。恢复时先在评估锁内对账，再重新检查全局缺口。备份和恢复要求见[补全指南](docs/p6f04-fill.md)。
+
+## P6F04.5.3–.4 控制与恢复
+
+`cli/fills.py` 通过 `application/fill.py` 控制任务，`application/fill_planning.py` 与执行器复用相同的规范化、缺口清单和调度顺序。控制请求与领取共用账本短事务，暂停、取消不向 PID 发信号。任务使用本机进程锁验证唯一协调者。恢复命令仅接管持久状态仍在运行或等待控制、且无法发现持锁者的任务。主动中断须显式恢复。
+
+`infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加，普通搜索和既有 v2 映射仍可使用。指标口径见[补全指南](docs/p6f04-fill.md)。

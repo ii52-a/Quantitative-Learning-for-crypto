@@ -22,6 +22,8 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 需要执行补全时，在预览中加 `--save` 并记录 `saved_id`。用 `quant mapping fill --scope SAVED_ID --max-new N --request-key KEY --jsonl` 启动，保存首行的 run_id。重发同一请求使用原键。用 `quant mapping status RUN_ID --json` 核对状态，`quant mapping resume RUN_ID --max-new N --jsonl` 按累计新增预算续跑。先检查保护区、数据和已有预算，不要把普通搜索预算与补全次数相加。详见 [补全指南](docs/p6f04-fill.md)。
 
+用 `quant mapping scopes --json` 和 `quant mapping list --json` 查找范围与任务。用 `mapping gaps`、`mapping estimate`、`mapping suggest` 加 `--scope SAVED_ID --json` 查看候选和成本。建议不会领取任务。用 `mapping watch RUN_ID --after SEQ --jsonl` 跟随事件，保存最后处理的序号。`mapping pause RUN_ID` 可续跑，`mapping cancel RUN_ID` 终止该任务。用 `mapping recover` 接管当前工作区失去协调进程的运行，`--follow` 会持续检查。运行前核实工作区和范围。预算耗尽或主动停止的任务不会被自动续跑。
+
 ## Phase 2.1 行情
 
 - 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。

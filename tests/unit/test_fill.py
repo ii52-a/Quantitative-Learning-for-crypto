@@ -157,7 +157,12 @@ fill.fill(workspace(),sys.argv[2],max_new=2,workers=1)
         run, token = ledger.db.execute("SELECT run_id,token FROM claims").fetchone()
         assert ledger.status(run)["state"] == "interrupted"
     assert MappingStore(tmp_path).check()["counts"]["evaluations"] == int(stage == "written")
-    resumed = fill.resume(tmp_path, run)
+    if stage == "written":
+        (resumed,) = fill.recover(tmp_path)
+        assert resumed["recoveries"] == 1
+        assert not fill.recover(tmp_path)
+    else:
+        resumed = fill.resume(tmp_path, run)
     assert resumed["added"] == 2 and resumed["reserved"] == 0
     assert resumed["summary"]["mapped"] == 2
     with FillStore(tmp_path).session() as ledger:
@@ -246,3 +251,146 @@ def test_failed_candidates_do_not_consume_budget(tmp_path, plan, monkeypatch):
     result = fill.fill(tmp_path, saved, max_new=1, workers=1)
     assert result["state"] == "blocked" and result["summary"]["failed"] == 9
     assert result["added"] == result["reserved"] == 0
+
+
+def test_pause_in_flight_and_incremental_watch(tmp_path, plan, monkeypatch):
+    saved, _ = save(tmp_path, plan=plan)
+    real = fill.development_report
+    ident = []
+
+    def stop_after_claim(*args):
+        with FillStore(tmp_path).session() as ledger:
+            job = ledger.listing(1, 0, state="running")[0]
+            assert job["reserved"] == 1
+            assert ledger.scopes(1, 0)[0]["market"]["symbol"] == "ETHUSDT"
+        ident.append(job["run_id"])
+        requested = fill.control(tmp_path, ident[-1], "pausing")
+        assert requested["state"] == "pausing"
+        assert fill.recover(tmp_path) == []
+        return real(*args)
+
+    monkeypatch.setattr(fill, "development_report", stop_after_claim)
+    paused = fill.fill(tmp_path, saved, max_new=3, workers=1)
+    assert paused["state"] == "paused" and paused["added"] == 1 and not paused["reserved"]
+    run = ident[0]
+    assert fill.recover(tmp_path) == []
+    monkeypatch.setattr(fill, "development_report", real)
+    result = fill.resume(tmp_path, run)
+    assert result["added"] == 3
+    with FillStore(tmp_path).session() as ledger:
+        cursor = 0
+        events = []
+        while True:
+            page = ledger.events(run, cursor, 2)
+            events += page["items"]
+            cursor = page["next_after"]
+            if not page["more"]:
+                break
+        assert len(set(e["seq"] for e in events)) == len(events)
+        assert [e["event"] for e in events if e["event"] in {"pausing", "added", "paused"}] == [
+            "pausing",
+            "added",
+            "paused",
+            "added",
+            "added",
+        ]
+        assert not ledger.events(run, cursor, 1)["items"]
+        assert ledger.listing(5, 0, scope=saved, state="budget_exhausted") == [result]
+
+
+def test_cancel_is_terminal(tmp_path, plan):
+    saved, _ = save(tmp_path, plan=plan)
+
+    def cancel(event):
+        if event["type"] == "added":
+            fill.control(tmp_path, event["run_id"], "cancelling")
+
+    result = fill.fill(tmp_path, saved, max_new=9, workers=1, on_event=cancel)
+    assert result["state"] == "cancelled" and result["added"] == 1
+    assert fill.control(tmp_path, result["run_id"], "cancelling") == result
+    with pytest.raises(ValueError, match="terminal"):
+        fill.resume(tmp_path, result["run_id"])
+    assert fill.recover(tmp_path) == []
+    assert fill.fill(tmp_path, saved, max_new=9, workers=1)["added"] == 8
+
+
+def test_byte_rollback_resume_and_low_disk(tmp_path, plan, monkeypatch):
+    saved, _ = save(tmp_path, plan=plan, max_bytes=1)
+    stopped = fill.fill(tmp_path, saved, max_new=2, workers=1)
+    assert stopped["state"] == "byte_exhausted" and stopped["metrics"]["charged_bytes"] == 0
+    assert not stopped["reserved"] and not stopped["added"]
+    assert MappingStore(tmp_path).check()["counts"]["evaluations"] == 0
+    run = stopped["run_id"]
+    done = fill.resume(tmp_path, run, max_bytes=1_000_000)
+    assert done["added"] == 2 and 1000 < done["metrics"]["charged_bytes"] <= 1_000_000
+    with pytest.raises(ValueError, match="reduce"):
+        fill.resume(tmp_path, run, max_bytes=1)
+    monkeypatch.setattr("quantlab.infrastructure.fill_resources.free_bytes", lambda _: 100)
+    stopped = fill.resume(tmp_path, run, max_new=3)
+    assert stopped["state"] == "disk_low" and stopped["added"] == 2 and not stopped["reserved"]
+    assert stopped["metrics"]["charged_bytes"] == done["metrics"]["charged_bytes"]
+
+
+def test_retry_and_concurrency_control(tmp_path, plan, monkeypatch):
+    import sqlite3
+
+    saved, _ = save(tmp_path, plan=plan)
+    actual = fill.dispatch
+    calls = []
+
+    def contend(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return actual(*args)
+
+    monkeypatch.setattr(fill, "dispatch", contend)
+    monkeypatch.setattr(fill, "sleep", lambda seconds: None)
+    job = fill.fill(tmp_path, saved, max_new=2, workers=2)
+    assert job["added"] == 2 and job["metrics"]["retries"] == 1
+    with FillStore(tmp_path).session() as ledger:
+        events = ledger.events(job["run_id"], 0, 100)["items"]
+        assert {"throttled", "retry"} <= {e["event"] for e in events}
+
+    def busy(*args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(fill, "dispatch", busy)
+    failed = fill.resume(tmp_path, job["run_id"], max_new=3)
+    assert failed["state"] == "retry_exhausted" and failed["metrics"]["retries"] == 4
+    assert failed["added"] == 2
+
+
+def test_planning_and_cli_discovery(tmp_path, plan):
+    from quantlab.application.fill_planning import advise
+
+    saved, result = save(tmp_path, plan=plan, max_new=2)
+
+    def cli(*args):
+        return json.loads(
+            subprocess.check_output(
+                [sys.executable, "-m", "quantlab", "mapping", *args, "--json"], timeout=40
+            )
+        )
+
+    assert cli("scopes")[0]["saved_id"] == saved
+    items = advise(tmp_path, saved, "gaps", limit=3)
+    assert items["next_offset"] == 3 and items["gaps"] == 9
+    next_items = advise(tmp_path, saved, "gaps", limit=3, offset=3)
+    assert not {x["evaluation_id"] for x in items["items"]}.intersection(
+        x["evaluation_id"] for x in next_items["items"]
+    )
+    proposals = cli("suggest", "--scope", saved)
+    assert len(proposals["items"]) == 2
+    assert set(proposals["items"][0]["params"]) == {"buy", "sell"}
+    assert advise(tmp_path, saved, "estimate")["estimated_bytes"] is None
+    assert not MappingStore(tmp_path).path.exists()
+    job = fill.fill(tmp_path, saved, max_new=2, workers=1, mode="least-covered")
+    estimate = advise(tmp_path, saved, "estimate")
+    assert estimate["measured_writes"] == 2 and estimate["estimated_bytes"] > 0
+    assert estimate["estimated_seconds"] is not None and estimate["gaps"] == 7
+    assert cli("list", "--scope", result["scope_id"])[0] == job
+    events = cli("watch", job["run_id"])["items"]
+    assert [e["detail"]["evaluation_id"] for e in events if e["event"] == "added"] == [
+        p["evaluation_id"] for p in proposals["items"]
+    ]

@@ -23,7 +23,8 @@ from quantlab.infrastructure.settings import configure_logging, load_request, wo
 from quantlab.infrastructure.store import TrialStore
 
 from .data import data
-from .library import factor, mapping, strategies
+from .fills import mapping
+from .library import factor, strategies
 from .output import Compact, emit
 from .records import records
 from .runs import Actor, runs
