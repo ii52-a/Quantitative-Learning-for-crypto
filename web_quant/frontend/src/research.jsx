@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { planFor } from "./Workbench";
+import { ExecutionPanel, SideStats } from "./Direction";
 import { RuleEditor } from "./RuleEditor";
 import { Pager, Replay, SearchDetail } from "./ResearchDetail";
 import { active, api, numberText } from "./api";
@@ -53,6 +54,7 @@ function ExperimentRow({ trial, follow, copy }) {
         <strong>{t.hypothesis}</strong>
         <code>{t.trial_id}</code>
         <Source market={t.scenario} />
+        <SideStats data={t.summary?.isolated} />
         <code>{JSON.stringify(t.scenario.params)}</code>
         {Object.entries(t.changes || {}).map(([k, [a, b]]) => (
           <code key={k}>
@@ -110,7 +112,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
   const [draftError, setDraftError] = useState("");
   const [badAxes, setBadAxes] = useState({});
   useEffect(() => {
-    if (intent?.config) fork(intent.config.strategy ? "searches" : "experiments", intent.config);
+    if (intent?.config) fork(typeof intent.config.strategy === "object" ? "searches" : "experiments", intent.config);
     if (intent?.study) {
       choose(intent.study);
       setQuery("");
@@ -259,6 +261,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
         start: s.start,
         interval: s.interval,
       },
+      strategy:s.strategy, risk:s.risk,
       bars: s.bars,
       confirm: s.confirm,
       mode: s.mode,
@@ -610,6 +613,9 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
                         CLI JSON
                       </button>
                     </div>
+                  )}
+                  {type === "experiments" && parsed && typeof parsed === "object" && (
+                    <ExecutionPanel experiment plan={parsed} change={(delta) => write(format({...parsed,...delta}))} />
                   )}
                   {json || type === "experiments" || !parsed ? (
                     <textarea

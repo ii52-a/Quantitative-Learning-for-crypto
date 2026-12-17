@@ -1,3 +1,4 @@
+import { ExecutionPanel } from "./Direction";
 import React, { useState } from "react";
 
 const groups = { all: "全部", any: "任一", vote: "投票", not: "取反" };
@@ -244,10 +245,11 @@ function Axis({ name, values, change, remove, axisValidity }) {
 export function RuleEditor({ plan, change, axisValidity }) {
   const [axis, setAxis] = useState("");
   const { strategy, space = {}, costs = {}, split = {} } = plan;
-  if (!strategy?.entry || !strategy?.exit || !plan.market || !space || !costs || !split)
+  if ((!strategy?.entry || !strategy?.exit) && (!strategy?.short_entry || !strategy?.short_exit) || !plan.market || !space || !costs || !split)
     return <span>请在 JSON 中补齐策略、行情和搜索设置。</span>;
   return (
     <>
+      <ExecutionPanel plan={plan} change={change} />
       <div className="run-plan">
         <div className="rule-line">
           <label className="grow">
@@ -319,12 +321,18 @@ export function RuleEditor({ plan, change, axisValidity }) {
         </div>
       </details>
       <div className="rule-pair">
-        {["entry", "exit"].map((key, i) => (
-          <div key={key}>
-            <h3>{i ? "退出条件" : "入场条件"}</h3>
+        {Object.entries({
+          ...(strategy.direction !== "short" && {entry:"多头入场",exit:"多头退出"}),
+          ...(strategy.direction && strategy.direction !== "long" && {short_entry:"空头入场",short_exit:"空头退出"}),
+        }).map(([key, label]) => (
+          <div key={key} className={key.startsWith("short") ? "side-rule" : ""}>
+            <h3>{label}</h3>
             <Rule
-              node={strategy[key]}
-              change={(v) => change({ strategy: { ...strategy, [key]: v } })}
+              node={strategy[key] ?? (key === "short_entry" ? strategy.exit : strategy.entry)}
+              change={(v) => change({ strategy: {
+                ...(key.startsWith("short") && {short_entry:strategy.exit, short_exit:strategy.entry}),
+                ...strategy, [key]:v,
+              } })}
             />
           </div>
         ))}

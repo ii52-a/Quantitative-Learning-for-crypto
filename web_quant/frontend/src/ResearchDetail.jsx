@@ -1,9 +1,11 @@
+import { SideStats, modes } from "./Direction";
 import { Robustness } from "./Robustness";
 import React, { useEffect, useState } from "react";
 import { api, numberText as num } from "./api";
 
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 const colors = ["#47dcbc", "#94a9ff"];
+const orderNames = {1:"开多", "-1":"开空", 2:"平空", "-2":"平多", 3:"反手做多", "-3":"反手做空"};
 const letters = ["A", "B"];
 const format = (value) => JSON.stringify(value, null, 2);
 
@@ -138,7 +140,7 @@ export function Replay({ paths, folds = 0 }) {
           <div className="study-section">
             {data.map((d, i) => (
               <div key={i}>
-                <small className="muted">{letters[i]} · 入场 ↑ / 退出 ↓</small>
+                <small className="muted">{letters[i]} · {d.summary.isolated ? "买入 ↑ / 卖出 ↓" : "入场 ↑ / 退出 ↓"}</small>
                 <svg
                   className="event-strip"
                   viewBox="0 0 1000 28"
@@ -192,7 +194,7 @@ export function Replay({ paths, folds = 0 }) {
             <div className="study-section" key={i}>
               <strong style={{ color: colors[i] }}>
                 {letters[i]} ·{" "}
-                {d.events[cursor] > 0 ? "入场信号" : d.events[cursor] < 0 ? "退出信号" : "无信号"}
+                {d.summary.isolated ? orderNames[d.events[cursor]] || "无委托" : d.events[cursor] > 0 ? "入场信号" : d.events[cursor] < 0 ? "退出信号" : "无信号"}
                 {" · "}收益 {num(d.summary.return_pct)}% · {d.summary.trades} 笔 · 手续费{" "}
                 {num(d.summary.fees)} USDT
               </strong>
@@ -204,6 +206,7 @@ export function Replay({ paths, folds = 0 }) {
                   </code>
                 ))}
               </div>
+              <SideStats data={d.summary.isolated} />
               {d.strategy && (
                 <details>
                   <summary>已展开条件</summary>
@@ -216,7 +219,7 @@ export function Replay({ paths, folds = 0 }) {
                   <table>
                     <thead>
                       <tr>
-                        {["开仓 UTC", "开仓价", "平仓 UTC", "平仓价", "手续费", "盈亏"].map((n) => (
+                        {["方向","开仓 UTC", "开仓价", "平仓 UTC", "平仓价", "手续费", "盈亏"].map((n) => (
                           <th key={n}>{n}</th>
                         ))}
                       </tr>
@@ -224,6 +227,7 @@ export function Replay({ paths, folds = 0 }) {
                     <tbody>
                       {d.trades.map((t, j) => (
                         <tr key={j}>
+                          <td>{t.side === "short" ? "空" : "多"}</td>
                           <td>{utc(t.open_time)}</td>
                           <td>{num(t.open)}</td>
                           <td>{utc(t.close_time)}</td>
@@ -518,6 +522,7 @@ export function SearchDetail({
                       {history ? "候选 " : "#"}
                       {page * 10 + i + 1}
                     </strong>
+                    {r.folds[0]?.validation.isolated && <span className="param-value">{modes[r.folds[0].validation.isolated.direction]}</span>}
                     <span className="score">得分 {num(r.score, 4)}</span>
                     {r.evaluation_id && <span className="muted">{r.reused ? "已复用" : "新计算"}</span>}
                     {Object.entries(r.params).map(([k, v]) => (
@@ -553,6 +558,9 @@ export function SearchDetail({
                       </tbody>
                     </table>
                   </div>
+                  {r.folds.map((f,j) => f.validation.isolated && (
+                    <div className="rule-line" key={j}>验证 {j+1}<SideStats data={f.validation.isolated} /></div>
+                  ))}
                   <details>
                     <summary>原始记录</summary>
                     <code>{r.trial_id}</code>
@@ -562,11 +570,12 @@ export function SearchDetail({
                 </details>
                 {!r.eligible && (
                   <span className="negative">
-                    未入榜 · 第{" "}
+                    未入榜 · {r.folds.some(f=>[f.train, f.validation].some(m=>m.isolated && m.isolated.status!=="completed"))
+                      ? "训练或验证出现强平 / 风控终止" : <>第{" "}
                     {r.folds
                       .flatMap((f, j) => (f.validation.trades < plan.min_trades ? [j + 1] : []))
                       .join("、")}{" "}
-                    折交易数不足
+                    折交易数不足</>}
                   </span>
                 )}
               </div>

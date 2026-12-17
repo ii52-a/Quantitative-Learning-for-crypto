@@ -17,7 +17,7 @@ from quantlab.domain.search import digest
 from .mapping import MappingStore
 from .mapping_schema import VERSION
 
-FORMAT = 1
+FORMAT = 2
 # Keep the fact table narrow. All dimensions are immutable in the append-only v2 registry.
 TABLES = {
     "windows": """SELECT w.id wid,w.start_ms,w.test_start_ms,w.end_ms,w.interval period,
@@ -26,6 +26,7 @@ TABLES = {
         FROM windows w JOIN snapshots m ON m.id=w.snapshot_id JOIN splits p ON p.id=w.split_id
         WHERE w.id>? ORDER BY w.id""",
     "strategies": """SELECT s.id sid,lower(hex(s.family)) family_id,
+        coalesce(json_extract(s.rules,'$.direction'),'legacy') direction,
         '|'||group_concat(DISTINCT i.kind)||'|' kinds,
         '|'||group_concat(DISTINCT json_extract(i.spec,'$.interval'))||'|' periods
         FROM strategies s JOIN strategy_indicators b ON b.strategy_id=s.id

@@ -1,4 +1,4 @@
-"""Declarative long strategies and bounded, discrete research plans."""
+"""Declarative directional strategies and bounded, discrete research plans."""
 
 import json
 from collections.abc import Mapping
@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue, model_validator
 
-from .experiments import BarCount, Macd, Model, Origin, StudyId
+from .experiments import BarCount, Direction, IsolatedRisk, Macd, Model, Origin, StudyId
 from .market import INTERVALS, MarketInput, interval
 
 Period = Annotated[int, Field(ge=2, le=299, strict=True)]
@@ -203,8 +203,31 @@ Condition = Annotated[Comparison | Group, Field(discriminator="op")]
 
 
 class Strategy(Model):
-    entry: Condition
-    exit: Condition
+    entry: Condition | None = Field(None, exclude_if=lambda x: x is None)
+    exit: Condition | None = Field(None, exclude_if=lambda x: x is None)
+    direction: Direction | None = Field(None, exclude_if=lambda x: x is None)
+    short_entry: Condition | None = Field(None, exclude_if=lambda x: x is None)
+    short_exit: Condition | None = Field(None, exclude_if=lambda x: x is None)
+
+    @model_validator(mode="after")
+    def directions(self):
+        if (self.short_entry is None) != (self.short_exit is None):
+            raise ValueError("Provide short_entry and short_exit together")
+        if (self.entry is None) != (self.exit is None):
+            raise ValueError("Provide entry and exit together")
+        if not self.entry and not (self.direction == "short" and self.short_entry):
+            raise ValueError("Require entry and exit, or short-only rules")
+        if self.short_entry and not self.direction:
+            raise ValueError("Specify direction for short rules")
+        return self
+
+    def active(self):
+        if self.direction != "short":
+            yield "entry", self.entry
+            yield "exit", self.exit
+        if self.direction in ("short", "both", "reverse"):
+            yield "short_entry", self.short_entry or self.exit
+            yield "short_exit", self.short_exit or self.entry
 
     def periods(self, main=None):
         def walk(node):
@@ -223,7 +246,7 @@ class Strategy(Model):
                     elif isinstance(side, Series) and side.interval:
                         yield side.interval
 
-        return set(walk(self.entry)) | set(walk(self.exit))
+        return {tf for _, rule in self.active() for tf in walk(rule)}
 
 
 def validate_clocks(node, default):
@@ -255,6 +278,7 @@ class Split(Model):
 
 
 class Costs(Model):
+    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
     initial_usdt: Literal[1000] = 1000
     leverage: int = Field(1, ge=1, le=125, strict=True)
     fee_rate: float = Field(0.0004, ge=0, lt=1, strict=True)
@@ -334,14 +358,22 @@ class SearchPlan(Model):
     drawdown_weight: float = Field(1, ge=0, strict=True)
     min_trades: int = Field(1, ge=0, strict=True)
 
+    def active_template(self, direction):
+        template = self.strategy
+        if direction == "long":
+            return {k: v for k, v in template.items() if k not in ("short_entry", "short_exit")}
+        if direction == "short" and "short_entry" in template and "short_exit" in template:
+            return {k: v for k, v in template.items() if k not in ("entry", "exit")}
+        return template
+
     @model_validator(mode="after")
     def bounds(self):
         if self.split.development + self.split.test > 1_000_000:
             raise ValueError("At most 1,000,000 decision bars")
         mandatory = set(references(self.strategy))
-        if (
-            len(self.space) > 32
-            or prod(len(self.space[k]) for k in mandatory if k in self.space) > 50000
+        if len(self.space) > 32 or (
+            not self.isolated
+            and prod(len(self.space[k]) for k in mandatory if k in self.space) > 50000
         ):
             raise ValueError("Maximum 50,000 active combinations across 32 axes")
         if prod(map(len, self.space.values())) > 50000:
@@ -356,9 +388,21 @@ class SearchPlan(Model):
                 raise ValueError("Unused search parameters in conditional space")
         return self
 
+    @property
+    def isolated(self):
+        return "direction" in self.strategy
+
     def expand(self, indices):
         params = {name: self.space[name][index] for name, index in indices.items()}
-        return bind(self.strategy, params)
+        direction = self.strategy.get("direction")
+        if isinstance(direction, str) and direction.startswith("$"):
+            direction = params.get(direction[1:])
+        active, strategy = bind(self.active_template(direction), params)
+        if (self.costs.risk or self.isolated) and not strategy.direction:
+            raise ValueError("Set strategy.direction when using isolated risk")
+        if strategy.direction:
+            (self.costs.risk or IsolatedRisk()).check(self.costs)
+        return active, strategy
 
     def assignments(self):
         """Walk only active branches, ignoring unused axes of the selected subtree."""
@@ -376,7 +420,16 @@ class SearchPlan(Model):
                 yield from walk((pending | set(references(value))) - indices.keys())
                 del indices[name]
 
-        yield from walk(set(references(self.strategy)))
+        direction = self.strategy.get("direction")
+        if isinstance(direction, str) and direction.startswith("$"):
+            name = direction[1:]
+            if name not in self.space:
+                raise ValueError(f"Unknown direction parameter {direction}")
+            for i, value in enumerate(self.space[name]):
+                indices[name] = i
+                yield from walk(set(references(self.active_template(value))) - {name})
+            return
+        yield from walk(set(references(self.active_template(direction))))
 
     def candidates(self):
         """Validate every reachable strategy before data access, preserving P4 order."""
@@ -389,12 +442,28 @@ class SearchPlan(Model):
                 raise ValueError("Maximum 50,000 active combinations")
             params, strategy = self.expand(indices)
             used.update(params)
-            key = digest(strategy.model_dump())
+            if strategy.direction:
+                key = digest(
+                    [strategy.direction, {k: v.model_dump() for k, v in strategy.active()}]
+                )
+            else:
+                key = digest(strategy.model_dump())
             values = tuple(indices.get(k, 0) for k in names)
             # Grid, random and TPE use the earliest Cartesian representative.
             if key not in unique or values < unique[key]:
                 unique[key] = values
             higher.update(strategy.periods(self.market.interval))
+        if self.isolated:
+            # A fixed direction may deliberately leave the other side's axes dormant.
+            pending = list(references(self.strategy))
+            seen = set()
+            while pending:
+                k = pending.pop()
+                if k in seen:
+                    continue
+                seen.add(k)
+                pending.extend(references(self.space.get(k, [])))
+            used.update(seen & set(names))
         if used != set(names):
             raise ValueError("Unused search parameters: " + ", ".join(sorted(set(names) - used)))
         higher.discard(self.market.interval)

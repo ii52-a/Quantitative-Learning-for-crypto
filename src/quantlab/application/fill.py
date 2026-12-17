@@ -13,7 +13,7 @@ from time import monotonic, sleep
 from filelock import Timeout
 
 from quantlab.data.bars import now_ms
-from quantlab.domain.mapping import ENGINE, describe
+from quantlab.domain.mapping import describe
 from quantlab.domain.search import SearchPlan, digest
 from quantlab.infrastructure.exposure import protected_ranges, registry_lock
 from quantlab.infrastructure.fill_resources import ResourceLimit, Resources
@@ -416,7 +416,7 @@ def run_fill(
                     raise InterruptedError("Control requested")
 
             normalized = coverage.normalize(spec, poll)
-            if row["engine"] != ENGINE or normalized[0] != row["scope_id"]:
+            if row["engine"] != normalized[4]["engine"] or normalized[0] != row["scope_id"]:
                 raise ValueError("Scope or engine changed. Save a new preview")
             spec["options"]["study"] = None
             store.prepare()

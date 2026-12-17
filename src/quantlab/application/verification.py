@@ -71,7 +71,10 @@ def verify(root, study, target, *, channel="cli"):
         signals = Signals(snapshot, frame, interval, higher)
         spec = Execution(**plan.costs.model_dump(), symbol=symbol, interval=interval)
         trace = {}
-        summary = execute(spec, frame.tail(bars), signals.events(strategy), trace=trace)
+        from .directional import Minutes
+
+        tape = Minutes(snapshot, frame.tail(bars)) if strategy.direction else None
+        summary = execute(spec, frame.tail(bars), signals.events(strategy), trace=trace, tape=tape)
         receipt = dict(
             schema_version="quantlab.external.v1",
             id=identity,

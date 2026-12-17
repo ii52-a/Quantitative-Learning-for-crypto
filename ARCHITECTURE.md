@@ -74,3 +74,9 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 `cli/fills.py` 通过 `application/fill.py` 控制任务，`application/fill_planning.py` 与执行器复用相同的规范化、缺口清单和调度顺序。控制请求与领取共用账本短事务，暂停、取消不向 PID 发信号。任务使用本机进程锁验证唯一协调者。恢复命令仅接管持久状态仍在运行或等待控制、且无法发现持锁者的任务。主动中断须显式恢复。
 
 `infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加，普通搜索和既有 v2 映射仍可使用。指标口径见[补全指南](docs/p6f04-fill.md)。
+
+## 多空研究与逐仓模拟
+
+[方向策略](docs/p8-directional.md)在领域层选择生效的多空规则和参数。`application/directional.py` 将四路收盘信号转换为下一开盘指令，与 P7 共用 `application/paper.py` 的逐仓撮合、资金费及风险处置。批量路径可跳过经检查无事件的分钟，逐分钟参考路径用于回放和一致性校验。
+
+P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐仓引擎版本和规范化风险参数计入上下文，方向与生效规则计入策略。SQLite 保存权威映射和信号，DuckDB 从可重建的 Parquet 投影按方向查询。旧版单多评估的标识和信号格式保持不变。

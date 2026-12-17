@@ -14,7 +14,7 @@ from quantlab.infrastructure.settings import configure_logging, workspace
 from .output import Compact, emit
 from .runs import Actor
 
-search = typer.Typer(help="Plan, resume, rank and finalize custom long strategies.")
+search = typer.Typer(help="Plan, resume, rank and finalize long, short and reversal strategies.")
 Study = Annotated[str, typer.Option("--study")]
 
 
@@ -38,6 +38,14 @@ def plan(
     interval: str = "1m",
     dataset_version: str | None = None,
     start: Annotated[str | None, typer.Option("--from", help="First decision candle, UTC")] = None,
+    direction: Annotated[
+        list[str] | None, typer.Option(help="Repeat long|short|both|reverse to search directions")
+    ] = None,
+    funding_rate: float = 0,
+    maintenance: float = 0.005,
+    liquidation_fee: float = 0.005,
+    allocation: float = 0.9,
+    participation: float = 0.1,
     leverage: int = 1,
     fee_rate: float = 0.0004,
     slippage_bps: float = 2.0,
@@ -68,7 +76,45 @@ def plan(
     payload = result.model_dump()
     payload["market"].update(version=dataset_version, start=start)
     payload["costs"].update(leverage=leverage, fee_rate=fee_rate, slippage_bps=slippage_bps)
-    emit(SearchPlan.model_validate(payload).model_dump(mode="json", exclude_none=True), json_output)
+    if direction:
+        from quantlab.domain.experiments import IsolatedRisk
+
+        payload["costs"]["risk"] = IsolatedRisk(
+            funding_rate=funding_rate,
+            maintenance=maintenance,
+            liquidation_fee=liquidation_fee,
+            allocation=allocation,
+            participation=participation,
+        ).model_dump()
+        directions = list(dict.fromkeys(direction))
+        if len(directions) > 1:
+            payload["space"]["direction"] = directions
+        strategy = payload["strategy"]
+        strategy["direction"] = directions[0] if len(directions) == 1 else "$direction"
+        if any(d != "long" for d in directions):
+            bearish = [
+                dict(
+                    op="lt",
+                    left=dict(indicator="close", interval=tf),
+                    right=dict(indicator="ema", interval=tf, period=20),
+                )
+                for tf in confirm or []
+            ]
+            strategy["short_entry"] = (
+                dict(op="all", rules=["$sell", *bearish]) if bearish else "$sell"
+            )
+            strategy["short_exit"] = "$buy"
+    elif (funding_rate, maintenance, liquidation_fee, allocation, participation) != (
+        0,
+        0.005,
+        0.005,
+        0.9,
+        0.1,
+    ):
+        raise ValueError("Specify --direction to enable isolated execution")
+    result = SearchPlan.model_validate(payload)
+    result.candidates()
+    emit(result.model_dump(mode="json", exclude_none=True), json_output)
 
 
 @search.command()

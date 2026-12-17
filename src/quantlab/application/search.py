@@ -31,6 +31,10 @@ def pin(root, plan, higher):
     count = plan.split.development + plan.split.test
     snapshot = resolve(root, plan.market, count, higher=higher, warmup=WARMUP)
     frame = window(snapshot, plan.market.interval, count, WARMUP, plan.market.start)
+    if plan.isolated:
+        from .directional import Minutes
+
+        Minutes(snapshot, frame.tail(count))
     # A broken higher interval must not permanently pin an unusable version.
     for tf in higher:
         aligned_history(
@@ -62,10 +66,17 @@ class Evaluator:
         bars = plan.split.development + (plan.split.test if final else 0)
         history = window(snapshot, self.spec.interval, bars, WARMUP, market["start"])
         self.frame = history.tail(bars)
+        self.tape = None
+        if plan.isolated:
+            from .directional import Minutes
+
+            self.tape = Minutes(snapshot, self.frame)
         self.signals = Signals(snapshot, history, self.spec.interval, market["higher"])
 
     def segment(self, events, left, right):
-        return match(self.spec, self.frame[left:right], events[left:right]).model_dump()
+        return match(
+            self.spec, self.frame[left:right], events[left:right], tape=self.tape
+        ).model_dump()
 
     def evaluate(self, strategy):
         events = self.signals.events(strategy)
@@ -86,7 +97,13 @@ class Evaluator:
 
         # Later rolling training windows overlap prior validation bars.
         # Adaptive proposals must only observe the initial training prefix.
-        eligible = all(f["validation"]["trades"] >= self.plan.min_trades for f in folds)
+        eligible = all(
+            f["validation"]["trades"] >= self.plan.min_trades
+            and all(
+                m.get("isolated", {}).get("status", "completed") == "completed" for m in f.values()
+            )
+            for f in folds
+        )
         return dict(
             folds=folds,
             train_score=score(folds[0]["train"]),
@@ -155,7 +172,8 @@ def development_report(evaluator, strategy):
 
     events = evaluator.signals.events(strategy)
     folds = evaluator.fold_results(events)
-    bits = np.packbits(np.stack([events > 0, events < 0], axis=1)).tobytes()
+    masks = events[:, :4] if events.ndim == 2 else np.stack([events > 0, events < 0], axis=1)
+    bits = np.packbits(masks).tobytes()
     return folds, bits
 
 

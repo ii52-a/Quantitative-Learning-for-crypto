@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P8.4.1–6 · 多空回测和逐仓风控](docs/p8-directional.md)**　研究台与 Agent 可分别配置开多、平多、开空、平空，在同一份行情中比较仅多、仅空、双向和反手。支持按方向预览缺口、补全、复用和回放。[四方向搜索示例](configs/p8-directional.yaml)
+
 **[P8.1–P8.4 · 模型接力与经验验证](docs/phase8.md)**　模拟中按需查看长周期事实、相似历史与经验证的条件统计。模型可独立决定是否参考。支持登记研究、逐轮复盘和会话对照。查看[示例配置](configs/p8-relay.yaml)。
 
 **[P7 · 历史行情动态模拟](docs/p7-practice.md)**　在「交易模拟」手动推进或交给 Agent 逐轮决策。支持事件提前唤醒、固定快照复算和报告归档。查看 [工作台截图](docs/screenshots/simulation.png) 与 [原始要求](docs/phase7.md)。
@@ -31,7 +33,7 @@ P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候�
 
 Phase 3 提供多周期 MACD 回测、版本化行情目录、跨周期查询和面向 Agent 的实验 CLI。用一份配置提交多组 MACD 参数，保存每组的输入、汇总和父实验 ID，下一次运行可接着上次记录继续探索。
 
-CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线。查询和回测优先读本地缓存，缺失时依次尝试 Binance、OKX、Bitget。实验使用下一根开盘成交的 `macd.long`，自定义规则通过 `search run` 运行。
+CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线。查询和回测优先读本地缓存，缺失时依次尝试 Binance、OKX、Bitget。MACD 实验支持 `macd.long`、`macd.short`、`macd.both` 和 `macd.reverse`，自定义规则通过 `search run` 运行。
 
 ## 下一阶段
 

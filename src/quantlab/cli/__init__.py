@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from typer.exceptions import Abort, TyperException
 
 from quantlab.application.experiments import TrialFailed, run
-from quantlab.domain.experiments import Experiment, Macd, Trial
+from quantlab.domain.experiments import Experiment, IsolatedRisk, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.scope import Scope
@@ -54,6 +54,7 @@ app.add_typer(strategies, name="strategy")
 app.add_typer(config, name="config")
 
 MODELS = {
+    "risk": IsolatedRisk,
     "simulation": Simulation,
     "step": Step,
     "control": Control,
@@ -133,7 +134,24 @@ def capabilities(json_output: Compact = False):
             "market_sources": SOURCES,
             "backend": "cpu",
             "trial_formats": ["json", "jsonl"],
-            "strategies": ["macd.long", "rules.long"],
+            "strategies": [
+                "macd.long",
+                "macd.short",
+                "macd.both",
+                "macd.reverse",
+                "rules.long",
+                "rules.directional",
+            ],
+            "directional_execution": dict(
+                engine="rules/isolated-minute/v2",
+                directions=["long", "short", "both", "reverse"],
+                resolution="1m",
+                risk_schema="risk",
+                search_field="strategy.direction",
+                experiment_field="strategy",
+                short_rules=["short_entry", "short_exit"],
+                simulation_reverse=True,
+            ),
             "search_methods": ["grid", "random", "tpe"],
             "adaptive_search": {
                 "method": "tpe",
@@ -144,6 +162,7 @@ def capabilities(json_output: Compact = False):
             },
             "evaluation_mapping": {
                 "strategy": "rules.long",
+                "directional_strategy": "rules.directional",
                 "scope": "development",
                 "schema_version": 2,
                 "commands": [
@@ -179,6 +198,26 @@ def list_strategies(json_output: Compact = False):
                 "requires_market": False,
                 "default_input": "synthetic",
             },
+            *[
+                dict(
+                    strategy=f"macd.{d}",
+                    execution="isolated_minute_v2",
+                    params=Macd().model_dump(),
+                    confirm_modes=["all", "any"],
+                    requires_market=False,
+                    default_input="synthetic",
+                )
+                for d in ("short", "both", "reverse")
+            ],
+            dict(
+                strategy="rules.directional",
+                command="search run",
+                schema="strategy",
+                requires_market=True,
+                directions=["long", "short", "both", "reverse"],
+                risk=IsolatedRisk().model_dump(),
+                resolution="1m",
+            ),
             {
                 "strategy": "rules.long",
                 "command": "search run",
@@ -213,6 +252,11 @@ def run_experiment(
     fee_rate: float | None = None,
     slippage_bps: float | None = None,
     leverage: int | None = None,
+    funding_rate: float | None = None,
+    maintenance: float | None = None,
+    allocation: float | None = None,
+    liquidation_fee: float | None = None,
+    participation: float | None = None,
     dataset: str | None = None,
     symbol: str | None = None,
     interval: str | None = None,
@@ -241,6 +285,13 @@ def run_experiment(
         fee_rate=fee_rate,
         slippage_bps=slippage_bps,
         leverage=leverage,
+        risk_overrides=dict(
+            funding_rate=funding_rate,
+            maintenance=maintenance,
+            allocation=allocation,
+            liquidation_fee=liquidation_fee,
+            participation=participation,
+        ),
         market_overrides={
             "dataset": dataset,
             "symbol": symbol,

@@ -1,0 +1,34 @@
+study_id: p84-directional
+origin: agent
+hypothesis: 在相同成本和逐仓约束下，比较均线多头与独立的空头条件
+market: {dataset: demo, interval: 5m}
+costs:
+  leverage: 3
+  fee_rate: 0.0004
+  slippage_bps: 2
+  risk:
+    allocation: 0.8
+    maintenance: 0.005
+    liquidation_fee: 0.005
+    funding_rate: 0.0001
+    participation: 0.1
+    max_loss: 0.7
+    max_drawdown: 0.6
+split: {train: 400, validation: 200, folds: 2, test: 100}
+strategy:
+  direction: $direction
+  entry: {op: cross_up, left: {indicator: close}, right: {indicator: ema, period: $long_span}}
+  exit: {op: cross_down, left: {indicator: close}, right: {indicator: ema, period: 12}}
+  short_entry:
+    op: all
+    rules:
+      - {op: cross_down, left: {indicator: close}, right: {indicator: ema, period: $short_span}}
+      - {op: lt, left: {indicator: rsi, period: 14}, right: 55}
+  short_exit: {op: cross_up, left: {indicator: close}, right: {indicator: ema, period: 8}}
+space:
+  direction: [long, short, both, reverse]
+  long_span: [8, 12]
+  short_span: [10, 20]
+method: grid
+budget: 12
+min_trades: 1

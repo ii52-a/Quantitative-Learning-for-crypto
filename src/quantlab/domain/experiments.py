@@ -36,7 +36,33 @@ Origin = Literal["agent", "user"]
 BarCount = Annotated[int, Field(ge=30, le=1_000_000, strict=True)]
 
 
+Direction = Literal["long", "short", "both", "reverse"]
+MacdStrategy = Literal["macd.long", "macd.short", "macd.both", "macd.reverse"]
+
+
+class IsolatedRisk(Model):
+    """Sizing is decided at the signal close, before the next opening price exists."""
+
+    model_config = ConfigDict(validate_default=True)
+
+    allocation: float = Field(0.9, gt=0, le=1)
+    maintenance: float = Field(0.005, ge=0, lt=0.2)
+    liquidation_fee: float = Field(0.005, ge=0, lt=0.2)
+    funding_rate: float = Field(0, ge=-0.1, le=0.1)
+    participation: float = Field(0.1, gt=0, le=1)
+    max_loss: float = Field(1, gt=0, le=1)
+    max_drawdown: float = Field(1, gt=0, le=1)
+    max_notional: float = Field(1e12, gt=0, le=1e12)
+
+    def check(self, costs):
+        if costs.leverage * self.maintenance >= 1:
+            raise ValueError("Initial margin must exceed maintenance margin")
+        if costs.fee_rate > 0.05 or costs.slippage_bps > 500:
+            raise ValueError("Isolated execution supports fees <= 5% and slippage <= 500 bps")
+
+
 class Rules(Model):
+    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
     confirm: tuple[str, ...] = ()
     mode: Literal["all", "any"] = "all"
     fee_rate: float = Field(default=0.0004, ge=0, lt=1, strict=True)
@@ -57,17 +83,17 @@ class Experiment(Rules):
     origin: Origin
     hypothesis: str = Field(min_length=1, max_length=1000)
     parent_trial_id: TrialId | None = None
-    strategy: Literal["macd.long"] = "macd.long"
+    strategy: MacdStrategy = "macd.long"
     bars: BarCount = 2000
     market: MarketInput | None = None
     candidates: tuple[Macd, ...] = Field(default=(Macd(),), min_length=1)
 
     @model_validator(mode="after")
     def check_strategy(self):
+        if self.strategy != "macd.long" or self.risk:
+            (self.risk or IsolatedRisk()).check(self)
         if any(p.slow + p.signal > 301 for p in self.candidates):
-            raise ValueError(
-                "macd.long needs a prior histogram value, require slow + signal <= 301"
-            )
+            raise ValueError("MACD needs a prior histogram value, require slow + signal <= 301")
         elif self.confirm and not self.market:
             raise ValueError("Confirmation periods require a market dataset")
         elif any(
@@ -120,13 +146,24 @@ class CatalogScenario(Execution):
 
 class MarketScenario(CatalogScenario):
     schema_version: Literal["quantlab.market.v2"] = "quantlab.market.v2"
-    strategy: Literal["macd.long"] = "macd.long"
-    execution: Literal["next_open_linear_v1"] = "next_open_linear_v1"
+    strategy: MacdStrategy = "macd.long"
+    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
+    execution: Literal["next_open_linear_v1", "isolated_minute_v2"] = "next_open_linear_v1"
     confirm: tuple[str, ...]
     mode: Literal["all", "any"]
     slippage_bps: float = Field(ge=0, lt=10000)
     leverage: int = Field(ge=1, le=125)
     fee_rate: float = Field(ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def consistent_execution(self):
+        if self.execution == "isolated_minute_v2":
+            if not self.risk:
+                raise ValueError("Isolated scenarios must pin risk settings")
+            self.risk.check(self)
+        elif self.strategy != "macd.long" or self.risk:
+            raise ValueError("Directional strategies require isolated_minute_v2")
+        return self
 
 
 class Summary(Model):
@@ -148,7 +185,23 @@ class Summary(Model):
     stopped: bool
 
 
+class DirectionStats(Model):
+    direction: Direction
+    long_trades: int
+    short_trades: int
+    long_net: float
+    short_net: float
+    funding_paid: float
+    liquidation_penalties: float
+    liquidations: int
+    rejections: int
+    capped_orders: int
+    fills: int
+    status: Literal["completed", "liquidated", "risk_stop"]
+
+
 class MarketSummary(Summary):
+    isolated: DirectionStats | None = Field(None, exclude_if=lambda x: x is None)
     max_drawdown_pct: float
     exposure_pct: float
     forced_exit: bool

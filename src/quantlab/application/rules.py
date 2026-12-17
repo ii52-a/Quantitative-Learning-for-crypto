@@ -123,6 +123,12 @@ class Signals:
         return getattr(operator, node.op)(left, right)
 
     def events(self, strategy):
+        if strategy.direction:
+            from .directional import masks
+
+            return masks(
+                strategy.direction, {k: self.evaluate(v)[1:] for k, v in strategy.active()}
+            )
         entry = self.evaluate(strategy.entry)
         leave = self.evaluate(strategy.exit)
         return np.where(leave, -1, entry.astype(np.int8))[1:]

@@ -58,7 +58,9 @@ class Meter(Evaluator):
     def segment(self, events, left, right):
         trace = {}
         start = perf_counter()
-        summary = self.engine(self.spec, self.frame[left:right], events[left:right], trace=trace)
+        summary = self.engine(
+            self.spec, self.frame[left:right], events[left:right], trace=trace, tape=self.tape
+        )
         self.times["matching"] += elapsed(start)
         start = perf_counter()
         self.ledger.update(bytes.fromhex(digest(trace["trades"])))

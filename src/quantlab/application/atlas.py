@@ -38,6 +38,7 @@ class Filters(Model):
     folds: int | None = None
     test: int | None = None
     engine: str | None = None
+    direction: Literal["legacy", "long", "short", "both", "reverse"] | None = None
     fee_rate: float | None = None
     slippage_bps: float | None = None
     leverage: int | None = None

@@ -281,6 +281,20 @@ def render_html(document):
         ):
             if key in summary:
                 fields.append((name, summary[key]))
+        isolated = summary.get("isolated") or {}
+        for key, name in (
+            ("direction", "交易方向"),
+            ("status", "结算状态"),
+            ("long_trades", "多头交易"),
+            ("short_trades", "空头交易"),
+            ("long_net", "多头净损益 USDT"),
+            ("short_net", "空头净损益 USDT"),
+            ("funding_paid", "净支付资金费 USDT"),
+            ("liquidations", "强平次数"),
+            ("liquidation_penalties", "强平罚金 USDT"),
+        ):
+            if key in isolated:
+                fields.append((name, isolated[key]))
     rows = "".join(f"<tr><th>{k}</th><td>{safe(v)}</td></tr>" for k, v in fields)
     ranking = ""
     candidates = data.get("ranking") or data.get("top_results")

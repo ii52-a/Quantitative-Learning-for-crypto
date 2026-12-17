@@ -141,6 +141,7 @@ function Ticket({ s, submit, busy }) {
     const actions = [];
     if (+f.leverage !== s.leverage) actions.push({ op: "leverage", value: +f.leverage });
     if (op === "replace") actions.push({ op, id: +f.id, order });
+    else if (op === "reverse") actions.push({op, qty:+f.qty});
     else if (trade) actions.push(order);
     else if (op === "protect") actions.push({ op, ...protection });
     else if (op === "cancel") actions.push({ op, id: +f.id });
@@ -189,6 +190,7 @@ function Ticket({ s, submit, busy }) {
             <option disabled={!s.qty} value="protect">
               修改保护单
             </option>
+            <option disabled={!s.qty || s.orders.some(o=>o.op==="order")} value="reverse">市价反手</option>
             <option value="alert">价格提醒</option>
             <option disabled={!s.orders.length} value="cancel">
               撤单
@@ -232,6 +234,9 @@ function Ticket({ s, submit, busy }) {
             <input name="price" required type="number" step="any" />
           </Field>
         )}
+        {op==="reverse" && <Field label="平仓后反向开仓数量">
+          <input name="qty" required type="number" min="0.00000001" step="any" />
+        </Field>}
         {trade && (
           <>
             <Field label="数量（基础币）">

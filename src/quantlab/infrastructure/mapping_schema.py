@@ -354,7 +354,10 @@ def validate_strategy(key, rules, indicators):
 
     if (
         digest(rules) != key
-        or set(chain.from_iterable(map(refs, rules.values()))) != set(indicators)
+        or set(
+            chain.from_iterable(refs(node) for name, node in rules.items() if name != "direction")
+        )
+        != set(indicators)
         or any(digest(spec) != i for i, spec in indicators.items())
     ):
         raise ValueError("Damaged strategy mapping")

@@ -9,7 +9,11 @@ import numpy as np
 from quantlab.domain.experiments import MarketSummary
 
 
-def match(spec, frame, events, *, trace=None):
+def match(spec, frame, events, *, trace=None, tape=None):
+    if events.ndim == 2:
+        from . import directional
+
+        return directional.execute(spec, frame, events, trace=trace, tape=tape, fast=True)
     from .account import Account
 
     account = Account(spec.initial_usdt, spec.leverage, spec.fee_rate)

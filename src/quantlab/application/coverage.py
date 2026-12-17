@@ -9,7 +9,13 @@ from time import monotonic
 from quantlab.data.bars import bounds, now_ms
 from quantlab.data.catalog import Snapshot
 from quantlab.data.service import shift, window
-from quantlab.domain.mapping import ENGINE, describe, evaluation_context, family_id, identify
+from quantlab.domain.mapping import (
+    describe,
+    evaluation_context,
+    family_id,
+    identify,
+    signature_size,
+)
 from quantlab.domain.scope import Scope
 from quantlab.domain.search import SearchPlan, digest
 from quantlab.infrastructure.exposure import protected_ranges
@@ -114,6 +120,13 @@ def check_input(root, market, plan, periods):
         return (
             "damaged_data" if "Checksum" in str(exc) or "Corrupt" in str(exc) else "missing_candles"
         ), errors
+    if plan.isolated:
+        from .directional import Minutes
+
+        try:
+            Minutes(snap, frame.tail(bars))
+        except (FileNotFoundError, LookupError, ValueError) as exc:
+            return ("damaged_data" if "Checksum" in str(exc) else "missing_minutes"), errors
     for tf in periods:
         try:
             aligned_history(
@@ -303,13 +316,13 @@ def preview(root, spec, *, progress=None, stop=None, write=None, normalized=None
     available = sum(min(c["gap"], quotas.get(f, c["gap"])) for f, c in families.items())
     budget = options["max_new"]
     allowed = available if budget is None else min(available, budget)
-    bytes_per_signature = (plan.split.development + 3) // 4
+    bytes_per_signature = signature_size(context["engine"], plan.split.development)
     if options["max_bytes"] is not None:
         allowed = min(allowed, options["max_bytes"] // bytes_per_signature)
     raw = sum(1 for _ in plan.assignments()) * len(markets)
     return dict(
         scope_id=scope_id,
-        engine=ENGINE,
+        engine=context["engine"],
         as_of_ms=stamp,
         market=spec["market"],
         windows=len(markets),

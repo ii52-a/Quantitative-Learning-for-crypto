@@ -29,6 +29,7 @@ def pack(trace, summary, expected, offset, limit):
         equity=trace["equity"][page].tolist(),
         drawdown=trace["drawdown"][page].tolist(),
         conditions={key: values[page].tolist() for key, values in trace["conditions"].items()},
+        fills=[e for e in trace.get("fills", []) if first <= e["minute"] <= last],
         trades=[t for t in trace["trades"] if t["open_time"] <= last and t["close_time"] >= first],
     )
 
@@ -64,9 +65,12 @@ def candidate(root, study, trial_id, fold, segment, offset, limit):
                 evaluator.signals.evaluate(node)[1:][region]
             )
 
-    collect(strategy.entry, "入场")
-    collect(strategy.exit, "退出")
-    summary = execute(evaluator.spec, evaluator.frame[region], events[region], trace=trace)
+    labels = dict(entry="多头入场", exit="多头退出", short_entry="空头入场", short_exit="空头退出")
+    for k, node in strategy.active():
+        collect(node, labels[k] if strategy.direction else ("入场" if k == "entry" else "退出"))
+    summary = execute(
+        evaluator.spec, evaluator.frame[region], events[region], trace=trace, tape=evaluator.tape
+    )
     return dict(
         strategy=strategy.model_dump(exclude_none=True),
         **pack(trace, summary, row["folds"][fold][segment], offset, limit),
@@ -83,6 +87,11 @@ def experiment(root, trial_id, offset, limit):
         origin=trial.origin,
         hypothesis=trial.hypothesis,
         bars=spec.bars,
+        strategy=spec.strategy,
+        risk=spec.risk,
+        leverage=spec.leverage,
+        slippage_bps=spec.slippage_bps,
+        fee_rate=spec.fee_rate,
         confirm=spec.confirm,
         mode=spec.mode,
         candidates=(spec.params,),

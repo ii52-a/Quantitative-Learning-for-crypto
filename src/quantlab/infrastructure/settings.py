@@ -20,6 +20,11 @@ def load_request(path: Path | None, candidates: list[str] | None, **overrides) -
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path is not None else {}
     if not isinstance(data, dict):
         raise ValueError("Expected a YAML/JSON object")
+    risk = {k: v for k, v in overrides.pop("risk_overrides", {}).items() if v is not None}
+    if risk:
+        if not isinstance(data.get("risk") or {}, dict):
+            raise ValueError("Expected risk settings")
+        data["risk"] = {**(data.get("risk") or {}), **risk}
     market = {k: v for k, v in overrides.pop("market_overrides", {}).items() if v is not None}
     if market:
         existing = data.get("market") or {}

@@ -32,7 +32,11 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 ## Phase 3 多周期研究
 
-使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。当前执行策略为 macd.long，每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只能读取已有记录。升级范围见 [P6F03](docs/p6f03.md)。
+使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只能读取已有记录。升级范围见 [P6F03](docs/p6f03.md)。
+
+## P8.4.1–6 多空与逐仓
+
+通过 `quant capabilities --json`、`quant schema strategy --json` 和 `quant schema risk --json` 检查当前能力。MACD 实验支持 `macd.long`、`macd.short`、`macd.both`、`macd.reverse`。自定义搜索设置 `strategy.direction` 并按需独立定义 `short_entry`、`short_exit`。比较方向时统一使用逐仓引擎、相同的成本和连续 1m 快照。旧版单多记录沿用原口径。报告各方向净损益、资金费假设、强平及风控停止情况，区分映射复用与新评估。参阅[执行规则](docs/p8-directional.md)和[四方向配置](configs/p8-directional.yaml)。
 
 ## 修改项目
 
@@ -44,7 +48,7 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 ## Phase 4 自定义策略搜索
 
-先用 `quant search list --json` 检查工作区。按 [P4 指南](docs/phase4.md) 用 `search plan` 生成 JSON 或编写 YAML，检查 `schema strategy` 和 `search validate FILE`。用 `search run --config FILE --jsonl` 启动，`search run --study NAME --budget N --jsonl` 按累计预算续跑。通过 `search rank` 和 `search inspect` 比较验证结果。确定结束研究后才用 `search finalize`，它会封存该研究。区分训练、验证与最终测试结果，报告市场版本、来源、合成标记、交易成本和风险。不要根据测试反馈在相同留出数据上调参。
+先用 `quant search list --json` 检查工作区。按 [P4 指南](docs/phase4.md) 用 `search plan` 生成 JSON 或编写 YAML，检查 `schema strategy` 和 `search validate FILE`。用 `search run --config FILE --actor agent --jsonl` 启动，`search run --study NAME --actor agent --budget N --jsonl` 按累计预算续跑。通过 `search rank` 和 `search inspect` 比较验证结果。确定结束研究后才用 `search finalize`，它会封存该研究。区分训练、验证与最终测试结果，报告市场版本、来源、合成标记、交易成本和风险。不要根据测试反馈在相同留出数据上调参。
 
 ## Phase 6 性能与鲁棒性
 

@@ -1168,3 +1168,37 @@ button.preset:hover:not(:disabled) {
     padding: 4px;
   }
 }
+
+.execution-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #2f435a;
+  border-radius: 10px;
+  background: #101d2c;
+  min-width: 0;
+}
+.exec-row, .side-stats {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.exec-row > span, .side-stats > span:first-child {
+  padding: 4px 9px;
+  border-radius: 5px;
+  color: #a6c5ff;
+  background: #1c3250;
+}
+.exec-row label { display: flex; gap: 12px; align-items: center; }
+.exec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr));
+  gap: 12px;
+}
+.exec-grid label { display: grid; min-width: 0; gap: 6px; }
+.exec-grid input { min-width: 0; width: 100%; }
+.side-stats { color: #afc3dd; font-size: 12px; }
+.rule-pair .side-rule:nth-child(odd) h3 { color: #f4a786; }
+.rule-pair .side-rule:nth-child(odd) .rule { border-color: #cd855d; }

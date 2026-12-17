@@ -76,11 +76,11 @@ class Confirmation:
         frame, indices = aligned_history(snapshot, tf, first, decisions)
         return cls(Indicators(frame["close"].to_numpy()), indices)
 
-    def bullish(self, params):
+    def bullish(self, params, *, short=False):
         values = self.indicators.histogram(params)[self.indices]
         if not np.isfinite(values).all():
             raise ValueError("Insufficient MACD confirmation history")
-        return values > 0
+        return values < 0 if short else values > 0
 
 
 def signals(hist, confirmations, params, mode):
@@ -96,7 +96,11 @@ def signals(hist, confirmations, params, mode):
     return events
 
 
-def execute(spec: MarketScenario, frame, events, *, trace=None):
+def execute(spec: MarketScenario, frame, events, *, trace=None, tape=None):
+    if events.ndim == 2:
+        from . import directional
+
+        return directional.execute(spec, frame, events, trace=trace, tape=tape, fast=False)
     from .account import Account
 
     account = Account(spec.initial_usdt, spec.leverage, spec.fee_rate)
@@ -170,7 +174,36 @@ def prepare_batch(root, request: Experiment):
     main = Indicators(history["close"].to_numpy())
     confirmations = [Confirmation.read(snapshot, tf, first, decisions) for tf in request.confirm]
 
+    tape = None
+    if request.strategy != "macd.long" or request.risk:
+        from .directional import Minutes
+
+        tape = Minutes(snapshot, frame)
+
     def run(spec, *, trace=None):
+        if spec.execution == "isolated_minute_v2":
+            from .directional import masks
+
+            direction = spec.strategy.split(".")[1]
+            raw = crossings(main.histogram(spec.params))[WARMUP:]
+            conditions = {}
+
+            def allowed(short):
+                flags = [item.bullish(spec.params, short=short) for item in confirmations]
+                for tf, mask in zip(request.confirm, flags, strict=True):
+                    conditions[("空 " if short else "多 ") + tf] = mask
+                return (np.all if spec.mode == "all" else np.any)(flags, axis=0) if flags else True
+
+            actions = {}
+            if direction != "short":
+                actions.update(entry=(raw > 0) & allowed(False), exit=raw < 0)
+            if direction != "long":
+                actions.update(short_entry=(raw < 0) & allowed(True), short_exit=raw > 0)
+            if trace is not None:
+                trace["conditions"] = conditions
+            from .directional import execute as isolated
+
+            return isolated(spec, frame, masks(direction, actions), tape=tape, trace=trace)
         events = signals(main.histogram(spec.params), confirmations, spec.params, spec.mode)
         if trace is not None:
             trace["conditions"] = {

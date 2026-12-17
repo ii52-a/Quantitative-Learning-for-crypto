@@ -8,6 +8,7 @@ from uuid import uuid4
 from quantlab.application.backtest import prepare_batch
 from quantlab.domain.experiments import (
     Experiment,
+    IsolatedRisk,
     MarketScenario,
     Rules,
     Trial,
@@ -38,7 +39,7 @@ def run(
         budget=len(set(request.candidates)),
         parent_trial_id=request.parent_trial_id,
         bars=request.bars,
-        costs=request.model_dump(include={"fee_rate", "slippage_bps", "leverage"}),
+        costs=request.model_dump(include={"fee_rate", "slippage_bps", "leverage", "risk"}),
     )
     with trace.track():
         yield from _batch(request, store, should_stop, trace)
@@ -61,11 +62,15 @@ def _batch(request, store, should_stop, trace):
     for params in dict.fromkeys(request.candidates):
         if should_stop and should_stop():
             raise InterruptedError("Experiment cancelled")
+        options = request.model_dump(include=set(Rules.model_fields))
+        if request.strategy != "macd.long" or request.risk:
+            options.update(risk=request.risk or IsolatedRisk(), execution="isolated_minute_v2")
         spec = MarketScenario(
+            strategy=request.strategy,
             bars=request.bars,
             params=params,
             **metadata,
-            **request.model_dump(include=set(Rules.model_fields)),
+            **options,
         )
         trial = Trial(
             study_id=request.study_id,

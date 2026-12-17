@@ -89,7 +89,9 @@ def compare(first, second):
         same_strategy=first["strategy_id"] == second["strategy_id"],
         same_family=first["family_id"] == second["family_id"],
         changed_rules=[
-            k for k in ("entry", "exit") if first["strategy"][k] != second["strategy"][k]
+            k
+            for k in ("direction", "entry", "exit", "short_entry", "short_exit")
+            if first["strategy"].get(k) != second["strategy"].get(k)
         ],
         removed=[a[k] for k in sorted(a.keys() - b.keys())],
         added=[b[k] for k in sorted(b.keys() - a.keys())],

@@ -3,7 +3,6 @@
 from collections import Counter
 from itertools import islice
 
-from quantlab.domain.mapping import ENGINE
 from quantlab.domain.search import SearchPlan
 from quantlab.infrastructure.fill_resources import free_bytes
 from quantlab.infrastructure.fills import FillStore
@@ -17,7 +16,7 @@ def advise(root, scope, view, *, limit=20, offset=0, mode="least-covered", max_n
     with FillStore(root).session() as ledger:
         row, spec = ledger.scope(scope)
         normalized = coverage.normalize(spec)
-        if normalized[0] != row["scope_id"] or row["engine"] != ENGINE:
+        if normalized[0] != row["scope_id"] or row["engine"] != normalized[4]["engine"]:
             raise ValueError("Scope or engine changed. Save a new preview")
         spec["options"]["study"] = None
         inventory = fill.Inventory(normalized)

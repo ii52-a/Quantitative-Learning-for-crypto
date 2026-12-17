@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from quantlab.domain.simulation import Simulation
+from quantlab.domain.simulation import Order, Simulation
 
 EPS = 1e-10
 
@@ -109,6 +109,23 @@ def reserve(c, s):
 
 def submit(c, s, action):
     op = action.op
+    if op == "reverse":
+        if not s["qty"] or any(o["op"] == "order" for o in s["orders"]):
+            raise ValueError("Reverse requires a position and no other trading orders")
+        submit(
+            c,
+            s,
+            Order(
+                op="order",
+                side="sell" if s["qty"] > 0 else "buy",
+                qty=abs(s["qty"]),
+                reduce_only=True,
+            ),
+        )
+        s["orders"][-1]["reverse_qty"] = action.qty
+        return
+    if op in ("order", "replace") and any("reverse_qty" in o for o in s["orders"]):
+        raise ValueError("Cancel the pending reversal first")
     if op in ("cancel", "replace"):
         target = next((o for o in s["orders"] if o["id"] == action.id), None)
         if not target:
@@ -147,9 +164,10 @@ def submit(c, s, action):
                 price = action.limit or s["price"]
                 bracket(sign, price, action.stop, action.take)
                 o["notional"] = price * action.qty
-        s["orders"].append(o)
         if o.get("notional"):
-            reserve(c, s)
+            # A rejected second leg must never become a resting order.
+            reserve(c, {**s, "orders": [*s["orders"], o]})
+        s["orders"].append(o)
 
 
 class Bar:
@@ -275,6 +293,16 @@ class Bar:
                 self.held = True
                 self.record("entry", sign * size, price, fill, fee, maker, o["id"])
             self.volume -= size
+        if "reverse_qty" in o and not s["qty"]:
+            self.check(price)
+            if s["status"] == "active":
+                try:
+                    submit(c, s, Order(op="order", side=o["side"], qty=o["reverse_qty"]))
+                except ValueError as exc:
+                    reject(str(exc))
+                else:
+                    self.match(s["orders"][-1], price)
+            return
         remaining = o["qty"] - size
         if remaining > EPS and (not o["reduce_only"] or s["qty"]):
             if not limit:

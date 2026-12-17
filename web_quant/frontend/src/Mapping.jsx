@@ -1,3 +1,4 @@
+import { modes, SideStats } from "./Direction";
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -18,6 +19,7 @@ const pct = (n) => (n == null ? "—" : numberText(n) + "%");
 const label = { mapped: "已覆盖", gap: "待算", blocked: "阻塞", protected: "受保护" };
 const reasons = {
   holdout_overlap: "与留出区间重叠",
+  missing_minutes: "缺少完整 1m 撮合行情",
   missing_market: "缺行情或快照",
   missing_candles: "K 线或预热不足",
   missing_confirmation: "高周期数据或预热不足",
@@ -272,6 +274,10 @@ function Catalog({ go, open, notify }) {
         }}
       >
         <div className="map-line">
+          <select aria-label="映射方向" value={draft.direction || ""} onChange={(e)=>setDraft({...draft,direction:e.target.value || undefined})}>
+            <option value="">全部方向</option>
+            {Object.entries(modes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          </select>
           {Object.entries(basic).map(([k, v]) => input(k, v))}
           <button className="primary">
             <Search size={14} />
@@ -447,7 +453,7 @@ function Catalog({ go, open, notify }) {
                               {short(r.family_id)}
                             </button>
                           </td>
-                          <td>{short(r.strategy_id)}</td>
+                          <td>{modes[r.direction]} · {short(r.strategy_id)}</td>
                           <td>{r.kinds.slice(1, -1).split("|").join(" + ")}</td>
                           <td className={r.mean_return >= 0 ? "positive" : "negative"}>
                             {pct(r.mean_return)}
@@ -591,6 +597,8 @@ function Drawer({ id, close, open, go, compare, mark, success, notify }) {
               费率 {r.context.costs.fee_rate} · 滑点 {r.context.costs.slippage_bps} bps · 杠杆{" "}
               {r.context.costs.leverage}×
             </p>
+            <p>{r.context.engine}</p>
+            {r.folds.map((fold,i)=><SideStats key={i} data={fold.validation.isolated} />)}
             {r.canonical_evaluation_id && <p>规范 ID {r.canonical_evaluation_id}</p>}
             {!!r.aliases.length && (
               <details>

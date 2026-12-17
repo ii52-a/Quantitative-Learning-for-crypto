@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 from itertools import batched
 
-from .experiments import Macd
+from .experiments import IsolatedRisk, Macd
 from .search import Costs, Factor, Group, Series, digest
 
 # Bump when changing any indicator, time alignment or execution semantics.
 ENGINE = "rules.long/next-open-linear/v1"
+ISOLATED_ENGINE = "rules/isolated-minute/v2"
 INVERSE = {"gt": "le", "ge": "lt", "lt": "ge", "le": "gt"}
 
 
@@ -165,7 +166,9 @@ def identify(strategy, interval):
             )
         return dict(op=node.op, left=operand(node.left), right=operand(node.right))
 
-    rules = dict(entry=canonical(rule(strategy.entry)), exit=canonical(rule(strategy.exit)))
+    rules = {name: canonical(rule(node)) for name, node in strategy.active()}
+    if strategy.direction:
+        rules["direction"] = strategy.direction
     return rules, indicators
 
 
@@ -174,13 +177,21 @@ def from_rules(rules, indicators, context):
     return Mapping(digest([context, strategy_id]), strategy_id, context, rules, indicators)
 
 
+def signature_size(engine, bars):
+    per_byte = 2 if engine == ISOLATED_ENGINE else 4
+    return (bars + per_byte - 1) // per_byte
+
+
 def evaluation_context(plan, market, warmup):
+    costs = Costs.model_validate(plan.costs.model_dump()).model_dump()
+    if plan.isolated:
+        costs["risk"] = (plan.costs.risk or IsolatedRisk()).model_dump()
     return dict(
-        engine=ENGINE,
+        engine=ISOLATED_ENGINE if plan.isolated else ENGINE,
         warmup=warmup,
         market={k: v for k, v in market.items() if k != "higher"},
         split=plan.split.model_dump(),
-        costs=Costs.model_validate(plan.costs.model_dump()).model_dump(),
+        costs=costs,
     )
 
 

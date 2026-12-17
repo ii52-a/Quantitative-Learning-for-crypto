@@ -80,6 +80,13 @@ try {
   await page.locator(".sim-turn").last().click();
   await expect(button("提交并推进")).toHaveCount(0);
   await button("返回当前轮").click();
+  await label("操作").selectOption("reverse");
+  await label("平仓后反向开仓数量").fill("0.02");
+  await label("决策依据").fill("反手开空并核对两笔成交");
+  await label("风险判断").fill("核对剩余保证金");
+  await button("提交并推进").click();
+  await expect(page.locator(".sim-turn")).toHaveCount(7);
+  expect(cli("simulation", "inspect", id).qty).toBe(-0.02);
   await button("校验回放").click();
   await expect(page.getByText(/账本校验一致/)).toBeVisible();
   await page.mouse.move(0, 0);

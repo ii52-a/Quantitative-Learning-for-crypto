@@ -87,6 +87,13 @@ class Order(Protect):
         return self
 
 
+class Reverse(Contract):
+    """Close the entire position before attempting the opposite market order."""
+
+    op: Literal["reverse"]
+    qty: float = Field(ge=1e-8, le=1e10)
+
+
 class Protection(Protect):
     op: Literal["protect"]
 
@@ -113,7 +120,7 @@ class Alert(Contract):
 
 
 Action = Annotated[
-    Order | Protection | Leverage | Cancel | Replace | Alert, Field(discriminator="op")
+    Order | Reverse | Protection | Leverage | Cancel | Replace | Alert, Field(discriminator="op")
 ]
 
 

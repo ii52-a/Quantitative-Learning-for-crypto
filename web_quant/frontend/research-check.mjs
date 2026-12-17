@@ -154,6 +154,12 @@ try {
   await button("检查完整性").click();
   await expect(page.getByText("校验通过 · 无缺口")).toBeVisible();
   await button("载入回测").click();
+  await label("交易方向").selectOption("$direction");
+  await expect(label("direction 取值")).toHaveValue(/reverse/);
+  await label("交易方向").selectOption("reverse");
+  await expect(page.getByRole("heading", {name:"空头入场"})).toBeVisible();
+  await page.getByText("逐仓风控与资金费").click();
+  await label("8 小时资金费率").fill("0.0001");
   await button("回测所选组合").click();
   await expect(button("全部候选 · 1")).toBeVisible({ timeout: 25000 });
   await button("回放").first().click();
@@ -247,7 +253,9 @@ try {
   await button("批量实验").click();
   await button("新建批量实验").click();
   await label("模板行情快照").selectOption("demo");
+  await label("交易方向").selectOption("short");
   const batch = JSON.parse(await area.inputValue());
+  expect(batch.strategy).toBe("macd.short");
   batch.market.interval = "1m";
   await area.fill(JSON.stringify(batch));
   await button("提交后台任务").click();
@@ -338,6 +346,10 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   await button("映射库").click();
   await expect(page.locator(".map-metrics")).toContainText("唯一评估");
   await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
+  await label("映射方向").selectOption("reverse");
+  await button("筛选").click();
+  await expect(page.locator(".atlas table:not(.map-grid) tbody tr").first()).toContainText("反手");
+  await button("重置").first().click();
   await label("指标 / 因子").fill("ema");
   await button("筛选").click();
   const mappings=page.locator(".atlas table:not(.map-grid) tbody tr");

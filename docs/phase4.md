@@ -1,5 +1,7 @@
 # Phase 4 · 自定义策略与可恢复搜索
 
+> 独立多空条件、方向搜索、逐仓成本与风险约束请参阅 [P8.4.1–6](p8-directional.md)。
+
 ## 先跑通离线示例
 
 在仓库根目录用 Python 3.12 执行 `uv sync --locked`。以下示例使用合成分钟行情，适合验证研究流程，不用于交易决策。需要隔离时先设 `export QUANTLAB_WORKSPACE=$(mktemp -d)`，续跑时保持这个目录不变。

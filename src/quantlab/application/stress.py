@@ -1,12 +1,41 @@
 """Scenario-only isolated long stress model. No exchange-specific margin tiers."""
 
 
-def simulate(spec, frame, events, assumptions):
+def simulate(spec, frame, events, assumptions, *, tape=None):
     maintenance = assumptions.margin.maintenance_rate
     penalty = assumptions.liquidation.penalty_bps / 10000
     funding = assumptions.funding.rate_bps / 10000
     period = assumptions.funding.interval_hours * 3600000
     cap = assumptions.liquidity.max_participation
+    if events.ndim == 2:
+        from quantlab.domain.experiments import IsolatedRisk
+
+        from .directional import execute
+
+        if assumptions.funding.interval_hours != 8:
+            raise ValueError("P7 isolated funding uses UTC 8-hour intervals")
+        risk = IsolatedRisk.model_validate(
+            {
+                **(spec.risk or IsolatedRisk()).model_dump(),
+                "maintenance": maintenance,
+                "liquidation_fee": penalty,
+                "funding_rate": funding,
+                "participation": cap,
+            }
+        )
+        result = execute(spec.model_copy(update={"risk": risk}), frame, events, tape=tape)
+        m = result.isolated
+        return dict(
+            return_pct=result.return_pct,
+            max_drawdown_pct=result.max_drawdown_pct,
+            trades=result.trades,
+            liquidations=m.liquidations,
+            capped_entries=m.capped_orders,
+            fees=result.fees,
+            funding_paid=m.funding_paid,
+            liquidation_penalties=m.liquidation_penalties,
+            final=result.final,
+        )
     slip = spec.slippage_bps / 10000
     if spec.leverage * maintenance >= 1:
         raise ValueError("Initial margin must exceed the maintenance margin")
