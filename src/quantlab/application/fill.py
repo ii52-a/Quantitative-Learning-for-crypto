@@ -466,25 +466,31 @@ def fill(
     max_bytes=None,
 ):
     """Start one explicitly budgeted run. Repeating a request key is a read."""
+    with FillStore(root).session() as ledger:
+        run, new = enqueue(ledger, scope, max_new, workers, mode, request_key, max_bytes)
+        return (
+            run_fill(ledger, run, on_event=on_event, starting=True) if new else ledger.status(run)
+        )
+
+
+def enqueue(ledger, scope, max_new, workers, mode, request_key, max_bytes, *, channel="cli"):
     if type(max_new) is not int or not 0 <= max_new <= coverage.MAX_TARGETS:
         raise ValueError("Expected 0..1000000 new evaluations")
     if mode not in MODES:
         raise ValueError(f"Choose a scheduling mode from {MODES}")
     if request_key is not None and not 1 <= len(request_key.strip()) <= 128:
         raise ValueError("Expected a nonempty idempotency key up to 128 characters")
-    with FillStore(root).session() as ledger:
-        row, spec = ledger.scope(scope)
-        opts = spec["options"]
-        workers = workers if workers is not None else opts["workers"]
-        if type(workers) is not int or not 1 <= workers <= 4:
-            raise ValueError("Expected 1..4 fill workers")
-        limit = opts["max_bytes"] if max_bytes is None else max_bytes
-        if limit is not None and not 1 <= limit <= 2**63 - 1:
-            raise ValueError("Expected a positive SQLite byte limit")
-        run, new = ledger.create(row["saved_id"], max_new, workers, mode, request_key, limit)
-        return (
-            run_fill(ledger, run, on_event=on_event, starting=True) if new else ledger.status(run)
-        )
+    row, spec = ledger.scope(scope)
+    opts = spec["options"]
+    workers = workers if workers is not None else opts["workers"]
+    if type(workers) is not int or not 1 <= workers <= 4:
+        raise ValueError("Expected 1..4 fill workers")
+    limit = opts["max_bytes"] if max_bytes is None else max_bytes
+    if limit is not None and not 1 <= limit <= 2**63 - 1:
+        raise ValueError("Expected a positive SQLite byte limit")
+    return ledger.create(
+        row["saved_id"], max_new, workers, mode, request_key, limit, channel=channel
+    )
 
 
 def resume(root, run, *, max_new=None, max_bytes=None, on_event=None):

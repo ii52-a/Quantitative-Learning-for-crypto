@@ -80,3 +80,9 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 [方向策略](docs/p8-directional.md)在领域层选择生效的多空规则和参数。`application/directional.py` 将四路收盘信号转换为下一开盘指令，与 P7 共用 `application/paper.py` 的逐仓撮合、资金费及风险处置。批量路径可跳过经检查无事件的分钟，逐分钟参考路径用于回放和一致性校验。
 
 P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐仓引擎版本和规范化风险参数计入上下文，方向与生效规则计入策略。SQLite 保存权威映射和信号，DuckDB 从可重建的 Parquet 投影按方向查询。旧版单多评估的标识和信号格式保持不变。
+
+## P6F04.5.5 网页补全
+
+`web_quant/backend/fills.py` 通过预览 ID 校验范围配置、计算引擎与留出保护版本。Web 只协调显式提交和续跑的任务，执行与 CLI 共用 `fill.enqueue`、`run_fill` 和 `control`。作业管理器继续负责只读预览，补全运行 ID、状态和序号以 `fills.sqlite3` 为准。发起端写入首条事件，旧任务按 CLI 展示。
+
+`application/fill_view.py` 为当前精确范围建立一个临时 SQLite 明细索引。首次枚举前读取映射高水位，随后按主库自增 ID 增量合并已提交且有报告的评估。变更保护区、切换范围、替换主库或手动复核会重建索引。逐项状态按运行 ID 关联领取和结算，页面只展示开发段结果。索引随服务关闭释放，调度、去重与恢复始终直接核对主库。

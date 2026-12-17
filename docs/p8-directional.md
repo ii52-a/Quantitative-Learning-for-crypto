@@ -73,3 +73,15 @@ uv run --locked quant search validate "$QUANTLAB_WORKSPACE/four.json" --json
 ## P8.4.6 · 一致性验收
 
 运行 `uv run --locked pytest tests/unit/test_directional.py -ra`。测试以同一行情、数量、指令和成本逐笔对照 P7 日志，比较加速路径与逐分钟路径的成交、权益和回撤。还覆盖高周期预热保护、资金费、部分成交、反手拒单、强平、风险停止、保存与续跑、映射复用、封存和跨市场验证。批量规则仅在决策周期收盘后发出新指令，动态模拟可由交易员在中途事件后改变动作，两种决策过程可能产生不同结果。
+
+### P6F 网页补全验收
+
+`web_quant/tests/test_mapping_console.py` 同时检查旧版和反手模式。网页预览后申请预算 3，领取中暂停，恢复后由 CLI 续跑到累计 9 条。重启网页核对每条归属、事件游标、重复请求、保护区变化和重新预览。预览 ID 绑定计划所选的执行引擎。
+
+可用以下命令复查实时覆盖。去掉 `--direction` 可测历史口径，也可以换成其他三个方向。
+
+```bash
+uv run --locked python -m benchmarks.fill_console --width 10 --windows 10 --direction reverse
+```
+
+本次 Linux 隔离验收使用合成 1m 行情和 5m 确认，五种模式各 1,000 个目标。每组 900 个目标与相邻留出段重叠，剩下 100 个可评估。另一个范围写入 3 条后，五组的实时覆盖总数和热力图计数均为 3。预热后每组取 20 次进程内 HTTP 请求，四种逐仓模式的 P95 在 6.9 至 14.7 毫秒之间。该指标仅反映此次条件下的覆盖查询，未包含网络、渲染或回测耗时。

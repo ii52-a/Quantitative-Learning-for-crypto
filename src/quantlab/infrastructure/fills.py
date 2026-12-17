@@ -117,7 +117,7 @@ class Ledger:
             (run, kind, encode(detail), now_ms()),
         )
 
-    def create(self, saved, budget, workers, mode, request_key, max_bytes=None):
+    def create(self, saved, budget, workers, mode, request_key, max_bytes=None, *, channel="cli"):
         identity = [saved, budget, workers, mode]
         if max_bytes is not None:
             identity.append(max_bytes)
@@ -141,7 +141,7 @@ class Ledger:
             self.db.execute(
                 "INSERT INTO fill_runtime(run_id,max_bytes) VALUES(?,?)", (run, max_bytes)
             )
-            self.event(run, "queued", max_new=budget, max_bytes=max_bytes)
+            self.event(run, "queued", max_new=budget, max_bytes=max_bytes, channel=channel)
         return run, True
 
     def owner(self, run):
@@ -151,6 +151,9 @@ class Ledger:
         row = self.db.execute(
             """SELECT run_id,saved_id,scope_id,mode,workers,max_new,added,state,
                 created_ms,updated_ms,summary,metrics,max_bytes,coalesce(recoveries,0) recoveries,
+                json_extract(spec,'$.study_id') study_id,
+                coalesce((SELECT json_extract(detail,'$.channel') FROM fill_events f
+                    WHERE f.run_id=r.run_id ORDER BY seq LIMIT 1),'cli') channel,
                 (SELECT count(*) FROM claims WHERE run_id=r.run_id) reserved,
                 (SELECT count(*) FROM shards WHERE run_id=r.run_id) shards
                 FROM fill_runs r JOIN scopes USING(saved_id) LEFT JOIN fill_runtime USING(run_id) WHERE run_id=?""",

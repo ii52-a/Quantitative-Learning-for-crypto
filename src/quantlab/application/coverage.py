@@ -223,6 +223,10 @@ def normalize(spec, tick=lambda *args: None):
     return scope_id, markets, strategies, higher, context
 
 
+def preview_id(scope_id, spec, guards, stamp, engine):
+    return digest([scope_id, spec, guards, engine, stamp])
+
+
 def preview(root, spec, *, progress=None, stop=None, write=None, normalized=None):
     plan = SearchPlan.model_validate(spec["plan"])
     options = spec["options"]
@@ -324,6 +328,9 @@ def preview(root, spec, *, progress=None, stop=None, write=None, normalized=None
         scope_id=scope_id,
         engine=context["engine"],
         as_of_ms=stamp,
+        protection_id=digest(guards),
+        protection_count=len(guards),
+        preview_id=preview_id(scope_id, spec, guards, stamp, context["engine"]),
         market=spec["market"],
         windows=len(markets),
         raw=raw,

@@ -177,6 +177,10 @@ def from_rules(rules, indicators, context):
     return Mapping(digest([context, strategy_id]), strategy_id, context, rules, indicators)
 
 
+def execution_engine(plan):
+    return ISOLATED_ENGINE if plan.isolated else ENGINE
+
+
 def signature_size(engine, bars):
     per_byte = 2 if engine == ISOLATED_ENGINE else 4
     return (bars + per_byte - 1) // per_byte
@@ -187,7 +191,7 @@ def evaluation_context(plan, market, warmup):
     if plan.isolated:
         costs["risk"] = (plan.costs.risk or IsolatedRisk()).model_dump()
     return dict(
-        engine=ISOLATED_ENGINE if plan.isolated else ENGINE,
+        engine=execution_engine(plan),
         warmup=warmup,
         market={k: v for k, v in market.items() if k != "higher"},
         split=plan.split.model_dump(),

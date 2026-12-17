@@ -11,6 +11,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from quantlab.infrastructure.audit import AUDIT_DIR, recover_interrupted_runs
 from web_quant.backend.common import WEB_ROOT, read_json
+from web_quant.backend.fills import FillManager
+from web_quant.backend.fills import router as fills_router
 from web_quant.backend.jobs import JobManager
 from web_quant.backend.mapping import router as mapping_router
 from web_quant.backend.records import router as records_router
@@ -26,10 +28,14 @@ async def lifespan(app):
     recover_interrupted_runs()
     manager = JobManager()
     app.state.manager = manager
+    app.state.fills = FillManager()
     try:
         yield
     finally:
-        await asyncio.to_thread(manager.shutdown)
+        try:
+            await asyncio.to_thread(app.state.fills.shutdown)
+        finally:
+            await asyncio.to_thread(manager.shutdown)
 
 
 app = FastAPI(title="Quantitative Learning Web", version=VERSION, lifespan=lifespan)
@@ -37,6 +43,7 @@ app.include_router(router)
 app.include_router(records_router)
 app.include_router(simulation_router)
 app.include_router(runs_router)
+app.include_router(fills_router)
 app.include_router(mapping_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 

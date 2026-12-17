@@ -41,7 +41,7 @@ const sections = [
     { records: "全部记录", runs: "Agent 运行", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
   ],
   ["交易模拟", Timer, {simulation: "历史行情模拟"}],
-  ["映射库", Database, {mapping:"评估目录", coverage:"补全预览"}],
+  ["映射库", Database, {mapping:"评估目录", coverage:"补全预览", fills:"补全任务"}],
   ["系统管理", Settings2, { audits: "审核日志" }],
 ];
 export const views = Object.assign({}, ...sections.map((s) => s[2]));

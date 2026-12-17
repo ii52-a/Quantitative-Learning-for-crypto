@@ -237,3 +237,236 @@ def test_preview_matches_other_studies_and_missing_registry(plan):
     MappingStore(root).path.rename(root / "backup.sqlite3")
     pending = coverage.preview(root, coverage.prepare(root, Scope(**args)))
     assert pending["mapped"] == 0 and pending["unverified"] == 3 and pending["gaps"] == 9
+
+
+@pytest.mark.parametrize("direction", [None, "reverse"])
+def test_web_fill_lifecycle_and_cli_replay(plan, monkeypatch, direction):
+    from threading import Event
+
+    from quantlab.application import fill
+
+    if direction:
+        plan = plan.model_copy(update={"strategy": {**plan.strategy, "direction": direction}})
+    root = workspace()
+    base = "/api/mapping/fills"
+    entered, release = Event(), Event()
+    evaluate = fill.development_report
+
+    def hold(*args):
+        entered.set()
+        assert release.wait(15)
+        return evaluate(*args)
+
+    monkeypatch.setattr(fill, "development_report", hold)
+
+    def wait(path, field, state):
+        for _ in range(300):
+            result = web.get(path).json()
+            if result.get(field) == state:
+                return result
+            time.sleep(0.05)
+        pytest.fail(str(result))
+
+    with TestClient(app) as web:
+        assert web.get(base).json() == {"items": [], "more": False}
+        job = web.post(
+            "/api/mapping/plans",
+            json={"plan": plan.model_dump(mode="json"), "axes": ["buy", "sell"]},
+        ).json()["id"]
+        path = "/api/jobs/" + job
+        wait(path, "status", "completed")
+        snapshot = web.get(path + "/result").json()
+        if direction:
+            assert snapshot["engine"] == "rules/isolated-minute/v2"
+        args = dict(
+            job_id=job,
+            scope_id=snapshot["scope_id"],
+            preview_id=snapshot["preview_id"],
+            request_key="unique",
+            max_new=3,
+            workers=1,
+            mode="grid",
+        )
+        for field in ("scope_id", "preview_id"):
+            assert web.post(base, json={**args, field: "old"}).status_code == 409
+        with monkeypatch.context() as changed:
+            changed.setattr(coverage, "protections", lambda *a: [])
+            assert web.post(base, json=args).status_code == 409
+        assert not web.get(base).json()["items"]
+        response = web.post(base, json=args)
+        assert response.status_code == 202, response.text
+        run = response.json()["run_id"]
+        url = base + "/" + run
+        try:
+            assert entered.wait(10)
+            assert web.post(base, json=args).json()["run_id"] == run
+            assert web.post(base, json={**args, "workers": 2}).status_code == 409
+            assert web.get(url).json()["reserved"] == 1
+            current = web.get(url + "/coverage").json()
+            assert sum(i["disposition"] == "inflight" for i in current["items"]) == 1
+            assert web.post(url + "/pause").json()["state"] == "pausing"
+        finally:
+            release.set()
+        assert wait(url, "state", "paused")["added"] == 1
+        assert web.post(url + "/resume", json={"max_new": 2}).status_code == 409
+        assert web.post(url + "/resume", json={}).status_code == 202
+        assert wait(url, "state", "budget_exhausted")["added"] == 3
+        first = web.get(url + "/events?after=0&limit=2").json()
+        assert first["more"] and first["run"]["channel"] == "web"
+        assert web.get(url + "/coverage").json()["mapped"] == 3
+
+    # A new process and a new web lifespan continue the same receipt history.
+    result = json.loads(
+        subprocess.check_output(
+            [
+                sys.executable,
+                "-m",
+                "quantlab",
+                "mapping",
+                "resume",
+                run,
+                "--max-new",
+                "9",
+                "--json",
+            ],
+            timeout=40,
+        )
+    )
+    with TestClient(app) as web:
+        assert result == web.get(url).json()
+        assert result["state"] == "completed"
+        assert web.post(base, json=args).json()["run_id"] == run
+        assert len(web.get(base).json()["items"]) == 1
+        rest = web.get(url + "/events", params={"after": first["next_after"]}).json()
+        assert first["items"] + rest["items"] == web.get(url + "/events").json()["items"]
+        assert rest["items"][-1]["event"] == "completed"
+        current = web.get(url + "/coverage?limit=1").json()
+        assert current["mapped"] == current["target"] == 9 and current["next_after"]
+        keys = set()
+        for c in current["cells"]:
+            (item,) = web.get(url + "/coverage", params={"x": c["x"], "y": c["y"]}).json()["items"]
+            assert item["disposition"] == "added" and item["state"] == "mapped"
+            keys.add(item["evaluation_id"])
+        assert len(keys) == 9
+        copy = web.post(url + "/preview").json()["id"]
+        wait("/api/jobs/" + copy, "status", "completed")
+        replay = web.get("/api/jobs/" + copy + "/result").json()
+        assert replay["scope_id"] == args["scope_id"] and replay["gaps"] == 0
+        other = fill.fill(root, result["saved_id"], max_new=0, workers=1)
+        assert other["added"] == 0 and other["channel"] == "cli"
+        assert web.get(base + "/missing").status_code == 404
+
+
+def test_cli_fill_failure_cancel_and_live_holdout(plan, monkeypatch):
+    from quantlab.application import fill
+    from quantlab.infrastructure.fills import FillStore
+
+    def fail(*args):
+        raise ValueError("invalid data")
+
+    root = workspace()
+    spec = coverage.prepare(root, Scope(plan=plan))
+    with FillStore(root).session() as ledger:
+        saved = ledger.save(spec, coverage.preview(root, spec))
+    monkeypatch.setattr(fill, "development_report", fail)
+    result = fill.fill(root, saved, max_new=1, workers=1)
+    url = "/api/mapping/fills/" + result["run_id"]
+    with TestClient(app) as web:
+        live = web.get(url + "/coverage").json()
+        assert live["gaps"] == 9 and all(i["disposition"] == "failed" for i in live["items"])
+        monkeypatch.setattr(coverage, "protections", lambda *a: [(0, 2**60)])
+        guarded = web.get(url + "/coverage").json()
+        assert guarded["protected"] == 9 and guarded["target"] == 0 and guarded["coverage"] is None
+        assert web.post(url + "/cancel").json()["state"] == "cancelled"
+        assert web.post(url + "/resume", json={}).status_code == 409
+        assert (
+            web.post(url + "/cancel", headers={"origin": "https://example.org"}).status_code == 403
+        )
+
+
+def test_conditional_grid_matches_independent_enumeration_across_versions(plan):
+    from itertools import product
+
+    from quantlab.application import fill
+    from quantlab.application.backtest import WARMUP
+    from quantlab.domain.mapping import describe
+    from quantlab.infrastructure.fills import FillStore
+
+    root = workspace()
+    rule = {"op": "gt", "left": {"indicator": "close"}, "right": "$a"}
+    raw = {
+        **plan.model_dump(),
+        "strategy": {"entry": "$selector", "exit": {**rule, "right": 0}},
+        "space": {"a": [1, 2], "b": [3, 4, 5], "selector": [rule, {**rule, "right": "$b"}]},
+    }
+    old = set()
+    with TestClient(app) as web:
+        for rows in [9600, 9700]:
+            if rows != 9600:
+                ingest(
+                    root,
+                    "eth",
+                    "ETHUSDT",
+                    "sample",
+                    sample(rows, START),
+                    periods=["5m"],
+                    synthetic=True,
+                )
+            spec = coverage.prepare(
+                root,
+                Scope.model_validate(
+                    {"plan": raw, "from": START + 3000 * 60000, "axes": ["a", "b"]}
+                ),
+            )
+            current = SearchPlan.model_validate(spec["plan"])
+            (market,) = coverage.windows(current, spec["market"], spec["options"])
+            expected = {
+                describe(
+                    current, market, current.expand(dict(a=a, b=b, selector=k))[1], WARMUP
+                ).evaluation_id
+                for a, b, k in product(range(2), range(3), range(2))
+            }
+            assert len(expected) == 5 and expected.isdisjoint(old)
+            old.update(expected)
+            with FillStore(root).session() as ledger:
+                saved = ledger.save(spec, coverage.preview(root, spec))
+            result = fill.fill(root, saved, max_new=2, workers=1)
+            url = "/api/mapping/fills/" + result["run_id"] + "/coverage"
+            view = web.get(url).json()
+            assert view["mapped"] == 2 and view["gaps"] == 3
+            assert len(view["cells"]) == 5
+            assert all(-1 in (c["x"], c["y"]) for c in view["cells"])
+            found = set()
+            for cell in view["cells"]:
+                (one,) = web.get(url, params=dict(x=cell["x"], y=cell["y"])).json()["items"]
+                found.add(one["evaluation_id"])
+            assert found == expected
+            # Another task writes the rest. The original run retains its own charges.
+            assert fill.fill(root, saved, max_new=5, workers=1)["added"] == 3
+            assert web.get(url).json()["mapped"] == 5
+            assert web.get(url.removesuffix("/coverage")).json()["added"] == 2
+
+
+def test_shutdown_pauses_web_coordinator_only(plan, monkeypatch):
+    from quantlab.application import fill
+    from quantlab.infrastructure.fills import FillStore
+
+    root = workspace()
+    spec = coverage.prepare(root, Scope(plan=plan))
+    with FillStore(root).session() as ledger:
+        saved = ledger.save(spec, coverage.preview(root, spec))
+        queued, _ = fill.enqueue(ledger, saved, 5, 1, "grid", None, None)
+        other, _ = fill.enqueue(ledger, saved, 5, 1, "grid", None, None)
+    original = fill.development_report
+
+    def slow(*args):
+        time.sleep(0.15)
+        return original(*args)
+
+    monkeypatch.setattr(fill, "development_report", slow)
+    with TestClient(app) as web:
+        assert web.post(f"/api/mapping/fills/{queued}/resume", json={}).status_code == 202
+    with FillStore(root).session() as ledger:
+        assert ledger.status(queued)["state"] == "paused"
+        assert ledger.status(other)["state"] == "queued"
+        assert ledger.status(queued)["reserved"] == 0

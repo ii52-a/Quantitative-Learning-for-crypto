@@ -1,6 +1,6 @@
 # P6F04.3–.4 · 映射库与缺口预览
 
-网页和 CLI 读同一个 `QUANTLAB_WORKSPACE`。评估目录回答“已经算过哪些开发段评估”，补全预览回答“给定一个有限范围，还缺多少”。预览只做离线核对。需要执行时可显式保存范围并通过 [F04.5 CLI](p6f04-fill.md) 补全。
+网页和 CLI 读同一个 `QUANTLAB_WORKSPACE`。评估目录回答“已经算过哪些开发段评估”，补全预览回答“给定一个有限范围，还缺多少”。预览只做离线核对。需要执行时可在预览结果设置预算后提交，或保存范围交给 CLI。详见[补全指南](p6f04-fill.md)。
 
 [评估目录截图](screenshots/mapping.png) · [参数热力图截图](screenshots/coverage.png) · [Web 启动](../web_quant/README.md)
 
