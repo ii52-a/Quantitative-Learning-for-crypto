@@ -1,0 +1,403 @@
+/* Exchange navigation. Narrow screens keep the drawer. */
+.rail nav {
+  display: flex;
+  flex-direction: column;
+}
+.wordmark svg,
+.mobile-menu {
+  color: var(--accent);
+}
+@media (min-width: 761px) {
+  .studio {
+    position: relative;
+  }
+  .studio .rail {
+    position: absolute;
+    inset: 0 auto auto 0;
+    height: 54px;
+    padding: 0 18px;
+    flex-direction: row;
+    align-items: center;
+    background: none;
+    border: 0;
+    gap: 24px;
+  }
+  .rail .wordmark {
+    padding: 0;
+    min-height: 40px;
+    font-size: 20px;
+    gap: 6px;
+  }
+  .rail nav {
+    flex-direction: row;
+    margin: 0;
+    gap: clamp(12px, 1.6vw, 28px);
+  }
+  .rail nav button {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    height: 54px;
+    font-size: 13px;
+    color: #b1b8c2;
+    border-bottom: 2px solid transparent;
+  }
+  .rail nav button[aria-current],
+  .rail nav button:hover:not(:disabled) {
+    background: transparent;
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .rail nav svg,
+  .rail nav small,
+  .topbar .mobile-menu {
+    display: none;
+  }
+  .studio .topbar {
+    height: 54px;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 761px) and (max-width: 1060px) {
+  .studio .topbar .clock,
+  .studio .topbar .service {
+    display: none;
+  }
+  .studio .rail {
+    gap: 14px;
+    padding: 0 10px;
+  }
+  .rail nav button {
+    font-size: 12px;
+  }
+  .rail .wordmark {
+    font-size: 17px;
+  }
+}
+.studio .trading-page {
+  padding: 0;
+  max-width: none;
+}
+.exchange {
+  --gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.exchange small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.exchange button {
+  font-size: 12px;
+}
+.exchange .bare {
+  color: var(--muted);
+}
+.exchange .bare:hover {
+  color: var(--accent);
+}
+.exchange .quote-strip,
+.trading-grid > *,
+.order-log {
+  background: var(--panel);
+  min-width: 0;
+}
+.quote-strip {
+  display: flex;
+  align-items: center;
+  padding: 12px 18px;
+  gap: clamp(24px, 3vw, 60px);
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  font-size: 13px;
+}
+.quote-strip > div {
+  display: grid;
+  gap: 5px;
+}
+.quote-strip .contract {
+  position: relative;
+  padding-right: 22px;
+  border-right: 1px solid var(--line);
+}
+.contract strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+}
+.contract select,
+.contract button {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.contract:focus-within {
+  outline: 1px solid var(--accent);
+}
+.contract:hover strong {
+  color: var(--accent);
+}
+.quote-strip > div:nth-child(2) small {
+  color: inherit;
+}
+.quote-strip > div:nth-child(2) strong {
+  font-size: 21px;
+  line-height: 1;
+}
+.trading-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) clamp(226px, 19vw, 320px) clamp(264px, 21vw, 350px);
+  min-height: clamp(490px, 58vh, 780px);
+}
+.desk-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 14px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.desk-heading strong {
+  white-space: nowrap;
+}
+.desk-heading .periods {
+  margin: 0;
+}
+.desk-heading button[aria-pressed] {
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  background: none;
+}
+.desk-heading button[aria-pressed="true"],
+.periods button[aria-pressed="true"] {
+  color: var(--accent);
+  background: none;
+}
+.price-chart {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.price-chart .ohlc {
+  padding: 10px 14px 6px;
+  color: var(--muted);
+}
+.price-chart .candle-area {
+  min-height: 0;
+  padding: 0 5px;
+}
+.price-chart .chart-wait {
+  grid-row: 2/4;
+}
+.fullscreen-chart {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.tape {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.tape-line {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.1fr;
+  text-align: right;
+  padding: 0 13px;
+  line-height: 23px;
+  position: relative;
+  font-size: 12px;
+}
+.tape-line > :first-child,
+.tape-line time {
+  text-align: left;
+}
+.tape-line time {
+  color: #939daa;
+}
+.tape-line span:last-child {
+  color: #d7dce4;
+}
+.tape-line i {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  bottom: 1px;
+  background: currentColor;
+  opacity: 0.12;
+}
+.tape > .tape-line {
+  padding-block: 4px;
+}
+.ticks {
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ticks .tape-line:hover {
+  background: var(--raised);
+}
+.order-fields {
+  display: grid;
+  padding: 16px;
+  gap: 11px;
+}
+.order-fields label {
+  font-size: 12px;
+  color: #adb6c3;
+}
+.order-fields select {
+  margin-top: 7px;
+  width: 100%;
+}
+.method-switch,
+.inline-value {
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  background: var(--raised);
+}
+.method-switch {
+  padding: 3px;
+}
+.method-switch button {
+  flex: 1;
+  background: none;
+  min-height: 27px;
+  border: 0;
+  color: var(--muted);
+}
+.method-switch button[aria-pressed="true"] {
+  background: #383e47;
+  color: #fff;
+}
+.inline-value {
+  padding: 0 10px;
+  gap: 6px;
+}
+.inline-value input {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  text-align: right;
+}
+.inline-value:focus-within {
+  outline: 1px solid var(--accent);
+}
+.inline-value input:focus {
+  box-shadow: none;
+}
+.order-fields .primary {
+  min-height: 40px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.order-log .desk-heading {
+  padding-block: 0;
+  gap: 20px;
+}
+.order-log .desk-heading button[aria-pressed] {
+  min-height: 42px;
+  padding-inline: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+}
+.order-log .desk-heading button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.order-log th,
+.order-log td {
+  font-size: 12px;
+  padding: 7px 15px;
+  vertical-align: middle;
+}
+.order-log th {
+  font-size: 11px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.order-log td .bare {
+  color: var(--accent);
+}
+.order-log .note {
+  text-align: center;
+  padding-block: 35px;
+}
+@media (max-width: 1050px) {
+  .trading-grid {
+    grid-template-columns: minmax(0, 1fr) 265px;
+  }
+  .ticket {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .tape {
+    grid-column: 1/-1;
+    height: 240px;
+  }
+}
+@media (max-width: 760px) {
+  .trading-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .quote-strip {
+    padding: 10px;
+    gap: 17px;
+  }
+  .contract strong {
+    font-size: 16px;
+  }
+  .quote-strip .contract {
+    padding-right: 12px;
+  }
+  .quote-strip > div:nth-child(2) strong {
+    font-size: 17px;
+  }
+  .price-chart:not(.fullscreen-chart) {
+    height: 390px;
+  }
+  .price-chart .ohlc {
+    padding-inline: 10px;
+  }
+  .price-chart .periods {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .desk-heading {
+    padding-inline: 10px;
+  }
+  .ticket {
+    order: 1;
+  }
+  .tape {
+    order: 2;
+  }
+  .order-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+    gap: 8px;
+  }
+  .order-fields > :not(.inline-value, button) {
+    grid-column: 1/-1;
+  }
+  .inline-value {
+    gap: 2px;
+    padding: 0 6px;
+  }
+  .order-fields .primary {
+    font-size: 12px;
+  }
+}

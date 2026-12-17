@@ -8,22 +8,16 @@ import {
   History,
   Settings2,
   PanelLeft,
-  ChevronRight,
   ArrowRight,
   Plus,
   SquareActivity,
-  ScanLine,
-  SlidersHorizontal,
-  ShieldCheck,
   ChartNoAxesCombined,
-  Database,
   BookOpen,
   Clock3,
   ArrowUpRight,
-  Orbit,
 } from "lucide-react";
-import { MarketPanel } from "./Market";
-import { api, statusNames, timeText } from "./api";
+import { Exchange } from "./Exchange";
+import { timeText } from "./api";
 
 const sections = [
   ["研究总览", LayoutDashboard, { home: "研究总览" }],
@@ -55,7 +49,6 @@ const sections = [
 export const views = Object.assign({}, ...sections.map((s) => s[2]));
 export const researchViews = ["research", "robust", "editor", "experiments"];
 export function Shell({ view, go, running, connected, clock, children, controls, start }) {
-  const [collapse, toggle] = useState(false);
   const [mobile, show] = useState(false);
   const [section, , tabs] = sections.find((s) => view in s[2]);
   useEffect(() => {
@@ -78,11 +71,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
     go(dest);
   };
   const primary =
-    view === "home" ||
-    view === "strategies" ||
-    view === "saved" ||
-    view === "research" ||
-    view === "robust";
+    view === "strategies" || view === "saved" || view === "research" || view === "robust";
   const group = (i) => {
     const [title, Icon, links] = sections[i];
     return (
@@ -100,45 +89,22 @@ export function Shell({ view, go, running, connected, clock, children, controls,
     );
   };
   return (
-    <div className={"app studio" + (collapse ? " compact" : "") + (mobile ? " mobile-open" : "")}>
+    <div className={"app studio" + (mobile ? " mobile-open" : "")}>
       {mobile && <button className="scrim" aria-label="关闭导航" onClick={() => show(false)} />}
       <aside className="rail">
         <button className="wordmark" aria-label="QuantLab 首页" onClick={() => nav("home")}>
-          <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
-            <path
-              fill="#6885ff"
-              d="M17 1 32 9.5v13l-7-4V14l-8-4.5L9 14v9l8 4.5 4-2 7 4-11 6L2 27V9.5z"
-            />
-            <path fill="#65e5dd" d="M14 14.5 34 26v8L14 22.5z" />
+          <svg viewBox="0 0 30 28" width="29" height="28" aria-hidden="true">
+            <path fill="currentColor" d="M1 13h6v12H1zM11 4h6v21h-6zM21 9h6v16h-6z" />
           </svg>
           <span>QuantLab</span>
         </button>
-        <nav aria-label="主导航">
-          <div className="rail-label">工作空间</div>
-          {[0, 1, 2, 3, 4, 5].map(group)}
-        </nav>
-        <nav className="rail-end">{group(6)}</nav>
-        <div className="rail-foot">
-          <div className="identity">QL</div>
-          <div>
-            本地工作区<small>QuantLab · Web 2.0</small>
-          </div>
-        </div>
+        <nav aria-label="主导航">{sections.map((_, i) => group(i))}</nav>
       </aside>
       <main inert={mobile ? true : undefined}>
         <header className="topbar">
-          <div className="line">
-            <button
-              className="bare"
-              aria-label="切换导航"
-              onClick={() => (window.innerWidth <= 760 ? show(!mobile) : toggle(!collapse))}
-            >
-              <PanelLeft size={18} />
-            </button>
-            <span className="crumb">工作空间</span>
-            <ChevronRight className="crumb" size={14} />
-            <strong>{section}</strong>
-          </div>
+          <button className="bare mobile-menu" aria-label="切换导航" onClick={() => show(true)}>
+            <PanelLeft size={18} /> QuantLab
+          </button>
           <div className="line">
             <span className="service">
               <i className={"online-dot" + (connected ? "" : " offline")} />
@@ -154,26 +120,28 @@ export function Shell({ view, go, running, connected, clock, children, controls,
             </button>
           </div>
         </header>
-        <div className="page">
-          <div className="page-heading">
-            <h1>{views[view]}</h1>
-            <div className="toolbar">
-              {controls}
-              {primary && (
-                <button className="primary" onClick={() => start(0)}>
-                  <Plus size={17} />
-                  新建研究
-                </button>
-              )}
+        <div className={view === "home" ? "page trading-page" : "page"}>
+          {view !== "home" && (
+            <div className="page-heading">
+              <h1>{views[view]}</h1>
+              <div className="toolbar">
+                {controls}
+                {primary && (
+                  <button className="primary" onClick={() => start(0)}>
+                    <Plus size={17} />
+                    新建研究
+                  </button>
+                )}
 
-              {view === "experiments" && (
-                <button className="primary" onClick={() => start("experiments")}>
-                  <Plus size={16} />
-                  新建批量实验
-                </button>
-              )}
+                {view === "experiments" && (
+                  <button className="primary" onClick={() => start("experiments")}>
+                    <Plus size={16} />
+                    新建批量实验
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           {Object.keys(tabs).length > 1 && (
             <div className="section-tabs">
               {Object.entries(tabs).map(([key, title]) => (
@@ -244,36 +212,6 @@ export function planFor(i, snapshot) {
   };
 }
 
-function MiniPlot({ index }) {
-  const paths = [
-    [
-      "M0 55L10 44 21 48 32 32 43 38 53 27 64 30 75 14 86 19 98 6 110 12 120 2",
-      "M0 48 C26 54 29 32 49 33 S89 12 120 14",
-    ],
-    [
-      "M0 35 12 15 23 31 34 21 45 50 56 40 67 52 78 28 89 35 100 14 110 23 120 10",
-      "M0 18h120 M0 44h120",
-    ],
-    [
-      "M0 42Q25 35 46 20T86 26T120 10",
-      "M0 57Q25 53 46 44T86 48T120 34 M0 29Q25 18 46 7T86 11T120 1",
-    ],
-  ][index];
-  return (
-    <svg
-      viewBox="0 0 120 62"
-      className="mini-art"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d={paths[1]} opacity=".48" strokeDasharray={index === 1 ? "4 3" : undefined} />
-      <path d={paths[0]} strokeLinejoin="round" />
-      <path d={paths[0] + " V62H0Z"} fill="currentColor" stroke="none" opacity=".07" />
-    </svg>
-  );
-}
 function Templates({ start }) {
   return (
     <div className="cards">
@@ -285,7 +223,6 @@ function Templates({ start }) {
           </div>
           <strong>{title}</strong>
           <small>{desc}</small>
-          <MiniPlot index={i} />
         </button>
       ))}
     </div>
@@ -355,81 +292,6 @@ export function Versions({ versions, open, go }) {
   );
 }
 
-export function Overview({ state, start, go, openStudy }) {
-  const [studies, setStudies] = useState([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const ctrl = new AbortController();
-    api("/records?scope=search&limit=5", { signal: ctrl.signal })
-      .then((page) => setStudies(page.items))
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setError(e.message);
-      });
-    return () => ctrl.abort();
-  }, []);
-  const shortcuts = [
-    [ScanLine, "策略回测", "配置内置策略与交易成本", "backtest", "blue"],
-    [Orbit, "自动探索", "搜索参数与比较候选", "research", "violet"],
-    [ShieldCheck, "稳健性验证", "费用冲击与跨市场验证", "robust", "mint"],
-    [Database, "行情中心", "管理快照与检查数据质量", "markets", "amber"],
-  ];
-  return (
-    <div className="stack overview">
-      <div className="overview-top">
-        <MarketPanel state={state} />
-        <section className="panel shortcuts">
-          <div className="subheading">
-            <h2>快速开始</h2>
-          </div>
-          {shortcuts.map(([Icon, title, desc, key, color]) => (
-            <button key={key} onClick={() => go(key)}>
-              <span className={"tile " + color}>
-                <Icon size={20} />
-              </span>
-              <div>
-                <strong>{title}</strong>
-                <small>{desc}</small>
-              </div>
-              <ChevronRight size={16} />
-            </button>
-          ))}
-        </section>
-      </div>
-      <div>
-        <div className="subheading">
-          <h2>策略模板</h2>
-          <button className="bare" onClick={() => go("strategies")}>
-            全部策略 <ArrowRight size={15} />
-          </button>
-        </div>
-        <Templates start={start} />
-      </div>
-      <section className="panel recents">
-        <div className="panel-heading">
-          <h2>最近研究</h2>
-          <button className="bare" onClick={() => go("research")}>
-            查看全部 <ArrowRight size={15} />
-          </button>
-        </div>
-        {error && <p className="note negative">{error}</p>}
-        {studies.map((s) => (
-          <button className="recent" key={s.study_id} onClick={() => openStudy(s.study_id)}>
-            <SlidersHorizontal size={16} />
-            <strong>{s.study_id}</strong>
-            <span>
-              {s.channel.toUpperCase()} · {s.method}
-            </span>
-            <span>
-              {s.progress.current} / {s.progress.total}
-            </span>
-            <span>{statusNames[s.status]}</span>
-            <ChevronRight size={15} />
-          </button>
-        ))}
-        {!studies.length && !error && (
-          <div className="note">暂时没有研究记录，选择上方模板创建第一项研究。</div>
-        )}
-      </section>
-    </div>
-  );
+export function Overview(props) {
+  return <Exchange {...props} templates={templates} planFor={planFor} />;
 }

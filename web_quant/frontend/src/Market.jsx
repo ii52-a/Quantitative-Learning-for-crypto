@@ -36,15 +36,15 @@ const periods = [
   "1mo",
 ];
 const dateText = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
-const price = (n) => numberText(n, Math.abs(n) < 1 ? 6 : 2);
+export const price = (n) => numberText(n, Math.abs(n) < 1 ? 6 : 2);
 const preview = {
   symbol: "ETHUSDT",
   synthetic: true,
   source: "sample",
   intervals: Object.fromEntries(["1m", "5m", "15m", "30m", "1h", "4h"].map((k) => [k, {}])),
 };
-const green = "#25ceac",
-  red = "#ff667f";
+const green = "#16bd91",
+  red = "#f35469";
 
 export function useMarkets(notify) {
   const [catalog, setCatalog] = useState(null);
@@ -130,7 +130,7 @@ export function Klines({ bars, markers = noMarkers, height = 310 }) {
         fontSize: 11,
         fontFamily: "Inter, sans-serif",
       },
-      grid: { vertLines: { color: "#202939" }, horzLines: { color: "#202939" } },
+      grid: { vertLines: { color: "#232830" }, horzLines: { color: "#232830" } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.07, bottom: 0.24 } },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 3 },
       localization: { timeFormatter: (t) => dateText(t * 1000) },
@@ -201,6 +201,13 @@ export function Klines({ bars, markers = noMarkers, height = 310 }) {
     return () => chart.remove();
   }, [bars, markers]);
   const r = hover || bars?.at(-1);
+  const index = hover
+    ? bars.findIndex((bar) => bar.open_time === r.open_time)
+    : (bars?.length || 0) - 1;
+  const average = (n) =>
+    index < n - 1
+      ? "—"
+      : price(bars.slice(index + 1 - n, index + 1).reduce((sum, bar) => sum + bar.close, 0) / n);
   return (
     <>
       {r && (
@@ -211,8 +218,8 @@ export function Klines({ bars, markers = noMarkers, height = 310 }) {
               {k} <b>{price(r[["open", "high", "low", "close"][i]])}</b>
             </span>
           ))}
-          <span className="ma">MA7</span>
-          <span className="ma long">MA25</span>
+          <span className="ma">MA7 {average(7)}</span>
+          <span className="ma long">MA25 {average(25)}</span>
         </div>
       )}
       <div className="candle-area" ref={ref} style={{ height }} />
@@ -236,10 +243,9 @@ function Coin({ symbol }) {
   );
 }
 
-export function MarketPanel({ state, large = false }) {
-  const { market, interval, intervals, catalog, change, failure } = state;
+export function useCandles(state) {
+  const { market, interval, catalog } = state;
   const [chart, setChart] = useState(null);
-  const [expanded, expand] = useState(false);
   const params = new URLSearchParams({
     period: interval,
     ...(market.dataset ? { dataset: market.dataset, version: market.version } : {}),
@@ -255,6 +261,13 @@ export function MarketPanel({ state, large = false }) {
       });
     return () => ctrl.abort();
   }, [params, ready]);
+  return chart?.params === params ? chart : null;
+}
+
+export function MarketPanel({ state, large = false }) {
+  const { market, interval, intervals, change, failure } = state;
+  const [expanded, expand] = useState(false);
+  const data = useCandles(state);
   useEffect(() => {
     if (!expanded) return;
     const close = (e) => {
@@ -263,7 +276,6 @@ export function MarketPanel({ state, large = false }) {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [expanded]);
-  const data = chart?.params === params ? chart : null;
   const rows = data?.bars,
     last = rows?.at(-1);
   const move = last ? 100 * (last.close / last.open - 1) : 0;
@@ -311,7 +323,7 @@ export function MarketPanel({ state, large = false }) {
         </div>
       ) : (
         <Klines
-          key={params}
+          key={data.params}
           bars={rows}
           height={expanded ? "calc(100dvh - 195px)" : large ? 400 : 310}
         />

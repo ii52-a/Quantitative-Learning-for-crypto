@@ -30,6 +30,11 @@ def plan(
     symbol: str | None = None,
     dataset: str | None = None,
     interval: str = "1m",
+    dataset_version: str | None = None,
+    start: Annotated[str | None, typer.Option("--from", help="First decision candle, UTC")] = None,
+    leverage: int = 1,
+    fee_rate: float = 0.0004,
+    slippage_bps: float = 2.0,
     confirm: list[str] | None = None,
     indicator: list[str] | None = None,
     lengths: Annotated[
@@ -54,7 +59,10 @@ def plan(
         budget,
         seed,
     )
-    emit(result.model_dump(mode="json", exclude_none=True), json_output)
+    payload = result.model_dump()
+    payload["market"].update(version=dataset_version, start=start)
+    payload["costs"].update(leverage=leverage, fee_rate=fee_rate, slippage_bps=slippage_bps)
+    emit(SearchPlan.model_validate(payload).model_dump(mode="json", exclude_none=True), json_output)
 
 
 @search.command()
@@ -202,3 +210,36 @@ def verify(
 
     target = ExternalMarket(dataset=dataset, version=version, start=timestamp(start))
     emit(check_market(workspace(), study, target), json_output)
+
+
+@search.command()
+def coverage(
+    config: Annotated[Path | None, typer.Option()] = None,
+    study: str | None = None,
+    limit: int = typer.Option(5, min=0, max=1000),
+    json_output: Compact = False,
+):
+    """Count distinct mapped and unseen development windows locally. Never run a trial."""
+    from quantlab.application.exploration import coverage as inspect_coverage
+
+    emit(inspect_coverage(workspace(), read(config) if config else None, study, limit), json_output)
+
+
+@search.command("next")
+def preview_next(
+    config: Annotated[Path | None, typer.Option()] = None,
+    study: str | None = None,
+    json_output: Compact = False,
+):
+    """Preview the actual grid, random or adaptive TPE proposal without modifying a study."""
+    from quantlab.application.exploration import next_candidate
+
+    emit(next_candidate(workspace(), read(config) if config else None, study), json_output)
+
+
+@search.command()
+def lookup(evaluation_id: str, json_output: Compact = False):
+    """Resolve a mapped development evaluation to indicator specs, rules, costs and folds."""
+    from quantlab.infrastructure.mapping import MappingStore
+
+    emit(MappingStore(workspace()).lookup(evaluation_id), json_output)

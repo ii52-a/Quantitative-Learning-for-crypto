@@ -519,6 +519,7 @@ export function SearchDetail({
                       {page * 10 + i + 1}
                     </strong>
                     <span className="score">得分 {num(r.score, 4)}</span>
+                    {r.evaluation_id && <span className="muted">{r.reused ? "已复用" : "新计算"}</span>}
                     {Object.entries(r.params).map(([k, v]) => (
                       <span key={k} className="param-value">
                         {k} = {JSON.stringify(v)}
@@ -555,6 +556,7 @@ export function SearchDetail({
                   <details>
                     <summary>原始记录</summary>
                     <code>{r.trial_id}</code>
+                    {r.evaluation_id && <pre>quant search lookup {r.evaluation_id} --json</pre>}
                     <pre>{format(r.folds)}</pre>
                   </details>
                 </details>

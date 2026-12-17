@@ -1,12 +1,12 @@
 /* Shared surfaces and navigation */
 :root {
-  --bg: #0b0f18;
-  --panel: #131a27;
-  --raised: #1b2435;
-  --line: #253044;
-  --muted: #9aa9c1;
-  --accent: #99afff;
-  --blue: #5975f8;
+  --bg: #090b0e;
+  --panel: #14171c;
+  --raised: #20242b;
+  --line: #2a2e35;
+  --muted: #939daa;
+  --accent: #f5c34c;
+  --blue: #f5c34c;
   background: var(--bg);
   color: #edf2ff;
   color-scheme: dark;
@@ -16,29 +16,29 @@
 button,
 select,
 input {
-  border-color: #303b51;
-  background: #1a2332;
+  border-color: #333842;
+  background: #24282f;
   color: #d1dbee;
-  border-radius: 7px;
+  border-radius: 4px;
 }
 button {
   min-height: 35px;
   font-weight: 500;
 }
 button:hover:not(:disabled) {
-  background: #242f46;
-  border-color: #41516e;
+  background: #2d323b;
+  border-color: #4b5361;
   color: white;
 }
 button.primary {
-  background: #526ff5;
-  border: 1px solid #7289ff;
-  color: white;
-  box-shadow: 0 2px 6px #1018464a;
+  background: var(--accent);
+  color: #16181c;
+  border-color: var(--accent);
 }
 button.primary:hover:not(:disabled) {
-  background: #6882ff;
-  border-color: #879bff;
+  background: #ffda78;
+  color: #16181c;
+  border-color: #ffda78;
 }
 button:focus-visible,
 summary:focus-visible {
@@ -46,23 +46,23 @@ summary:focus-visible {
 }
 select:focus,
 input:focus {
-  border-color: #7792ff;
-  box-shadow: 0 0 0 3px #627ffe22;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #f5c34c19;
 }
 input,
 select {
-  background: #101724;
+  background: #111419;
 }
 a {
   color: var(--accent);
 }
 h1 {
-  font-size: 25px;
+  font-size: 20px;
   font-weight: 650;
   letter-spacing: 0.2px;
 }
 h2 {
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: 0.2px;
 }
 h2 small {
@@ -85,7 +85,6 @@ button.bare {
 }
 .line,
 .subheading,
-.rail-foot,
 .service,
 .clock,
 .ticker,
@@ -106,25 +105,24 @@ button.bare {
 .stack {
   min-width: 0;
   display: grid;
-  gap: 20px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
 }
 .studio {
-  --rail: 206px;
-  --pad: 30px;
+  --pad: 18px;
   width: 100%;
 }
 .rail {
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 35;
-  width: var(--rail);
+  width: auto;
   display: flex;
   flex-direction: column;
   overflow: auto;
   padding: 0 15px;
-  background: #101521;
+  background: var(--panel);
   border-right: 1px solid var(--line);
 }
 button.wordmark {
@@ -145,12 +143,6 @@ button.wordmark {
   gap: 6px;
   margin: 0 0 24px;
 }
-.rail-label {
-  font-size: 11px;
-  color: #8695b1;
-  margin: 20px 14px 10px;
-  letter-spacing: 1px;
-}
 .rail nav button {
   min-height: 44px;
   justify-content: flex-start;
@@ -162,9 +154,9 @@ button.wordmark {
   border: 1px solid transparent;
 }
 .rail nav button[aria-current] {
-  background: #202d52;
-  color: #a1b9ff;
-  border-color: #2e4273;
+  background: #272825;
+  color: var(--accent);
+  border-color: transparent;
 }
 .rail nav button:hover {
   background: #1a263d;
@@ -173,27 +165,6 @@ button.wordmark {
   margin-left: auto;
   color: var(--accent);
 }
-.rail nav.rail-end {
-  margin: auto 0 12px;
-}
-.rail-foot {
-  padding: 20px 7px;
-  border-top: 1px solid var(--line);
-  font-weight: 500;
-}
-.identity {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #233159;
-  border: 1px solid #3e508b;
-  color: #adbeff;
-  font-weight: 600;
-}
-.rail-foot small,
-.shortcuts small,
 .preset small,
 .version-row p {
   display: block;
@@ -203,17 +174,13 @@ button.wordmark {
   font-size: 12px;
   line-height: 1.55;
 }
-.rail-foot small {
-  font-size: 11px;
-  margin-top: 3px;
-}
 .studio main {
-  width: calc(100% - var(--rail));
-  margin-left: var(--rail);
+  width: 100%;
+  min-width: 0;
 }
 .topbar {
   height: 60px;
-  background: #0f1420;
+  background: var(--panel);
   padding: 0 var(--pad);
   color: #96a5bd;
 }
@@ -248,7 +215,7 @@ button.wordmark {
 }
 .studio .page {
   max-width: 1720px;
-  padding: 24px var(--pad) 48px;
+  padding: 16px var(--pad) 32px;
 }
 .page-heading {
   margin-bottom: 20px;
@@ -257,8 +224,8 @@ button.wordmark {
   font-size: 13px;
 }
 .studio .page-heading .primary {
-  color: white;
-  height: 38px;
+  color: #16181c;
+  height: 34px;
   padding: 0 17px;
 }
 .section-tabs {
@@ -279,13 +246,12 @@ button.wordmark {
 }
 .section-tabs button[aria-pressed="true"],
 .tabs button.selected {
-  color: #9eb3ff;
-  border-color: #7891ff;
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .panel,
 .preset {
-  box-shadow: 0 3px 12px #04061116;
-  border-radius: 13px;
+  border-radius: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -313,8 +279,7 @@ button.wordmark {
 .subheading h2 {
   font-size: 16px;
 }
-.subheading button.bare,
-.recents button.bare {
+.subheading button.bare {
   color: var(--accent);
 }
 /* Market chart */
@@ -352,7 +317,7 @@ button.wordmark {
   margin-top: 4px;
 }
 .price {
-  border-left: 1px solid #303b51;
+  border-left: 1px solid #333842;
   padding-left: 14px;
   letter-spacing: -0.4px;
   font-size: 21px;
@@ -471,74 +436,10 @@ button.wordmark {
   border-top: 1px solid var(--line);
 }
 /* Workspace */
-.overview-top {
-  display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(0, 1fr) minmax(265px, 25%);
-}
-.shortcuts {
-  display: flex;
-  flex-direction: column;
-  padding: 18px 20px 6px;
-}
-.shortcuts .subheading {
-  margin-bottom: 6px;
-}
-.shortcuts button {
-  flex: 1;
-  background: none;
-  border: none;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  padding: 13px 0;
-  gap: 13px;
-  justify-content: flex-start;
-}
-.shortcuts button:hover:not(:disabled) {
-  background: #192236;
-  border-color: var(--line);
-}
-.shortcuts button:last-child {
-  border: none;
-}
-.shortcuts button > svg {
-  margin-left: auto;
-  color: #7484a2;
-}
-.shortcuts strong {
-  font-size: 14px;
-  color: #e2e8f7;
-  font-weight: 550;
-}
-.tile {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border-radius: 10px;
-  flex-shrink: 0;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-.blue {
-  color: #809dff;
-}
-.violet {
-  color: #bb96ff;
-}
-.mint {
-  color: #42d6b8;
-}
-.amber {
-  color: #f3b95d;
-}
 .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 17px;
-}
-.overview .cards {
-  margin-top: 12px;
 }
 button.preset {
   padding: 18px 20px;
@@ -548,15 +449,11 @@ button.preset {
   text-align: left;
   display: block;
   min-height: 136px;
-  background: linear-gradient(
-    110deg,
-    var(--panel) 60%,
-    color-mix(in srgb, var(--tint) 8%, var(--panel))
-  );
+  background: var(--panel);
 }
 button.preset:hover:not(:disabled) {
   border-color: var(--tint);
-  background: #192338;
+  background: #20242b;
 }
 .preset .line,
 .chip {
@@ -574,21 +471,8 @@ button.preset:hover:not(:disabled) {
   margin-top: 16px;
   display: block;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 14px;
   color: #f3f6ff;
-}
-.preset small {
-  max-width: 72%;
-}
-.mini-art {
-  color: var(--tint);
-  position: absolute;
-  width: 30%;
-  right: -2%;
-  bottom: 15%;
-  z-index: -1;
-  opacity: 0.85;
-  mask-image: linear-gradient(90deg, transparent, black 35%);
 }
 .preset.built-in {
   --tint: #87a5ff;
@@ -599,29 +483,6 @@ button.preset:hover:not(:disabled) {
 .preset.built-in {
   align-content: start;
 }
-.recents .panel-heading {
-  min-height: 50px;
-}
-button.recent {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 2fr) minmax(0, 1fr) 90px 75px 20px;
-  gap: 12px;
-  text-align: left;
-  padding: 17px 20px;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-  color: var(--muted);
-}
-.recent strong {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: #d4def5;
-}
-.recent svg,
 .version-row .chip {
   color: var(--accent);
 }
@@ -738,41 +599,12 @@ button.recent {
 .research-body .rule input {
   background: #182335;
 }
-@media (min-width: 761px) {
-  .compact {
-    --rail: 70px;
-  }
-  .compact .rail {
-    padding: 0 9px;
-  }
-  .compact .rail span,
-  .compact .rail-label,
-  .compact .rail small,
-  .compact .rail-foot div + div {
-    display: none;
-  }
-  .compact .rail button,
-  .compact .rail-foot {
-    justify-content: center;
-    padding-left: 0;
-    padding-right: 0;
-  }
-}
 @media (max-width: 1220px) {
-  .studio:not(.compact) {
-    --rail: 176px;
-  }
   .studio {
     --pad: 20px;
   }
   .cards {
     gap: 12px;
-  }
-  .overview-top {
-    gap: 14px;
-  }
-  .shortcuts {
-    padding-inline: 14px;
   }
   .price {
     font-size: 18px;
@@ -793,22 +625,7 @@ button.recent {
   }
 }
 @media (max-width: 1040px) {
-  .research-grid,
-  .overview-top {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .shortcuts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 14px;
-    padding: 14px;
-  }
-  .shortcuts .subheading {
-    grid-column: 1/-1;
-  }
-  .shortcuts button {
-    border: 0;
-  }
+  .research-grid { grid-template-columns: minmax(0,1fr); }
   .cards {
     grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   }
@@ -820,15 +637,6 @@ button.recent {
   }
 }
 @media (max-width: 940px) {
-  .studio:not(.compact) {
-    --rail: 155px;
-  }
-  .rail {
-    padding: 0 8px;
-  }
-  button.wordmark {
-    font-size: 18px;
-  }
   .lab-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -853,16 +661,9 @@ button.recent {
   .editor-selects {
     grid-template-columns: minmax(0, 1fr);
   }
-  .preset small {
-    max-width: 70%;
-  }
 }
 @media (max-width: 760px) {
-  .studio,
-  .studio:not(.compact) {
-    --rail: 0px;
-    --pad: 14px;
-  }
+  .studio { --pad: 12px; }
   .rail {
     width: 228px;
     padding: 0 14px;
@@ -941,18 +742,6 @@ button.recent {
   .source {
     font-size: 10px;
   }
-  .shortcuts button {
-    gap: 9px;
-    padding: 12px 0;
-  }
-  .shortcuts button > svg,
-  .shortcuts small {
-    display: none;
-  }
-  .tile {
-    width: 33px;
-    height: 33px;
-  }
   .stack {
     gap: 15px;
   }
@@ -972,15 +761,6 @@ button.recent {
   }
   .research #research-editor > .research-body {
     padding: 12px;
-  }
-  button.recent {
-    grid-template-columns: 15px minmax(0, 1fr) 52px 15px;
-    gap: 10px;
-    padding: 16px 12px;
-  }
-  .recent span:nth-child(3),
-  .recent span:nth-child(5) {
-    display: none;
   }
   .studio .metric {
     padding: 12px;

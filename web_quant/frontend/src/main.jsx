@@ -27,6 +27,7 @@ import {
 } from "./Workbench";
 import "./styles.css";
 import "./studio.css";
+import "./exchange.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -484,7 +485,8 @@ function App() {
         }
       >
         {view === "home" && (
-          <Overview state={markets} go={setView} start={start} openStudy={openStudy} />
+          <Overview state={markets} go={setView} openConfig={openConfig}
+            jobs={jobs} backtest={prepareBacktest} openStudy={openStudy} />
         )}
         {view === "markets" && (
           <MarketCenter state={markets} start={start} backtest={prepareBacktest} />

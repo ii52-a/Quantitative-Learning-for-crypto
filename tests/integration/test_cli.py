@@ -281,3 +281,56 @@ def test_agent_search_lifecycle(tmp_path):
     final = invoke(tmp_path, "search", "finalize", *study)
     assert final["trial_id"] == leader["trial_id"] and final["test"]["bars"] == 500
     assert invoke(tmp_path, *cmd, code=2)["code"] == "invalid_config"
+
+
+def test_mapping_and_adaptive_preview(tmp_path):
+    data = invoke(tmp_path, "data", "sample")
+    caps = invoke(tmp_path, "capabilities")
+    assert set(caps["evaluation_mapping"]["commands"]) <= set(caps["commands"])
+    assert caps["adaptive_search"]["method"] == "tpe"
+    plan = invoke(
+        tmp_path,
+        "search",
+        "plan",
+        "--study",
+        "preview",
+        "--indicator",
+        "macd",
+        "--budget",
+        "6",
+        "--method",
+        "tpe",
+        "--dataset-version",
+        data["version"],
+        "--from",
+        "2025-01-02",
+        "--leverage",
+        "2",
+        "--slippage-bps",
+        "4",
+    )
+    plan["min_trades"] = 0
+    path = tmp_path / "preview.json"
+    path.write_text(json.dumps(plan))
+    config = ("--config", str(path))
+    study = ("--study", "preview")
+    info = invoke(tmp_path, "search", "coverage", *config, "--limit", "2")
+    assert info["mapped"] == 0 and info["uncovered"] == 9
+    first = invoke(tmp_path, "search", "next", *config)["proposal"]
+    assert not (tmp_path / "search").exists()
+    assert not (tmp_path / "mapping.sqlite3").exists()
+    rows = invoke(tmp_path, "search", "run", *config, "--jsonl")
+    assert rows[0]["evaluation_id"] == first["evaluation_id"]
+    preview = invoke(tmp_path, "search", "next", *study)
+    assert preview["status"] == "increase_budget" and preview["next_budget"] == 7
+    row = invoke(tmp_path, "search", "run", *study, "--budget", "7", "--jsonl")[0]
+    assert row["candidate"] == preview["proposal"]["candidate"]
+    info = invoke(tmp_path, "search", "coverage", *study)
+    assert info["mapped"] == 7 and info["uncovered"] == 2
+    mapped = invoke(tmp_path, "search", "lookup", row["evaluation_id"])
+    assert mapped["folds"] == row["folds"] and mapped["context"]["costs"]["leverage"] == 2
+    assert mapped["context"]["market"]["version"] == data["version"]
+    assert mapped["indicators"] and "test" not in mapped
+    invoke(tmp_path, "search", "finalize", *study)
+    assert invoke(tmp_path, "search", "next", *study)["status"] == "sealed"
+    assert invoke(tmp_path, "search", "lookup", "missing", code=3)["code"] == "not_found"

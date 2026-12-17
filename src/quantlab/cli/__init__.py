@@ -121,6 +121,18 @@ def capabilities(json_output: Compact = False):
             "trial_formats": ["json", "jsonl"],
             "strategies": ["macd.long", "legacy.macd_long", "rules.long"],
             "search_methods": ["grid", "random", "tpe"],
+            "adaptive_search": {
+                "method": "tpe",
+                "engine": "Optuna",
+                "feedback": "first_train_fold",
+                "max_workers": 1,
+                "predictive_model_training": False,
+            },
+            "evaluation_mapping": {
+                "strategy": "rules.long",
+                "scope": "development",
+                "commands": ["search coverage", "search next", "search lookup"],
+            },
         },
         json_output,
     )

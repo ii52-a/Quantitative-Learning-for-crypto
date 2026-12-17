@@ -66,3 +66,7 @@ flowchart LR
 ## P6.5 记录和报告
 
 `application/records.py` 为 CLI 和 Web 组合时间线，研究、实验、验证、执行任务与归档报告具有独立的类型和标识。`infrastructure/records.py` 读取已有账本和任务索引，按来源与结果正文的 SHA-256 保存只追加的报告。查询与导出不调用策略评估器。工作区和 Web 任务目录统一由 `infrastructure/settings.py` 解析。参阅 [工作台说明](docs/phase6.5.md)。
+
+## P6F01 评估映射
+
+`domain/mapping.py` 规范化指标、规则和固定执行条件，`infrastructure/mapping.py` 保存在工作区的 SQLite 映射库中。`application/search.py` 只在开发段搜索中复用原始分折汇总，仍按当前计划评分和提交检查点。`application/exploration.py` 提供只读的离线覆盖分析和下一提案。详见 [P6F01](docs/p6f01.md)。

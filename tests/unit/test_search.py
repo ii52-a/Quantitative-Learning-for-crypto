@@ -248,3 +248,99 @@ def test_failed_data_preflight_does_not_pin_study(tmp_path):
     with pytest.raises(LookupError):
         run(tmp_path, p)
     assert SearchStore(tmp_path, "case").read() is None
+
+
+def test_shared_mapping_reuses_folds_but_rescores(tmp_path, monkeypatch):
+    from quantlab.application.exploration import coverage
+    from quantlab.infrastructure.mapping import MappingStore
+
+    publish(tmp_path)
+    first = plan(budget=2)
+    run(tmp_path, first)
+    prior = SearchStore(tmp_path, "case").read()[1]
+    assert all(not row["reused"] for row in prior)
+    other = plan(study_id="web", budget=2, min_trades=1000, drawdown_weight=0)
+    info = coverage(tmp_path, other, None, 2)
+    assert info["mapped"] == 2 and info["uncovered"] == 3
+    assert len(info["uncovered_examples"]) == 2
+    with monkeypatch.context() as patch:
+        patch.setattr(Signals, "events", lambda *_: pytest.fail("must not simulate again"))
+        run(tmp_path, other, channel="web")
+    current = SearchStore(tmp_path, "web").read()[1]
+    for old, new in zip(prior, current, strict=True):
+        assert old["trial_id"] != new["trial_id"] and new["reused"]
+        assert old["evaluation_id"] == new["evaluation_id"]
+        assert old["folds"] == new["folds"]
+        assert not new["eligible"] and old["eligible"]
+        assert new["train_score"] == old["folds"][0]["train"]["return_pct"]
+    change = plan(study_id="other", costs={"leverage": 3}, budget=1)
+    run(tmp_path, change)
+    assert not SearchStore(tmp_path, "other").read()[1][0]["reused"]
+    store = MappingStore(tmp_path)
+    with store.session() as db, db:
+        assert db.execute("pragma foreign_key_check").fetchall() == []
+        assert db.execute("SELECT count(*) FROM evaluations").fetchone()[0] == 3
+        db.execute("UPDATE reports SET folds='[]'")
+    with pytest.raises(ValueError, match="Damaged"):
+        store.lookup(prior[0]["evaluation_id"])
+
+
+def test_mapping_equivalence_and_isolation(tmp_path):
+    from quantlab.domain.mapping import describe
+
+    publish(tmp_path)
+    p = plan()
+    market = pin(tmp_path, p, [])
+    hist = dict(op="gt", left=dict(indicator="macd_hist"), right=0)
+    explicit = dict(op="gt", left=dict(indicator="macd_hist", interval="1m", macd=Macd()), right=0)
+    a = Strategy(entry=dict(op="all", rules=[UP, hist]), exit=DOWN)
+    b = Strategy(entry=dict(op="all", rules=[explicit, UP]), exit=DOWN)
+    mapping = describe(p, market, a, 300)
+    assert mapping == describe(p, market, b, 300)
+    assert len(mapping.indicators) == 2
+    for field, value in [
+        ("start", 0),
+        ("version", "f" * 64),
+        ("source", "okx"),
+        ("symbol", "OTHER"),
+    ]:
+        assert describe(p, {**market, field: value}, a, 300).evaluation_id != mapping.evaluation_id
+    assert describe(p, market, a, 301) != mapping
+    assert describe(p, market, Strategy(entry=DOWN, exit=a.entry), 300) != mapping
+    assert describe(plan(costs=dict(fee_rate=0.001)), market, a, 300) != mapping
+    assert describe(plan(split=dict(folds=1)), market, a, 300) != mapping
+
+
+def test_concurrent_mapping_and_failed_attempt(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from quantlab.domain.mapping import describe
+    from quantlab.infrastructure.mapping import MappingStore
+
+    publish(tmp_path)
+    p = plan()
+    _, strategy = p.expand({"threshold": 0})
+    mapping = describe(p, pin(tmp_path, p, []), strategy, 300)
+    store = MappingStore(tmp_path)
+    store.prepare()
+
+    def failure():
+        raise InterruptedError()
+
+    with store.session() as db, pytest.raises(InterruptedError):
+        store.resolve(db, mapping, failure)
+    assert not store.known([mapping.evaluation_id])
+    calls = []
+
+    def calculate():
+        calls.append(True)
+        return [{"train": {}, "validation": {}}]
+
+    def worker():
+        with store.session() as db:
+            return store.resolve(db, mapping, calculate)[2]
+
+    with ThreadPoolExecutor(2) as pool:
+        results = [pool.submit(worker) for _ in range(2)]
+        assert sorted(f.result() for f in results) == [False, True]
+    assert len(calls) == 1

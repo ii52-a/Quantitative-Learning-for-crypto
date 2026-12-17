@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from quantlab.data.catalog import Snapshot
 from quantlab.data.service import resolve, window
+from quantlab.domain.mapping import describe
 from quantlab.domain.search import Costs, SearchPlan, digest
 from quantlab.infrastructure.exposure import overlaps, registry_lock
+from quantlab.infrastructure.mapping import MappingStore
 from quantlab.infrastructure.search_store import SearchStore
 
 from .backtest import WARMUP, aligned_history
@@ -50,6 +52,8 @@ def pin(root, plan, higher):
 class Evaluator:
     def __init__(self, root, plan, market, *, final=False):
         self.plan = plan
+        self.market = market
+        self.mapping = MappingStore(root)
         self.spec = Execution(
             **plan.costs.model_dump(), symbol=market["symbol"], interval=market["interval"]
         )
@@ -67,11 +71,15 @@ class Evaluator:
         return self.metrics(events)
 
     def metrics(self, events):
-        folds = [
+        return self.score_folds(self.fold_results(events))
+
+    def fold_results(self, events):
+        return [
             dict(train=self.segment(events, a, b), validation=self.segment(events, b, c))
             for a, b, c in self.plan.split.windows()
         ]
 
+    def score_folds(self, folds):
         def score(summary):
             return summary["return_pct"] - self.plan.drawdown_weight * summary["max_drawdown_pct"]
 
@@ -136,12 +144,27 @@ def init_worker(root, plan, market):
 
 
 def evaluate_worker(batch):
-    return [evaluate_one(_worker, key, indices) for key, indices in batch]
+    with _worker.mapping.session() as db:
+        return [evaluate_one(_worker, key, indices, db) for key, indices in batch]
 
 
-def evaluate_one(evaluator, key, indices):
+def evaluate_one(evaluator, key, indices, db):
     params, strategy = evaluator.plan.expand(indices)
-    return key, params, evaluator.evaluate(strategy)
+    mapping = describe(evaluator.plan, evaluator.market, strategy, WARMUP)
+    folds, report_id, reused = evaluator.mapping.resolve(
+        db, mapping, lambda: evaluator.fold_results(evaluator.signals.events(strategy))
+    )
+    return (
+        key,
+        params,
+        dict(
+            **evaluator.score_folds(folds),
+            strategy_id=mapping.strategy_id,
+            evaluation_id=mapping.evaluation_id,
+            report_id=report_id,
+            reused=reused,
+        ),
+    )
 
 
 def scheduled(pool, work, batches, workers):
@@ -156,10 +179,12 @@ def scheduled(pool, work, batches, workers):
 
 
 def evaluations(root, plan, market, candidates, keys, workers):
+    MappingStore(root).prepare()
     if workers == 1:
         evaluator = Evaluator(root, plan, market)
-        for key in keys:
-            yield evaluate_one(evaluator, key, candidates[key])
+        with evaluator.mapping.session() as db:
+            for key in keys:
+                yield evaluate_one(evaluator, key, candidates[key], db)
         return
     # Transfer only indices. Persistent worker evaluators share masks across batches.
     with ProcessPoolExecutor(

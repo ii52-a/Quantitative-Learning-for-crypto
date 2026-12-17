@@ -80,6 +80,33 @@ try {
   page.setDefaultTimeout(9000);
   await page.goto(url);
   await expect(page.locator(".candle-area canvas").first()).toBeVisible();
+  await expect(page.locator(".ticks time")).toHaveCount(40);
+  await label("切换合约数据集").selectOption("zbtc");
+  await expect(page.locator(".contract strong")).toContainText("BTCUSDT");
+  await label("切换合约数据集").selectOption("demo");
+  await button("1m").click();
+  await expect(page.locator(".candle-area canvas").first()).toBeVisible();
+  await expect(button("查看研究").first()).toBeVisible();
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "terminal.png") });
+  await button("展开图表").click();
+  await page.keyboard.press("Escape");
+  await expect(button("展开图表")).toBeVisible();
+  await page.mouse.move(4, 8);
+  await page.locator("button:focus").evaluateAll(nodes => nodes.forEach(n => n.blur()));
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "terminal-mobile.png") });
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await page.locator(".ticket input[name=leverage]").fill("3");
+  await button("打开规则编辑器").click();
+  await button("CLI JSON").click();
+  const draftPlan = JSON.parse(await label("研究配置 JSON").inputValue());
+  expect(draftPlan.method).toBe("tpe");
+  expect(draftPlan.costs.leverage).toBe(3);
+  expect(draftPlan.market.interval).toBe("1m");
+  await button("CLI JSON").click();
   await page.locator(".rail").getByRole("button", { name: "行情中心" }).click();
   await button("导入 CSV").click();
   await page.getByLabel("数据集名称").fill("browser-import");

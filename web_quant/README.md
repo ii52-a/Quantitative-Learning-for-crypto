@@ -2,6 +2,8 @@
 
 React、FastAPI 和独立 Python 进程组成的本地量化工作台。[新版研究工作台](../docs/phase6.5.md) 通过 `/api/research` 调用 QuantLab。旧版回测和参数探索使用兼容模块，结果分开记录。
 
+[P6F01 研究总览](../docs/p6f01.md) 支持行情切换、K 线明细、探索参数预设和候选复用标记。查看[桌面版](../docs/screenshots/terminal.png)与[手机版](../docs/screenshots/terminal-mobile.png)。
+
 ## 启动
 
 在仓库根目录执行以下命令。空目录可直接预览合成行情，在行情中心按需创建示例。
