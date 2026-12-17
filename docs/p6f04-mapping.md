@@ -1,6 +1,6 @@
 # P6F04.3–.4 · 映射库与缺口预览
 
-网页和 CLI 读同一个 `QUANTLAB_WORKSPACE`。评估目录回答“已经算过哪些开发段评估”，补全预览回答“给定一个有限范围，还缺多少”。本阶段只做离线核对，自动领取和执行缺口留到 [F04.5](p6f04.md)。
+网页和 CLI 读同一个 `QUANTLAB_WORKSPACE`。评估目录回答“已经算过哪些开发段评估”，补全预览回答“给定一个有限范围，还缺多少”。预览只做离线核对。需要执行时可显式保存范围并通过 [F04.5 CLI](p6f04-fill.md) 补全。
 
 [评估目录截图](screenshots/mapping.png) · [参数热力图截图](screenshots/coverage.png) · [Web 启动](../web_quant/README.md)
 
@@ -47,7 +47,7 @@ uv run --locked quant schema scope --json
 
 有效目标等于已覆盖、待算和阻塞之和。覆盖率为已覆盖除以有效目标。分母为零时返回 null。指定研究内有检查点但全局映射缺失时，另计 `unverified`，仍按待算或阻塞计数。没有可解析的本地快照时，新计划无法固定身份，会直接返回错误。预览不下载行情、不计算信号、不回测、不封存。实际执行前仍需重新检查数据和保护范围。
 
-`budget_cap` 结合 `max_new`、`family_limits` 和 `max_bytes` 推算。字节估算只按每四根开发段 K 线一个信号字节计算，不含报告、索引或任务文件。时间和并发参数 `max_seconds`、`workers` 仅随请求保存，暂无执行限额保证。预览的 `remaining` 只表示预算内全部成功后仍待算的数量。
+`budget_cap` 结合 `max_new`、`family_limits` 和 `max_bytes` 推算。字节估算只按每四根开发段 K 线一个信号字节计算，不含报告、索引或任务文件。预览只保存时间和并发参数 `max_seconds`、`workers`。补全执行器的批次时间检查、并发上限与磁盘限制见[补全指南](p6f04-fill.md)。预览的 `remaining` 只表示预算内全部成功后仍待算的数量。
 
 ## API 与数据维护
 

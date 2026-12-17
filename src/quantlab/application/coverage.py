@@ -12,7 +12,7 @@ from quantlab.data.service import shift, window
 from quantlab.domain.mapping import ENGINE, describe, evaluation_context, family_id, identify
 from quantlab.domain.scope import Scope
 from quantlab.domain.search import SearchPlan, digest
-from quantlab.infrastructure.exposure import history
+from quantlab.infrastructure.exposure import protected_ranges
 from quantlab.infrastructure.maintenance import reader
 from quantlab.infrastructure.mapping import MappingStore
 from quantlab.infrastructure.search_store import SearchStore
@@ -126,11 +126,7 @@ def check_input(root, market, plan, periods):
 
 def protections(root, markets):
     symbol = markets[0]["symbol"]
-    ranges = [
-        (a, b)
-        for _, phase, m, a, b in history(root)
-        if phase in {"sealed", "reserved", "external"} and m["symbol"] == symbol
-    ]
+    ranges = list(protected_ranges(root, symbol))
     ranges.extend((m["test_start"], m["end_exclusive"]) for m in markets)
     merged = []
     for start, stop in sorted(ranges):
@@ -173,20 +169,16 @@ def legacy(root, study):
         }
 
 
-def preview(root, spec, *, progress=None, stop=None, write=None):
+def warmup_start(market, period):
+    start = market["start"]
+    return shift(bounds(start, start, period)[0], period, -WARMUP)
+
+
+def normalize(spec, tick=lambda *args: None):
+    """Build only the strategy and window dimensions, never their Cartesian product."""
     plan = SearchPlan.model_validate(spec["plan"])
     options = spec["options"]
     axes = options["axes"]
-    last_update = monotonic()
-
-    def tick(stage, current, total, unique):
-        nonlocal last_update
-        if stop and stop():
-            raise InterruptedError("预览已取消")
-        if progress and (monotonic() - last_update >= 0.25 or current == total):
-            progress(dict(phase=stage, current=current, total=total, unique=unique))
-            last_update = monotonic()
-
     candidates, higher = plan.candidates()
     markets = []
     for market in windows(plan, spec["market"], options):
@@ -214,8 +206,26 @@ def preview(root, spec, *, progress=None, stop=None, write=None):
         tick("normalize", i, len(candidates), len(strategies))
     if not strategies:
         raise ValueError("所选范围内没有匹配的策略，请检查计划和家族 ID")
-    unique = len(strategies) * len(markets)
     scope_id = digest(["preview.v1", context, markets, sorted(strategies)])
+    return scope_id, markets, strategies, higher, context
+
+
+def preview(root, spec, *, progress=None, stop=None, write=None, normalized=None):
+    plan = SearchPlan.model_validate(spec["plan"])
+    options = spec["options"]
+    axes = options["axes"]
+    last_update = monotonic()
+
+    def tick(stage, current, total, unique):
+        nonlocal last_update
+        if stop and stop():
+            raise InterruptedError("预览已取消")
+        if progress and (monotonic() - last_update >= 0.25 or current == total):
+            progress(dict(phase=stage, current=current, total=total, unique=unique))
+            last_update = monotonic()
+
+    scope_id, markets, strategies, higher, context = normalized or normalize(spec, tick)
+    unique = len(strategies) * len(markets)
     guards = protections(root, markets)
     pending = legacy(root, options["study"])
     store = MappingStore(root)
@@ -230,10 +240,7 @@ def preview(root, spec, *, progress=None, stop=None, write=None):
         for m in markets:
             problem, errors = check_input(root, m, plan, higher)
             ctx = {**context, "market": m}
-            warm = {
-                tf: shift(bounds(m["start"], m["start"], tf)[0], tf, -WARMUP)
-                for tf in [*higher, m["interval"]]
-            }
+            warm = {tf: warmup_start(m, tf) for tf in [*higher, m["interval"]]}
             protected = {
                 tf
                 for tf, begin in warm.items()

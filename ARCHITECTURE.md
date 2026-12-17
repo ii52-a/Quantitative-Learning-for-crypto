@@ -62,3 +62,9 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 `infrastructure/atlas.py` 从同一 SQLite 读事务增量导出窗口、策略、执行配置和评估。原子发布的 Parquet 清单供 `application/atlas.py` 用 DuckDB 查询。明细和别名仍查 SQLite。浏览缓存可重建，搜索和补全预览均不据此跳过候选。
 
 `domain/scope.py` 定义有限范围。`application/coverage.py` 固定本地行情、因子和计划，复用策略身份与评估上下文，检查预热和留出区间，按精确评估 ID 分批查询主库。CLI 可流式输出，Web 由 JobManager 启动可取消的进程，将逐条结果保存在任务目录。行为和限制见 [映射库指南](docs/p6f04-mapping.md)。
+
+## P6F04.5.1–.2 有限范围补全
+
+`application/fill.py` 与预览共用规范化范围，在一次运行中按窗口、家族、策略位置分片。普通搜索与补全通过 `application/search.py` 的 `development_report` 共用开发段信号和分折计算。补全协调进程按顺序取得 `MappingStore` 的锁，在区间登记锁内复核留出、预占预算和登记占用。计算在事务外进行，子进程无写入权。
+
+`infrastructure/fills.py` 管理工作区的 `fills.sqlite3`。主库在第一次补全写入时增加可选的 `evaluation_receipts` 表，沿用 v2 评估身份和普通搜索读写契约。每次首次写入与凭据原子提交，账本按领取令牌结算。恢复时先在评估锁内对账，再重新检查全局缺口。备份和恢复要求见[补全指南](docs/p6f04-fill.md)。

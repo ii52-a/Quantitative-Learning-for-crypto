@@ -12,7 +12,7 @@ from quantlab.data.service import resolve, window
 from quantlab.domain.mapping import describe
 from quantlab.domain.search import Costs, SearchPlan, digest
 from quantlab.infrastructure.activity import Run
-from quantlab.infrastructure.exposure import overlaps, registry_lock
+from quantlab.infrastructure.exposure import check_fill_overlap, overlaps, registry_lock
 from quantlab.infrastructure.mapping import MappingStore
 from quantlab.infrastructure.search_store import SearchStore
 
@@ -149,23 +149,29 @@ def evaluate_worker(batch):
         return [evaluate_one(_worker, key, indices, db) for key, indices in batch]
 
 
+def development_report(evaluator, strategy):
+    """Shared signal encoding and development folds for normal searches and gap fills."""
+    import numpy as np
+
+    events = evaluator.signals.events(strategy)
+    folds = evaluator.fold_results(events)
+    bits = np.packbits(np.stack([events > 0, events < 0], axis=1)).tobytes()
+    return folds, bits
+
+
 def evaluate_one(evaluator, key, indices, db):
     params, strategy = evaluator.plan.expand(indices)
     mapping = describe(evaluator.plan, evaluator.market, strategy, WARMUP)
 
     def compute():
-        nonlocal events
-        events = evaluator.signals.events(strategy)
-        return evaluator.fold_results(events)
+        nonlocal bits
+        folds, bits = development_report(evaluator, strategy)
+        return folds
 
-    def signature():
-        import numpy as np
-
-        # Two bits per development candle, keeping long and exit signals distinct.
-        return np.packbits(np.stack([events > 0, events < 0], axis=1)).tobytes()
-
-    events = None
-    folds, report_id, reused = evaluator.mapping.resolve(db, mapping, compute, signature=signature)
+    bits = None
+    folds, report_id, reused = evaluator.mapping.resolve(
+        db, mapping, compute, signature=lambda: bits
+    )
     return (
         key,
         params,
@@ -293,6 +299,7 @@ def run(
                 created_via=channel,
             )
             with registry_lock(root):
+                check_fill_overlap(root, market)
                 store.save(meta)
             records = []
         run.pin(

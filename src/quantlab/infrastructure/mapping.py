@@ -94,9 +94,12 @@ class MappingStore:
                 tmp.unlink(missing_ok=True)
             return {**result, "restored": str(self.path)}
 
-    def resolve(self, db, mapping, calculate, *, signature=None):
+    def key_lock(self, key):
+        return FileLock(self.locks / (key[:2] + ".lock"), timeout=300)
+
+    def resolve(self, db, mapping, calculate, *, signature=None, receipt=None, lock=None):
         key = mapping.evaluation_id
-        with FileLock(self.locks / (key[:2] + ".lock"), timeout=300):
+        with lock or self.key_lock(key):
             saved = load_evaluation(db, key)
             if saved:
                 return saved["folds"], saved["report_id"], True
@@ -110,6 +113,15 @@ class MappingStore:
                     db.execute(
                         "INSERT INTO signals VALUES(?,?,?)", (eid, bits, sha256(bits).digest())
                     )
+                if receipt is not None:
+                    db.execute("""CREATE TABLE IF NOT EXISTS evaluation_receipts(
+                        evaluation_id INTEGER PRIMARY KEY REFERENCES evaluations,
+                        run_id TEXT NOT NULL, token INTEGER NOT NULL, written_ms INTEGER NOT NULL
+                    )""")
+                    db.execute(
+                        "CREATE INDEX IF NOT EXISTS receipt_owner ON evaluation_receipts(run_id)"
+                    )
+                    db.execute("INSERT INTO evaluation_receipts VALUES(?,?,?,?)", (eid, *receipt))
             return folds, report_id, False
 
     def known(self, keys):

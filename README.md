@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P6F04.5.1–.2 · 范围保存与自动补全](docs/p6f04-fill.md)**　用 `quant mapping plan --study NAME --save --json` 保存范围，再用 `quant mapping fill --scope SAVED_ID --max-new 100 --jsonl` 按新增评估预算补缺。支持网格、轮转和低覆盖优先，可按运行 ID 查询和续跑。
+
 **[P6F04.3–.4 · 映射库与缺口预览](docs/p6f04-mapping.md)**　在「映射库」按时间和策略家族浏览开发段评估，或按两个参数查看[覆盖热力图](docs/screenshots/coverage.png)。Agent 可用 `quant mapping plan --study NAME --json` 核对全局缺口。预览不会下载数据、回测或封存研究。
 
 **[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
@@ -26,9 +28,9 @@ CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线
 
 ## 下一阶段
 
-[F04.5–.6](docs/p6f04.md) 计划实现预算内分片补全、恢复与验收。P7 继续暂停。
+[F04.5.3–.6](docs/p6f04.md) 继续完善 Agent 任务控制、资源管理、网页补全任务与并发验收。P7/P8 在独立分支推进。
 
-[P7 · Agent 历史行情动态模拟需求](docs/phase7.md)（待实施）规划由大模型逐轮选择交易动作和下一次观察时间，订单或风险事件触发时提前交还决策权，并支持跨端接续和逐笔复盘。
+[P7 · Agent 历史行情动态模拟需求](docs/phase7.md)（独立分支）由大模型逐轮选择交易动作和下一次观察时间，订单或风险事件触发时提前交还决策权，并支持跨端接续和逐笔复盘。
 
 ## 快速开始
 

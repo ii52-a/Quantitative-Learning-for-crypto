@@ -171,6 +171,7 @@ def plan(
     stop: Annotated[str | None, typer.Option("--to")] = None,
     step_bars: int | None = None,
     max_new: int | None = None,
+    save: bool = False,
     jsonl: bool = False,
     json_output: Compact = False,
 ):
@@ -193,4 +194,64 @@ def plan(
     result = preview(
         root, spec, write=(lambda item: emit({"type": "target", **item}, True)) if jsonl else None
     )
+    if save:
+        from quantlab.infrastructure.fills import FillStore
+
+        with FillStore(root).session() as ledger:
+            result["saved_id"] = ledger.save(spec, result)
     emit({"type": "summary", **result} if jsonl else result, json_output or jsonl)
+
+
+def execute_fill(action, jsonl, compact, *args, **kwargs):
+    if jsonl and compact:
+        raise ValueError("Choose only one output mode")
+    callback = (lambda row: emit(row, True)) if jsonl else None
+    result = action(workspace(), *args, **kwargs, on_event=callback)
+    emit({"type": "summary", **result} if jsonl else result, compact or jsonl)
+
+
+@mapping.command("fill")
+def fill_scope(
+    scope: Annotated[str, typer.Option(help="Saved scope_id or exact saved_id")],
+    max_new: Annotated[int, typer.Option(min=0, max=1000000)],
+    workers: Annotated[int | None, typer.Option(min=1, max=4)] = None,
+    mode: str = "grid",
+    request_key: str | None = None,
+    jsonl: bool = False,
+    json_output: Compact = False,
+):
+    """Compute only missing development evaluations. Use grid, round-robin or least-covered."""
+    from quantlab.application.fill import fill
+
+    execute_fill(
+        fill,
+        jsonl,
+        json_output,
+        scope,
+        max_new=max_new,
+        workers=workers,
+        mode=mode,
+        request_key=request_key,
+    )
+
+
+@mapping.command("resume")
+def resume_fill(
+    run_id: str,
+    max_new: Annotated[int | None, typer.Option(min=0, max=1000000)] = None,
+    jsonl: bool = False,
+    json_output: Compact = False,
+):
+    """Reconcile first writes and resume with a cumulative new-evaluation budget."""
+    from quantlab.application.fill import resume
+
+    execute_fill(resume, jsonl, json_output, run_id, max_new=max_new)
+
+
+@mapping.command("status")
+def fill_status(run_id: str, json_output: Compact = False):
+    """Read a fill run and its last exact coverage summary."""
+    from quantlab.infrastructure.fills import FillStore
+
+    with FillStore(workspace()).session() as ledger:
+        emit(ledger.status(run_id), json_output)

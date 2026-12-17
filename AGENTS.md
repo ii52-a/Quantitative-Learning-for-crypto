@@ -20,6 +20,8 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 用 `quant mapping browse --view stats --json` 查看已有评估。用 `quant schema scope --json` 检查范围，用 `quant mapping plan --study NAME --json` 查看固定研究的全局覆盖，用 `--jsonl` 获取逐项结果并核验最后的 summary。区分待算、阻塞与受保护目标。预览不会执行补全。详见 [F04.3–.4](docs/p6f04-mapping.md)。
 
+需要执行补全时，在预览中加 `--save` 并记录 `saved_id`。用 `quant mapping fill --scope SAVED_ID --max-new N --request-key KEY --jsonl` 启动，保存首行的 run_id。重发同一请求使用原键。用 `quant mapping status RUN_ID --json` 核对状态，`quant mapping resume RUN_ID --max-new N --jsonl` 按累计新增预算续跑。先检查保护区、数据和已有预算，不要把普通搜索预算与补全次数相加。详见 [补全指南](docs/p6f04-fill.md)。
+
 ## Phase 2.1 行情
 
 - 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。
