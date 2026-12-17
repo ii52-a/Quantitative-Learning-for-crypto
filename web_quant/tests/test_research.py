@@ -436,3 +436,59 @@ def test_p6_development_and_sealed_market(web):
         )
         == receipt
     )
+
+
+def test_chart_preview_pinning_and_quality(web):
+    url = "/api/research"
+    before = web.get(url + "/markets").json()
+    demo = web.get(url + "/candles?period=15m&limit=6").json()
+    assert demo["synthetic"] and not demo["version"]
+    assert web.get(url + "/markets").json() == before
+    saved = web.post(url + "/markets/sample").json()
+    assert saved["synthetic"] and saved["dataset"] == "web-demo"
+    assert saved["version"] == web.post(url + "/markets/sample").json()["version"]
+    params = {"dataset": saved["dataset"], "version": saved["version"], "period": "15m"}
+    result = web.get(url + "/candles", params={**params, "limit": 6}).json()
+    assert len(result["bars"]) == 6
+    for bar, expected in zip(result["bars"], demo["bars"], strict=True):
+        assert bar == pytest.approx(expected, rel=1e-12)
+    quality = web.get(url + "/markets/quality", params=params).json()
+    assert quality["valid"] and quality["rows"] == 3360
+    assert web.get(url + "/candles?dataset=demo&period=1m").status_code == 422
+    assert web.get(url + "/candles?period=1m&limit=2001").status_code == 422
+    assert web.get(url + "/candles", params={**params, "version": "0" * 64}).status_code == 404
+
+
+def test_fixed_snapshot_backtest_and_trade_markers(web):
+    dataset = web.get("/api/research/markets").json()[0]
+    ref = {"dataset": "demo", "version": dataset["version"]}
+    response = web.post(
+        "/api/jobs",
+        json={"kind": "backtest", "config": {"snapshot": ref, "interval": "1min", "data_num": 500}},
+    )
+    result = complete(web, response)
+    assert result["snapshot"] == {**ref, "source": "sample", "synthetic": True}
+    assert len(result["chart"]["bars"]) == 850
+    assert len(result["chart"]["markers"]) == result["fills"] > 0
+    assert result["chart"]["bars"][-1]["open_time"] == dataset["intervals"]["1m"]["last"]
+
+
+def test_market_upload_rejects_replacement_and_reports_gaps(web):
+    url = "/api/research/markets"
+    data = {
+        "dataset": "upload",
+        "period": "1m",
+        "symbol": "ETHUSDT",
+        "synthetic": True,
+        "csv": "open_time,open,high,low,close,volume\n"
+        "1735689600000,100,125,90,120,17\n1735689720000,120,130,110,125,11\n",
+    }
+    res = web.post(url + "/import", json=data)
+    assert res.status_code == 201, res.text
+    saved = res.json()
+    assert saved["source"] == "csv" and saved["synthetic"]
+    params = dict(dataset="upload", version=saved["version"], period="1m")
+    assert web.get(url + "/quality", params=params).json()["gap_count"] == 1
+    assert web.post(url + "/import", json=data).status_code == 422
+    assert web.post(url + "/import", json={**data, "csv": "wrong"}).status_code == 422
+    assert web.post(url + "/import", json={**data, "dataset": "../bad"}).status_code == 422

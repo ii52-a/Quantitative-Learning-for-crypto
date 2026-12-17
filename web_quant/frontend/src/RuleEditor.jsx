@@ -36,7 +36,11 @@ const intervals = [
   "1mo",
 ];
 const scalar = (s) => (s.trim() && Number.isFinite(Number(s)) ? Number(s) : s);
-const leaf = () => ({ op: "gt", left: { indicator: "close" }, right: { indicator: "ema", period: 20 } });
+const leaf = () => ({
+  op: "gt",
+  left: { indicator: "close" },
+  right: { indicator: "ema", period: 20 },
+});
 const numericPeriod = (name) =>
   ["ema", "rsi", "atr", "bb_lower", "bb_middle", "bb_upper"].includes(name);
 
@@ -53,7 +57,11 @@ function Field({ name, value, change, choices }) {
           ))}
         </select>
       ) : (
-        <input aria-label={name} value={value ?? ""} onChange={(e) => change(scalar(e.target.value))} />
+        <input
+          aria-label={name}
+          value={value ?? ""}
+          onChange={(e) => change(scalar(e.target.value))}
+        />
       )}
     </label>
   );
@@ -96,7 +104,11 @@ function Operand({ side, value, change }) {
             change={(interval) => change({ ...value, interval: interval || undefined })}
           />
           {numericPeriod(name) && (
-            <Field name="长度" value={value.period} change={(period) => change({ ...value, period })} />
+            <Field
+              name="长度"
+              value={value.period}
+              change={(period) => change({ ...value, period })}
+            />
           )}
           {["bb_upper", "bb_lower"].includes(name) && (
             <Field
@@ -146,10 +158,16 @@ function Rule({ node, change, remove }) {
           change={switchOp}
         />
         {node?.op === "vote" && (
-          <Field name="至少" value={node.minimum} change={(minimum) => change({ ...node, minimum })} />
+          <Field
+            name="至少"
+            value={node.minimum}
+            change={(minimum) => change({ ...node, minimum })}
+          />
         )}
         {grouped && node.op !== "not" && (
-          <button onClick={() => change({ ...node, rules: [...node.rules, leaf()] })}>+ 条件</button>
+          <button onClick={() => change({ ...node, rules: [...node.rules, leaf()] })}>
+            + 条件
+          </button>
         )}
         {grouped && node.rules.length === 1 && (
           <button onClick={() => change(node.rules[0])}>取消分组</button>
@@ -171,7 +189,9 @@ function Rule({ node, change, remove }) {
                       ...node,
                       rules: node.rules.filter((_, j) => i !== j),
                       minimum:
-                        node.op === "vote" ? Math.min(node.minimum, node.rules.length - 1) : undefined,
+                        node.op === "vote"
+                          ? Math.min(node.minimum, node.rules.length - 1)
+                          : undefined,
                     })
                 : null
             }
@@ -228,70 +248,91 @@ export function RuleEditor({ plan, change, axisValidity }) {
     return <span>请在 JSON 中补齐策略、行情和搜索设置。</span>;
   return (
     <>
-      <div className="rule-line">
-        <label className="grow">
-          研究 ID
+      <div className="run-plan">
+        <div className="rule-line">
+          <label className="grow">
+            研究 ID
+            <input
+              aria-label="研究 ID"
+              value={plan.study_id ?? ""}
+              onChange={(e) => change({ study_id: e.target.value })}
+            />
+          </label>
+          <Field
+            name="主周期"
+            value={plan.market.interval || "1m"}
+            choices={Object.fromEntries(intervals.map((t) => [t, t]))}
+            change={(interval) => change({ market: { ...plan.market, interval } })}
+          />
+        </div>
+        <label>
+          假设
           <input
-            aria-label="研究 ID"
-            value={plan.study_id ?? ""}
-            onChange={(e) => change({ study_id: e.target.value })}
+            value={plan.hypothesis ?? ""}
+            onChange={(e) => change({ hypothesis: e.target.value })}
           />
         </label>
-        <Field
-          name="主周期"
-          value={plan.market.interval || "1m"}
-          choices={Object.fromEntries(intervals.map((t) => [t, t]))}
-          change={(interval) => change({ market: { ...plan.market, interval } })}
-        />
-      </div>
-      <label>
-        假设
-        <input value={plan.hypothesis ?? ""} onChange={(e) => change({ hypothesis: e.target.value })} />
-      </label>
-      <div className="rule-line">
-        <Field
-          name="方法"
-          choices={{ grid: "网格", random: "随机", tpe: "Optuna TPE" }}
-          value={plan.method ?? "grid"}
-          change={(method) => change({ method })}
-        />
-        <Field name="预算" value={plan.budget ?? 20} change={(budget) => change({ budget })} />
-        <Field name="种子" value={plan.seed ?? 42} change={(seed) => change({ seed })} />
-        <Field
-          name="最低笔数 / 折"
-          value={plan.min_trades ?? 1}
-          change={(min_trades) => change({ min_trades })}
-        />
+        <div className="rule-line">
+          <Field
+            name="方法"
+            choices={{ grid: "网格", random: "随机", tpe: "Optuna TPE" }}
+            value={plan.method ?? "grid"}
+            change={(method) => change({ method })}
+          />
+          <Field name="预算" value={plan.budget ?? 20} change={(budget) => change({ budget })} />
+          <Field name="种子" value={plan.seed ?? 42} change={(seed) => change({ seed })} />
+          <Field
+            name="最低笔数 / 折"
+            value={plan.min_trades ?? 1}
+            change={(min_trades) => change({ min_trades })}
+          />
+        </div>
       </div>
       <details>
         <summary>样本划分与交易成本</summary>
         <div className="rule-line">
-          {Object.entries({ train: 1000, validation: 500, folds: 2, test: 500 }).map(([key, def]) => (
-            <Field
-              key={key}
-              name={key}
-              value={split[key] ?? def}
-              change={(v) => change({ split: { ...split, [key]: v } })}
-            />
-          ))}
+          {Object.entries({ train: 1000, validation: 500, folds: 2, test: 500 }).map(
+            ([key, def]) => (
+              <Field
+                key={key}
+                name={
+                  {
+                    train: "训练根数",
+                    validation: "验证根数",
+                    folds: "滚动折数",
+                    test: "测试根数",
+                  }[key]
+                }
+                value={split[key] ?? def}
+                change={(v) => change({ split: { ...split, [key]: v } })}
+              />
+            ),
+          )}
           {Object.entries({ leverage: 1, fee_rate: 0.0004, slippage_bps: 2 }).map(([key, def]) => (
             <Field
               key={key}
-              name={key}
+              name={{ leverage: "杠杆倍数", fee_rate: "单边费率", slippage_bps: "滑点 bps" }[key]}
               value={costs[key] ?? def}
               change={(v) => change({ costs: { ...costs, [key]: v } })}
             />
           ))}
         </div>
       </details>
-      {["entry", "exit"].map((key, i) => (
-        <div key={key}>
-          <strong>{i ? "退出" : "入场"}</strong>
-          <Rule node={strategy[key]} change={(v) => change({ strategy: { ...strategy, [key]: v } })} />
-        </div>
-      ))}
+      <div className="rule-pair">
+        {["entry", "exit"].map((key, i) => (
+          <div key={key}>
+            <h3>{i ? "退出条件" : "入场条件"}</h3>
+            <Rule
+              node={strategy[key]}
+              change={(v) => change({ strategy: { ...strategy, [key]: v } })}
+            />
+          </div>
+        ))}
+      </div>
       <strong>参数空间</strong>
-      <span className="muted">在条件中填写 $变量名，取值为 JSON 数组。分支可使用完整条件对象。</span>
+      <span className="muted">
+        在条件中填写 $变量名，取值为 JSON 数组。分支可使用完整条件对象。
+      </span>
       {Object.entries(space).map(([name, values]) => (
         <Axis
           key={name}

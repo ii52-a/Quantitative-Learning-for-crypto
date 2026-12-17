@@ -1,19 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import { AreaSeries, ColorType, createChart } from "lightweight-charts";
 
-export default function Chart({
-  points = [],
-  identity,
-  height = 340,
-  negative = false,
-}) {
+export default function Chart({ points = [], identity, height = 340, negative = false }) {
   const element = useRef(null);
   const state = useRef(null);
   useEffect(() => {
     const chart = createChart(element.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#15191f" },
+        background: { type: ColorType.Solid, color: "#131a27" },
         textColor: "#89939e",
         fontFamily: "Inter, Microsoft YaHei, sans-serif",
         attributionLogo: true,
@@ -54,9 +49,9 @@ export default function Chart({
       },
     });
     const series = chart.addSeries(AreaSeries, {
-      lineColor: negative ? "#ed8f82" : "#a4df95",
-      topColor: negative ? "#ed8f8228" : "#a4df952c",
-      bottomColor: "#15191f00",
+      lineColor: negative ? "#ed8f82" : "#839bff",
+      topColor: negative ? "#ed8f8228" : "#839bff2c",
+      bottomColor: "#131a2700",
       lineWidth: 2,
     });
     state.current = { chart, series, points: [], fitted: false };
@@ -69,9 +64,12 @@ export default function Chart({
     if (!state.current) return;
     const current = state.current;
     const old = current.points;
-    const ordered = points.filter(
-      (item) => Number.isFinite(item.time) && Number.isFinite(item.value),
-    );
+    // Some ledgers mark both the last candle and its settlement at the same instant.
+    const byTime = new Map();
+    for (const { time, value } of points) {
+      if (Number.isFinite(time) && Number.isFinite(value)) byTime.set(time, { time, value });
+    }
+    const ordered = Array.from(byTime.values()).sort((a, b) => a.time - b.time);
     const prefixMatches =
       old.length > 0 &&
       ordered.length >= old.length &&
@@ -79,13 +77,10 @@ export default function Chart({
         .slice(0, -1)
         .every(
           (point, index) =>
-            point.time === ordered[index].time &&
-            point.value === ordered[index].value,
+            point.time === ordered[index].time && point.value === ordered[index].value,
         );
     if (prefixMatches)
-      ordered
-        .slice(old.length - 1)
-        .forEach((point) => current.series.update(point));
+      ordered.slice(old.length - 1).forEach((point) => current.series.update(point));
     else current.series.setData(ordered);
     current.points = ordered;
     if (!current.fitted && ordered.length > 1) {
@@ -96,9 +91,7 @@ export default function Chart({
   return (
     <div className="chart-wrap" style={{ height }}>
       <div ref={element} className="chart" />
-      {points.length === 0 && (
-        <div className="chart-empty">运行任务后显示权益曲线</div>
-      )}
+      {points.length === 0 && <div className="chart-empty">运行任务后显示权益曲线</div>}
     </div>
   );
 }

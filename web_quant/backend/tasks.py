@@ -24,7 +24,7 @@ from Strategy.parameter_optimizer import (
 )
 from Strategy.templates import STRATEGY_REGISTRY
 from web_quant.backend.common import atomic_json, clean, curve_points
-from web_quant.backend.models import BacktestInput, OptimizationInput
+from web_quant.backend.models import OptimizationInput, WebBacktest
 
 
 class PipeEvents:
@@ -53,6 +53,49 @@ def snapshot_data(snapshot):
     return result
 
 
+def pinned_bars(settings):
+    """Use the selected offline snapshot exclusively, including the warm-up."""
+    from Data.data_service import INTERVAL_MAP
+    from quantlab.data.bars import gaps
+    from quantlab.data.catalog import Snapshot
+    from quantlab.infrastructure.settings import workspace
+
+    ref = settings.snapshot
+    snap = Snapshot(workspace(), ref.dataset, ref.version)
+    if snap.meta["symbol"] != settings.symbol:
+        raise ValueError("交易对与固定快照不一致")
+    count = settings.data_num + 350
+    bars = snap.query(INTERVAL_MAP[settings.interval], limit=count)
+    if bars.height < count or not gaps(bars).is_empty():
+        raise ValueError(f"固定快照需要连续 {count} 根 K 线（含 350 根预热）")
+    frame = pd.DataFrame(bars.to_dicts())
+    frame.index = pd.to_datetime(frame.pop("open_time"), unit="ms", utc=True)
+    frame.attrs["snapshot"] = {
+        **ref.model_dump(),
+        "source": snap.meta["source"],
+        "synthetic": snap.meta["synthetic"],
+    }
+    return frame
+
+
+def chart_window(data, trades):
+    """Bound browser payload and show only fills in the displayed time window."""
+    window = data.tail(1000)
+    bars = [
+        {
+            "open_time": int(pd.Timestamp(t).timestamp() * 1000),
+            **dict(zip(("open", "high", "low", "close", "volume"), values, strict=True)),
+        }
+        for t, *values in window[["open", "high", "low", "close", "volume"]].itertuples(name=None)
+    ]
+    markers = []
+    for trade in trades:
+        stamp = int(pd.Timestamp(trade.timestamp).timestamp() * 1000)
+        if bars and bars[0]["open_time"] <= stamp <= bars[-1]["open_time"]:
+            markers.append({"time": stamp // 1000, "side": trade.side, "price": trade.price})
+    return {"bars": bars, "markers": markers}
+
+
 def store_backtest(directory, data, result, config, strategy_params):
     directory = Path(directory)
     with (directory / "artifact.pkl").open("wb") as stream:
@@ -63,6 +106,8 @@ def store_backtest(directory, data, result, config, strategy_params):
         "fees": sum(fill.commission for fill in result.trades),
         "fills": len(result.trades),
         "bars": len(data),
+        "chart": chart_window(data, result.trades),
+        "snapshot": data.attrs.get("snapshot"),
         "equity": curve_points(result.equity_curve),
         "drawdown": curve_points(result.drawdown_curve),
         "configuration": asdict(config),
@@ -286,13 +331,16 @@ def run_research(kind, spec, directory, emit, stop):
                 ),
             )
         else:
-            settings = BacktestInput.model_validate(spec)
+            settings = WebBacktest.model_validate(spec)
             config, params = settings.backtest_config(), settings.strategy_params
             strategy_class = STRATEGY_REGISTRY[settings.strategy]
             emit("log", f"读取 {config.symbol} {config.interval} 行情…")
-            data = service.get_backtest_data(
-                settings.symbol, settings.interval, settings.data_num, should_stop=stop.is_set
-            )
+            if settings.snapshot:
+                data = pinned_bars(settings)
+            else:
+                data = service.get_backtest_data(
+                    settings.symbol, settings.interval, settings.data_num, should_stop=stop.is_set
+                )
         if data.empty:
             raise ValueError("没有可用行情")
         if data.attrs.get("data_warning"):

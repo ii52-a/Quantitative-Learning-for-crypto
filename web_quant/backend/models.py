@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from core.config import BacktestConfig
 from Data.data_service import INTERVAL_MAP, SECOND_INTERVAL_TO_SECONDS
+from quantlab.domain.market import DatasetName, Version
 from Strategy.templates import STRATEGY_REGISTRY
 
 
@@ -42,6 +43,16 @@ class BacktestInput(BaseModel):
         names = BacktestConfig.__dataclass_fields__
         values = {key: value for key, value in self.model_dump().items() if key in names}
         return BacktestConfig(**values, data_limit=self.data_num)
+
+
+class PinnedMarket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dataset: DatasetName
+    version: Version
+
+
+class WebBacktest(BacktestInput):
+    snapshot: PinnedMarket | None = None
 
 
 class OptimizationInput(BacktestInput):

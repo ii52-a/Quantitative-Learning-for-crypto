@@ -241,7 +241,9 @@ class Writer(Snapshot):
         return {**self.describe(), "changed_base_partitions": len(changes)}
 
 
-def ingest(root, name, symbol, source, frame, *, base="1m", periods=(), synthetic=False):
+def ingest(
+    root, name, symbol, source, frame, *, base="1m", periods=(), synthetic=False, create_only=False
+):
     base = interval(base)
     if not re.fullmatch("[A-Z0-9_]{2,32}", symbol):
         raise ValueError("Expected uppercase exchange symbol")
@@ -260,11 +262,13 @@ def ingest(root, name, symbol, source, frame, *, base="1m", periods=(), syntheti
             source, "unspecified"
         ),
     }
-    return write(root, name, periods, meta, frame)
+    return write(root, name, periods, meta, frame, create_only=create_only)
 
 
-def write(root, name, periods, metadata=None, frame=None):
+def write(root, name, periods, metadata=None, frame=None, *, create_only=False):
     path = dataset_path(root, name)
     path.mkdir(parents=True, exist_ok=True)
     with FileLock(path / ".write.lock", timeout=30):
+        if create_only and (path / "HEAD").exists():
+            raise ValueError("该数据集已存在，请使用新名称")
         return Writer(root, name, metadata).publish(periods, frame)

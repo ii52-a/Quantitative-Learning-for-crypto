@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+[P6.5 研究工作台](docs/phase6.5.md) 支持网页导入行情、检查缺口、创建策略版本、固定快照回测与候选对比。查看 [界面截图](docs/screenshots/overview.png) 和 [启动方法](web_quant/README.md)。
+
 [P6 性能与鲁棒性](docs/phase6.md) 支持逐笔性能对照、Pareto 排名、参数邻域与费用冲击、留出区间复用审计和跨市场独立验证。参阅 [基准实测](benchmarks/baselines/p6.cpu.json) 和 [压力情景配置](configs/robustness.yaml)。
 
 P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候选对比、固定版本回放和封存。参阅 [Web 启动与使用](web_quant/README.md)、[P5 跨端实验](docs/phase5.md) 和 [旧库迁移与回滚](docs/migration-p5.md)。

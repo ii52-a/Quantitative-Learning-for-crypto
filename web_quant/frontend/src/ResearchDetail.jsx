@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { api, numberText as num } from "./api";
 
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
-const colors = ["#b0e69f", "#83b9ff"];
+const colors = ["#47dcbc", "#94a9ff"];
 const letters = ["A", "B"];
 const format = (value) => JSON.stringify(value, null, 2);
 
@@ -181,7 +181,10 @@ export function Replay({ paths, folds = 0 }) {
               前一根
             </button>
             <code>{utc(first.times[cursor])}</code>
-            <button disabled={cursor === first.times.length - 1} onClick={() => setCursor(cursor + 1)}>
+            <button
+              disabled={cursor === first.times.length - 1}
+              onClick={() => setCursor(cursor + 1)}
+            >
               后一根
             </button>
           </div>
@@ -255,9 +258,12 @@ function Heatmap({ report }) {
     const ctrl = new AbortController();
     setRows([]);
     setError("");
-    api("/research/searches/" + report.plan.study_id + "/heatmap?" + new URLSearchParams({ x, y }), {
-      signal: ctrl.signal,
-    })
+    api(
+      "/research/searches/" + report.plan.study_id + "/heatmap?" + new URLSearchParams({ x, y }),
+      {
+        signal: ctrl.signal,
+      },
+    )
       .then((r) => {
         if (!ctrl.signal.aborted) setRows(r);
       })
@@ -358,6 +364,8 @@ function Heatmap({ report }) {
 }
 
 export function SearchDetail({
+  validating,
+  go,
   report,
   copy,
   submit,
@@ -408,180 +416,248 @@ export function SearchDetail({
           {market.source} · {market.synthetic ? "合成" : "历史"} · {market.symbol} ·{" "}
           {[market.interval, ...market.higher].join(" / ")}
         </span>
-        <code>
-          {market.dataset} · {market.version}
-        </code>
         <span>
-          UTC {utc(market.start)} 至 {utc(market.end_exclusive)}（不含）
-        </span>
-        <span>
-          预热 300 · 训练 {train} · 验证 {validation} × {folds} · 测试 {test}（自{" "}
-          {utc(market.test_start)}）
-        </span>
-        <span>
-          杠杆 {leverage}× · 费率 {num(fee_rate * 100, 4)}% · 滑点 {slippage_bps} bps
-        </span>
-        <span>
-          {plan.method} · 种子 {plan.seed} · 已完成 {completed} / {Math.min(plan.budget, unique)} · 请求{" "}
-          {plan.budget} · 去重后 {unique}
+          {plan.method} · {completed} / {Math.min(plan.budget, unique)} 个候选 ·{" "}
+          {final ? "已封存" : "未封存"}
         </span>
         <progress value={completed} max={Math.min(plan.budget, unique)} />
+        <details>
+          <summary>样本、版本与交易成本</summary>
+          <div className="study-section">
+            <code>
+              {market.dataset} · {market.version}
+            </code>
+            <span>
+              UTC {utc(market.start)} 至 {utc(market.end_exclusive)}（不含）
+            </span>
+            <span>
+              预热 300 · 训练 {train} · 验证 {validation} × {folds} · 测试 {test}（自{" "}
+              {utc(market.test_start)}）
+            </span>
+            <span>
+              杠杆 {leverage}× · 费率 {num(fee_rate * 100, 4)}% · 滑点 {slippage_bps} bps
+            </span>
+            <span>
+              {plan.method} · 种子 {plan.seed} · 已完成 {completed} /{" "}
+              {Math.min(plan.budget, unique)} · 请求 {plan.budget} · 去重后 {unique}
+            </span>
+          </div>
+        </details>
       </div>
-      {!final && completed < unique && (
-        <div className="rule-line">
-          <label>
-            累计预算
-            <input
-              type="number"
-              min={completed + 1}
-              max={unique}
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-            />
-          </label>
-          <button
-            disabled={busy || budget <= completed || budget > unique}
-            onClick={() => submit(base + "/resume", { budget: Number(budget) })}
-          >
-            续跑
-          </button>
-        </div>
-      )}
       <div className="rule-line">
-        <button
-          aria-pressed={!history}
-          onClick={() => {
-            setPage(0);
-            setHistory(false);
-          }}
-        >
-          验证排名 · {eligible}
-        </button>
-        <button
-          aria-pressed={history}
-          onClick={() => {
-            setPage(0);
-            setHistory(true);
-          }}
-        >
-          全部候选 · {completed}
+        <button onClick={() => go(validating ? "research" : "robust")}>
+          {validating ? "返回候选对比" : "检验稳健性"}
         </button>
       </div>
-      <span className="muted">
-        选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔，分数为收益率减去 {plan.drawdown_weight}{" "}
-        倍最大回撤的折均值。
-      </span>
-      {rows.map((r, i) => {
-        const index = selected.findIndex((s) => s.trial_id === r.trial_id);
-        return (
-          <div className="candidate" key={r.trial_id}>
-            <button
-              aria-pressed={index >= 0}
-              disabled={index < 0 && selected.length === 2}
-              onClick={() =>
-                setSelected(
-                  index >= 0 ? selected.filter((s) => s.trial_id !== r.trial_id) : [...selected, r],
-                )
-              }
-            >
-              {index < 0 ? "回放" : letters[index]}
-            </button>
-            <details>
-              <summary>
-                {history ? "候选 " : "#"}
-                {page * 10 + i + 1} · {num(r.score, 4)} · {JSON.stringify(r.params)}
-              </summary>
-              <code>{r.trial_id}</code>
-              <pre>{format(r.folds)}</pre>
-            </details>
-            {!r.eligible && (
-              <span className="negative">
-                未入榜 · 第{" "}
-                {r.folds
-                  .flatMap((f, j) => (f.validation.trades < plan.min_trades ? [j + 1] : []))
-                  .join("、")}{" "}
-                折交易数不足
-              </span>
-            )}
-          </div>
-        );
-      })}
-      <Pager page={page} setPage={setPage} more={(page + 1) * 10 < (history ? completed : eligible)} />
-      {selected.length > 0 && (
+      {!validating && (
         <>
-          <div className="rule-line">
-            {selected.map((r, i) => (
+          {!final && completed < unique && (
+            <div className="rule-line">
+              <label>
+                累计预算
+                <input
+                  type="number"
+                  min={completed + 1}
+                  max={unique}
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                />
+              </label>
               <button
-                key={r.trial_id}
-                style={{ color: colors[i] }}
-                onClick={() => setSelected(selected.filter((s) => s.trial_id !== r.trial_id))}
+                disabled={busy || budget <= completed || budget > unique}
+                onClick={() => submit(base + "/resume", { budget: Number(budget) })}
               >
-                {letters[i]} · {r.trial_id.slice(0, 8)} ×
+                续跑
               </button>
-            ))}
+            </div>
+          )}
+          <div className="rule-line">
+            <button
+              aria-pressed={!history}
+              onClick={() => {
+                setPage(0);
+                setHistory(false);
+              }}
+            >
+              验证排名 · {eligible}
+            </button>
+            <button
+              aria-pressed={history}
+              onClick={() => {
+                setPage(0);
+                setHistory(true);
+              }}
+            >
+              全部候选 · {completed}
+            </button>
           </div>
-          <div className="research-scroll">
-            <table>
-              <thead>
-                <tr>
-                  {["候选", "折", "训练收益 %", "验证收益 %", "回撤 %", "笔数", "费用"].map((k) => (
-                    <th key={k}>{k}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {selected.map((r, i) =>
-                  r.folds.map(({ train: t, validation: v }, j) => (
-                    <tr key={i + "-" + j}>
-                      <td>{letters[i]}</td>
-                      <td>{j + 1}</td>
-                      <td>{num(t.return_pct)}</td>
-                      <td>{num(v.return_pct)}</td>
-                      <td>{num(v.max_drawdown_pct)}</td>
-                      <td>{v.trades}</td>
-                      <td>{num(v.fees)}</td>
-                    </tr>
-                  )),
+          <span className="muted">
+            选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔，分数为收益率减去{" "}
+            {plan.drawdown_weight} 倍最大回撤的折均值。
+          </span>
+          {rows.map((r, i) => {
+            const index = selected.findIndex((s) => s.trial_id === r.trial_id);
+            return (
+              <div className="candidate" key={r.trial_id}>
+                <button
+                  aria-pressed={index >= 0}
+                  disabled={index < 0 && selected.length === 2}
+                  onClick={() =>
+                    setSelected(
+                      index >= 0
+                        ? selected.filter((s) => s.trial_id !== r.trial_id)
+                        : [...selected, r],
+                    )
+                  }
+                >
+                  {index < 0 ? "回放" : letters[index]}
+                </button>
+                <details>
+                  <summary>
+                    <strong>
+                      {history ? "候选 " : "#"}
+                      {page * 10 + i + 1}
+                    </strong>
+                    <span className="score">得分 {num(r.score, 4)}</span>
+                    {Object.entries(r.params).map(([k, v]) => (
+                      <span key={k} className="param-value">
+                        {k} = {JSON.stringify(v)}
+                      </span>
+                    ))}
+                  </summary>
+                  <div className="research-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {["折", "训练收益 %", "验证收益 %", "回撤 %", "交易数", "费用"].map(
+                            (k) => (
+                              <th key={k}>{k}</th>
+                            ),
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {r.folds.map(({ train: t, validation: v }, index) => (
+                          <tr key={index}>
+                            <td>{index + 1}</td>
+                            <td>{num(t.return_pct)}</td>
+                            <td className={v.return_pct >= 0 ? "positive" : "negative"}>
+                              {num(v.return_pct)}
+                            </td>
+                            <td>{num(v.max_drawdown_pct)}</td>
+                            <td>{v.trades}</td>
+                            <td>{num(v.fees)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <details>
+                    <summary>原始记录</summary>
+                    <code>{r.trial_id}</code>
+                    <pre>{format(r.folds)}</pre>
+                  </details>
+                </details>
+                {!r.eligible && (
+                  <span className="negative">
+                    未入榜 · 第{" "}
+                    {r.folds
+                      .flatMap((f, j) => (f.validation.trades < plan.min_trades ? [j + 1] : []))
+                      .join("、")}{" "}
+                    折交易数不足
+                  </span>
                 )}
-              </tbody>
-            </table>
-          </div>
-          <Replay
-            folds={folds}
-            paths={selected.map((s) => base + "/trials/" + s.trial_id + "/replay")}
+              </div>
+            );
+          })}
+          <Pager
+            page={page}
+            setPage={setPage}
+            more={(page + 1) * 10 < (history ? completed : eligible)}
           />
+          {selected.length > 0 && (
+            <>
+              <div className="rule-line">
+                {selected.map((r, i) => (
+                  <button
+                    key={r.trial_id}
+                    style={{ color: colors[i] }}
+                    onClick={() => setSelected(selected.filter((s) => s.trial_id !== r.trial_id))}
+                  >
+                    {letters[i]} · {r.trial_id.slice(0, 8)} ×
+                  </button>
+                ))}
+              </div>
+              <div className="research-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {["候选", "折", "训练收益 %", "验证收益 %", "回撤 %", "笔数", "费用"].map(
+                        (k) => (
+                          <th key={k}>{k}</th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.map((r, i) =>
+                      r.folds.map(({ train: t, validation: v }, j) => (
+                        <tr key={i + "-" + j}>
+                          <td>{letters[i]}</td>
+                          <td>{j + 1}</td>
+                          <td>{num(t.return_pct)}</td>
+                          <td>{num(v.return_pct)}</td>
+                          <td>{num(v.max_drawdown_pct)}</td>
+                          <td>{v.trades}</td>
+                          <td>{num(v.fees)}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Replay
+                folds={folds}
+                paths={selected.map((s) => base + "/trials/" + s.trial_id + "/replay")}
+              />
+            </>
+          )}
+          {Object.keys(plan.space).length > 0 && <Heatmap report={report} />}
         </>
       )}
-      {Object.keys(plan.space).length > 0 && <Heatmap report={report} />}
-      <Robustness report={report} notify={notify} />
-      {final ? (
-        <details>
-          <summary>已封存 · 测试结果只读</summary>
-          <pre>{format(final)}</pre>
-        </details>
-      ) : (
-        <details>
-          <summary>结束探索并封存</summary>
-          <p>
-            仅对验证第一名执行最终测试。封存后 CLI 和 Web
-            均无法追加候选。请勿根据测试结果调整同一留出区间的参数。
-          </p>
-          <div className="rule-line">
-            <input
-              className="grow"
-              placeholder="输入完整研究 ID 确认"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-            <button
-              className="stop"
-              disabled={busy || saving || !eligible || confirm !== plan.study_id}
-              onClick={seal}
-            >
-              确认封存
-            </button>
-          </div>
-        </details>
+      {validating && (
+        <>
+          <Robustness report={report} notify={notify} />
+          {final ? (
+            <details>
+              <summary>已封存 · 测试结果只读</summary>
+              <pre>{format(final)}</pre>
+            </details>
+          ) : (
+            <details>
+              <summary>结束探索并封存</summary>
+              <p>
+                仅对验证第一名执行最终测试。封存后 CLI 和 Web
+                均无法追加候选。请勿根据测试结果调整同一留出区间的参数。
+              </p>
+              <div className="rule-line">
+                <input
+                  className="grow"
+                  placeholder="输入完整研究 ID 确认"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                <button
+                  className="stop"
+                  disabled={busy || saving || !eligible || confirm !== plan.study_id}
+                  onClick={seal}
+                >
+                  确认封存
+                </button>
+              </div>
+            </details>
+          )}
+        </>
       )}
     </>
   );

@@ -33,7 +33,7 @@ uv run --locked quant search verify --study p6-bench --dataset other --version "
 uv run --locked quant search audit --study p6-bench --json
 ```
 
-Web 服务沿用相同的工作区。在「Agent 研究」打开研究详情，展开「稳健性分析与费用冲击」。核对留出区间重叠记录。封存后可选择其他标的的快照、输入 UTC 起点及研究 ID 执行跨市场验证。高级情景参数可通过 CLI 配置，见 `quant schema robustness --json` 和 `quant schema external --json`。
+Web 服务沿用相同的工作区。在「研究实验室 → 稳健性验证」打开研究详情，展开「稳健性分析与费用冲击」。核对留出区间重叠记录。封存后可选择其他标的的快照、输入 UTC 起点及研究 ID 执行跨市场验证。高级情景参数可通过 CLI 配置，见 `quant schema robustness --json` 和 `quant schema external --json`。
 
 ## 性能验收
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from quantlab.domain.experiments import Experiment, StudyId
+from quantlab.domain.market import DatasetName, Version
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.search import SearchPlan, Strategy
 from quantlab.infrastructure.search_store import SearchStore
@@ -34,6 +35,86 @@ def markets():
     from quantlab.data.catalog import catalog
 
     return catalog(workspace())
+
+
+@router.get("/candles")
+def candles(
+    period: str,
+    dataset: DatasetName | None = None,
+    version: Version | None = None,
+    limit: int = Query(240, ge=1, le=2000),
+):
+    from quantlab.data.catalog import Snapshot
+    from quantlab.data.preview import preview
+
+    if dataset is None and version is None:
+        frame = preview(period).tail(limit)
+        synthetic = True
+    elif dataset and version:
+        snapshot = Snapshot(workspace(), dataset, version)
+        frame = snapshot.query(period, limit=limit)
+        synthetic = snapshot.meta["synthetic"]
+    else:
+        raise ValueError("请同时指定数据集和版本")
+    return {
+        "dataset": dataset,
+        "version": version,
+        "synthetic": synthetic,
+        "bars": frame.select("open_time", "open", "high", "low", "close", "volume").to_dicts(),
+    }
+
+
+class MarketCSV(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: DatasetName
+    symbol: str = Field(pattern=r"^[A-Z0-9_]{2,32}$")
+    period: str
+    synthetic: bool
+    csv: str = Field(min_length=1, max_length=16 * 1024 * 1024)
+
+
+@router.post("/markets/import", status_code=201)
+def import_market(payload: MarketCSV):
+    import io
+
+    import polars as pl
+
+    from quantlab.data.catalog import ingest
+    from quantlab.domain.market import interval
+
+    if payload.dataset == "web-demo":
+        raise ValueError("web-demo 为合成预览保留")
+    period = interval(payload.period)
+    try:
+        frame = pl.read_csv(io.BytesIO(payload.csv.encode()), infer_schema=False)
+    except pl.exceptions.PolarsError as exc:
+        raise ValueError("无法解析 CSV，请检查文件和列名") from exc
+    return ingest(
+        workspace(),
+        payload.dataset,
+        payload.symbol,
+        "csv",
+        frame,
+        base=period,
+        periods=("5m", "15m", "30m", "1h", "4h") if period == "1m" else (),
+        synthetic=payload.synthetic,
+        create_only=True,
+    )
+
+
+@router.post("/markets/sample")
+def create_sample():
+    from quantlab.data.preview import create_preview
+
+    return create_preview(workspace())
+
+
+@router.get("/markets/quality")
+def market_quality(dataset: DatasetName, version: Version, period: str):
+    from quantlab.data.catalog import Snapshot
+
+    return Snapshot(workspace(), dataset, version).validate(period)
 
 
 @router.get("/experiments")

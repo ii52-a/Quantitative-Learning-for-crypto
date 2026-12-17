@@ -67,15 +67,53 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
   const failures = [];
-  page.on("pageerror", (e) => failures.push(e.message));
+  page.on("pageerror", (e) => {
+    console.error(e);
+    failures.push(e.message);
+  });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const label = (name) => page.getByLabel(name, { exact: true });
-  const report = async (name) => (await page.request.get(url + "/api/research/searches/" + name)).json();
+  const report = async (name) =>
+    (await page.request.get(url + "/api/research/searches/" + name)).json();
   const waitCount = async (name, n) =>
     expect.poll(async () => (await report(name)).completed, { timeout: 30000 }).toBe(n);
   page.setDefaultTimeout(9000);
   await page.goto(url);
-  await button("Agent 研究").click();
+  await expect(page.locator(".candle-area canvas").first()).toBeVisible();
+  await page.locator(".rail").getByRole("button", { name: "行情中心" }).click();
+  await button("导入 CSV").click();
+  await page.getByLabel("数据集名称").fill("browser-import");
+  await page.getByLabel("交易对", { exact: true }).fill("ETHUSDT");
+  await page.getByLabel("行情类型").selectOption("synthetic");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "candles.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("open_time,open,high,low,close,volume\n1735689600000,100,125,90,120,17\n"),
+  });
+  await button("确认导入").click();
+  await expect(label("选择行情数据集")).toHaveValue("browser-import");
+  await button("创建示例数据集").click();
+  await expect(label("选择行情数据集")).toHaveValue("web-demo");
+  await button("15m").click();
+  await button("检查完整性").click();
+  await expect(page.getByText("校验通过 · 无缺口")).toBeVisible();
+  await button("载入回测").click();
+  await button("开始回测").click();
+  await button("交易图表").click({ timeout: 25000 });
+  await expect(page.locator(".candle-area canvas").first()).toBeVisible();
+  await button("权益曲线").click();
+  await button("回撤").click();
+  await button("策略中心").click();
+  await page.getByText("RSI 超卖反弹", { exact: true }).click();
+  await expect(label("研究 ID")).toHaveValue(/^web-/);
+  await button("保存策略版本").click();
+  await page.locator(".section-tabs").getByText("我的版本").click();
+  await button("打开副本").click();
+  await expect(page.getByLabel("假设")).toHaveValue(/RSI/);
+  await page.getByText("单组回测", { exact: true }).click();
+  await button("回测所选组合").click();
+  await expect(page.getByRole("heading", { name: /^single-/ })).toBeVisible({ timeout: 25000 });
+  await expect(button("全部候选 · 1")).toBeVisible({ timeout: 25000 });
   await page.getByRole("button", { name: /agent-demo.*CLI/ }).click();
   await label("累计预算").fill("3");
   await button("续跑").click();
@@ -101,7 +139,8 @@ try {
   await area.fill(JSON.stringify(copy));
   await label("研究类型").selectOption("experiments");
   await label("研究类型").selectOption("searches");
-  await label("草稿").selectOption({ index: 1 });
+  const draftID = await label("草稿").locator("option").last().getAttribute("value");
+  await label("草稿").selectOption(draftID);
   await expect(label("研究 ID")).toHaveValue("browser-copy");
   await button("提交后台任务").click();
   await waitCount("browser-copy", 3);
@@ -111,16 +150,19 @@ try {
   await button("刷新记录").click();
   await page.getByRole("button", { name: /browser-copy.*WEB/ }).click();
   await expect(button("验证排名 · 4")).toBeVisible();
+  await button("检验稳健性").click();
   await page.getByText("稳健性分析与费用冲击").click();
   await button("计算验证段稳健性").click();
-  await expect(page.getByText(/Pareto 前沿/)).toBeVisible({timeout:15000});
+  await expect(page.getByText(/Pareto 前沿/)).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/存在样本复用风险/)).toBeVisible();
+  await button("返回候选对比").click();
   await button("回放").first().click();
   await expect(label("逐根回放")).toBeVisible({ timeout: 25000 });
   await page.getByText(/参数热力图/).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);
+  await button("检验稳健性").click();
   await page.getByText("结束探索并封存").click();
   await page.getByPlaceholder("输入完整研究 ID 确认").fill("browser-copy");
   await button("确认封存").click();
@@ -132,7 +174,14 @@ try {
   await button("验证封存策略").click();
   await expect(page.getByText(/独立测试 · BTCUSDT/)).toBeVisible({ timeout: 20000 });
   expect(cli("search", "audit", "--study", "browser-copy").external).toHaveLength(1);
-  await label("研究类型").selectOption("experiments");
+  await button("切换导航").click();
+  await button("研究记录").click();
+  await button("批量实验").click();
+  await button("新建批量实验").click();
+  await label("模板行情快照").selectOption("demo");
+  const batch = JSON.parse(await area.inputValue());
+  batch.market.interval = "1m";
+  await area.fill(JSON.stringify(batch));
   await button("提交后台任务").click();
   await page
     .locator("summary")
@@ -140,7 +189,7 @@ try {
     .first()
     .click({ timeout: 25000 });
   await button("实验回放").click();
-  await expect(label("逐根回放")).toHaveCount(2, { timeout: 15000 });
+  await expect(label("逐根回放")).toHaveCount(1, { timeout: 15000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(failures).toEqual([]);
   console.log("Research smoke passed, CLI and Web rankings match.");

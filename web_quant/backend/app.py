@@ -36,6 +36,7 @@ from web_quant.backend.models import (
     LiveInput,
     OptimizationInput,
     SaveInput,
+    WebBacktest,
 )
 from web_quant.backend.research import router
 
@@ -174,7 +175,7 @@ def jobs(request: Request):
 @app.post("/api/jobs", status_code=202)
 def submit_job(payload: JobInput, request: Request):
     adapters = {
-        "backtest": BacktestInput,
+        "backtest": WebBacktest,
         "optimization": OptimizationInput,
         "holdout": HoldoutInput,
     }
