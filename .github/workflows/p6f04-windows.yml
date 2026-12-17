@@ -1,0 +1,27 @@
+name: P6F04 Windows acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/p6f04-windows.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  fills:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: uv sync --locked --python 3.12
+      - run: uv run --locked pytest -ra tests/unit/test_fill.py web_quant/tests/test_mapping_console.py
+      - run: uv run --locked python -m benchmarks.fill_console --width 10 --windows 10
