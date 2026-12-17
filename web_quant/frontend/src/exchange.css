@@ -192,6 +192,7 @@
   color: var(--muted);
 }
 .price-chart .candle-area {
+  contain: size;
   min-height: 0;
   padding: 0 5px;
 }

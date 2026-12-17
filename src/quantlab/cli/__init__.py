@@ -25,6 +25,7 @@ from .data import data
 from .library import factor, mapping, strategies
 from .output import Compact, emit
 from .records import records
+from .runs import Actor, runs
 from .search import search
 
 app = typer.Typer(
@@ -37,6 +38,7 @@ experiments = typer.Typer(help="Run or read persistent offline trials.")
 benchmarks = typer.Typer(help="Benchmark QuantLab research workloads.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
 app.add_typer(search, name="search")
+app.add_typer(runs, name="runs")
 app.add_typer(mapping, name="mapping")
 app.add_typer(factor, name="factor")
 app.add_typer(records, name="records")
@@ -188,6 +190,7 @@ def validate(path: Path, json_output: Compact = False):
 def run_experiment(
     config_path: Annotated[Path | None, typer.Option("--config")] = None,
     study: str | None = None,
+    actor: Actor = "unknown",
     origin: str | None = None,
     hypothesis: str | None = None,
     parent: str | None = None,
@@ -238,7 +241,7 @@ def run_experiment(
     )
     root = workspace()
     configure_logging(root)
-    records = run(request, TrialStore(root))
+    records = run(request, TrialStore(root), actor=actor)
     if jsonl:
         for record in records:
             emit(record.model_dump(mode="json"), True)

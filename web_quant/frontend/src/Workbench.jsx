@@ -36,7 +36,7 @@ const sections = [
   [
     "研究记录",
     History,
-    { records: "全部记录", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
+    { records: "全部记录", runs: "Agent 运行", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
   ],
   ["系统管理", Settings2, { audits: "审核日志" }],
 ];

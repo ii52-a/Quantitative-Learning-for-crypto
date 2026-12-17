@@ -14,6 +14,7 @@ from web_quant.backend.common import WEB_ROOT, read_json
 from web_quant.backend.jobs import JobManager
 from web_quant.backend.records import router as records_router
 from web_quant.backend.research import router
+from web_quant.backend.runs import router as runs_router
 
 VERSION = version("quantlab-crypto")
 
@@ -32,6 +33,7 @@ async def lifespan(app):
 app = FastAPI(title="Quantitative Learning Web", version=VERSION, lifespan=lifespan)
 app.include_router(router)
 app.include_router(records_router)
+app.include_router(runs_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 

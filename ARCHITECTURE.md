@@ -50,3 +50,9 @@ flowchart TD
 `domain/search.py` 定义因子语法、预热与跨周期约束。`domain/mapping.py` 规范化规则并生成表达式、策略、家族和评估摘要。`application/library.py` 在 CLI 与 Web 提交时展开固定版本的因子，提供策略比较和开发段信号相似度。`application/rules.py` 在原生周期上计算并按 K 线可用时间对齐。
 
 `infrastructure/mapping_schema.py` 管理 SQLite v2 的因子依赖、策略、窗口、执行配置与分折报告，`mapping.py` 协调跨进程计算与复用，`registry.py` 负责版本注册和反查，`maintenance.py` 负责迁移和完整性校验。只有精确评估身份可以命中缓存。详见 [P6F02](docs/p6f02.md)。
+
+## P6F04.1–.2 运行追踪
+
+`infrastructure/activity.py` 管理工作区 `activity.sqlite3` 和每次调用的独立运行锁。搜索、实验服务写入开始、快照和结束事件。搜索检查点与实验状态在各自原库的事务中追加 `run_outbox`，定期投递，结束前同步排空。活动库的事件、评估引用和运行计数在同一事务中更新，再确认删除来源队列项。恢复时通过事件键去重。运行锁只判定调用是否仍然存活，研究写权限仍由 `SearchStore.writer` 管理。
+
+CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究台通过增量轮询获取事件，评估抽屉使用已有映射查询。详见 [F04](docs/p6f04.md)。

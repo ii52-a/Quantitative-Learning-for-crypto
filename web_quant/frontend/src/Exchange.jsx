@@ -261,7 +261,8 @@ function Activity({ jobs, go, openStudy }) {
         <button aria-pressed={!search} onClick={() => setTab("jobs")}>
           后台任务
         </button>
-        <button className="bare push" onClick={() => go(search ? "records" : "jobs")}>
+        <button className="bare push" onClick={() => go("runs")}>Agent 运行</button>
+        <button className="bare" onClick={() => go(search ? "records" : "jobs")}>
           全部记录 <ArrowRight size={14} />
         </button>
       </div>
@@ -297,6 +298,7 @@ function Activity({ jobs, go, openStudy }) {
                   >
                     {search ? "查看研究" : "任务列表"}
                   </button>
+                  {search && <button className="bare" onClick={() => go("runs", { study: s.study_id })}>运行轨迹</button>}
                 </td>
               </tr>
             ))}

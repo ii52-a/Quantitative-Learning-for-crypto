@@ -7,6 +7,8 @@ from pathlib import Path
 
 from quantlab.domain.experiments import Trial
 
+from .activity import enqueue
+
 
 class TrialStore:
     def __init__(self, workspace: Path, job_id: str | None = None):
@@ -89,7 +91,7 @@ class TrialStore:
             )
         return rows
 
-    def start(self, trial: Trial) -> None:
+    def start(self, trial: Trial, *, run_id=None) -> None:
         if trial.status != "running":
             raise ValueError("Expected running trial")
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -105,6 +107,14 @@ class TrialStore:
                     raise InterruptedError("Job is no longer running")
             # An empty owner identifies CLI attempts, absent rows predate tracking.
             db.execute("INSERT INTO trial_jobs VALUES (?,?)", (trial.trial_id, self.job_id or ""))
+
+            if run_id:
+                enqueue(
+                    db,
+                    run_id,
+                    "proposed",
+                    dict(trial_id=trial.trial_id, params=trial.scenario.params.model_dump()),
+                )
 
     def interrupt(self, job_id, reason):
         """Fence a lost worker and close only its still-running attempts."""
@@ -126,7 +136,7 @@ class TrialStore:
                     (failed.model_dump_json(), failed.trial_id),
                 )
 
-    def finish(self, trial: Trial) -> None:
+    def finish(self, trial: Trial, *, run_id=None) -> None:
         if trial.status == "running":
             raise ValueError("Expected terminal trial")
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -136,3 +146,22 @@ class TrialStore:
             )
             if updated.rowcount != 1:
                 raise RuntimeError("Trial missing or already finished")
+            if run_id:
+                if trial.status == "failed":
+                    enqueue(
+                        db, run_id, "trial_failed", dict(trial_id=trial.trial_id, error=trial.error)
+                    )
+                else:
+                    enqueue(
+                        db,
+                        run_id,
+                        "checkpoint",
+                        dict(
+                            trial_id=trial.trial_id,
+                            params=trial.scenario.params.model_dump(),
+                            disposition="experiment",
+                            return_pct=trial.summary.return_pct,
+                            trades=trial.summary.trades,
+                            drawdown=trial.summary.max_drawdown_pct,
+                        ),
+                    )

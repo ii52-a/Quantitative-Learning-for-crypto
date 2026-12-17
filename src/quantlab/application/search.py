@@ -11,6 +11,7 @@ from quantlab.data.catalog import Snapshot
 from quantlab.data.service import resolve, window
 from quantlab.domain.mapping import describe
 from quantlab.domain.search import Costs, SearchPlan, digest
+from quantlab.infrastructure.activity import Run
 from quantlab.infrastructure.exposure import overlaps, registry_lock
 from quantlab.infrastructure.mapping import MappingStore
 from quantlab.infrastructure.search_store import SearchStore
@@ -236,12 +237,40 @@ def preflight(root, plan):
             store.candidates(plan, identity(plan))
 
 
-def run(root, plan, workers=1, on_result=None, *, check=None, on_start=None, channel="cli"):
+def run(
+    root,
+    plan,
+    workers=1,
+    on_result=None,
+    *,
+    check=None,
+    on_start=None,
+    channel="cli",
+    actor="unknown",
+    job_id=None,
+):
     if not 1 <= workers <= 32 or (plan.method == "tpe" and workers != 1):
         raise ValueError("Choose 1..32 workers, or 1 for adaptive TPE")
     store = SearchStore(root, plan.study_id)
     key_id = identity(plan)
-    with store.writer():
+    run = Run(
+        root,
+        store.path,
+        plan,
+        "search",
+        channel,
+        actor,
+        job_id,
+        plan_id=key_id,
+        method=plan.method,
+        budget=plan.budget,
+        workers=workers,
+        costs=plan.costs.model_dump(),
+        split=plan.split.model_dump(),
+        min_trades=plan.min_trades,
+        drawdown_weight=plan.drawdown_weight,
+    )
+    with store.writer(), run.track():
         state = store.read(history=True)
         if state:
             meta, records, final = state
@@ -266,6 +295,12 @@ def run(root, plan, workers=1, on_result=None, *, check=None, on_start=None, cha
             with registry_lock(root):
                 store.save(meta)
             records = []
+        run.pin(
+            market=meta["market"],
+            previous=len(records),
+            unique=len(candidates),
+            target=min(len(candidates), plan.budget),
+        )
         if check:
             check()
         if on_start:
@@ -273,10 +308,15 @@ def run(root, plan, workers=1, on_result=None, *, check=None, on_start=None, cha
         count = min(len(candidates), plan.budget) - len(records)
         if count <= 0:
             return
-        keys = islice(proposals(plan, candidates, records), count)
+
+        def keys():
+            for key in islice(proposals(plan, candidates, records), count):
+                store.propose(run.id, key, candidates[key])
+                yield key
+
         with store.session():
             for key, params, metrics in evaluations(
-                root, plan, meta["market"], candidates, keys, workers
+                root, plan, meta["market"], candidates, keys(), workers
             ):
                 if check:
                     check()
@@ -288,7 +328,7 @@ def run(root, plan, workers=1, on_result=None, *, check=None, on_start=None, cha
                     indices=candidates[key],
                     **metrics,
                 )
-                store.checkpoint(record)
+                store.checkpoint(record, run_id=run.id)
                 records.append(dict(candidate=key, train_score=record["train_score"]))
                 if on_result:
                     on_result({**record, "market": meta["market"], "plan_id": meta["plan_id"]})

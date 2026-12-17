@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Check, RefreshCw, X } from "lucide-react";
 import { api, active, kindNames, timeText } from "./api";
 import { Badge, Empty } from "./components";
+import { Runs } from "./Runs";
 import { Records } from "./Records";
 import { Research } from "./research";
 import { MarketCenter, useMarkets } from "./Market";
@@ -18,13 +19,14 @@ import {
 import "./styles.css";
 import "./studio.css";
 import "./exchange.css";
+import "./runs.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 
 function route() {
-  const key = location.hash.slice(1);
+  const key = location.hash.slice(1).split("?")[0];
   return Object.hasOwn(views, key) ? key : "home";
 }
 function App() {
@@ -167,6 +169,7 @@ function App() {
             }}
           />
         )}
+        {view === "runs" && <Runs intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
         {["records", "jobs", "reports"].includes(view) && (
           <Records
             key={view}

@@ -242,8 +242,8 @@ def hold_trial(kind, spec, directory, events, stop):
 
     original = TrialStore.start
 
-    def start(self, trial):
-        original(self, trial)
+    def start(self, trial, **kwargs):
+        original(self, trial, **kwargs)
         stop.wait(30)
 
     TrialStore.start = start
@@ -272,6 +272,9 @@ def test_real_experiment_interruption(web, kill):
     assert manager.get(job)["status"] == ("interrupted" if kill else "cancelled")
     assert store.get(running.trial_id).status == "failed"
     assert store.get(other.trial_id).status == "running"
+    (tracked,) = web.get("/api/runs?study=stop").json()["items"]
+    assert tracked["job_id"] == job and tracked["committed"] == 0
+    assert tracked["status"] == manager.get(job)["status"]
     with pytest.raises(InterruptedError):
         TrialStore(workspace(), job).start(running.model_copy(update={"trial_id": "2" * 32}))
 

@@ -29,7 +29,7 @@ await once(socket, "listening");
 const port = socket.address().port;
 await new Promise((done) => socket.close(done));
 const url = "http://127.0.0.1:" + port;
-let server, browser, page;
+let server, browser, page, live;
 try {
   cli("data", "sample");
   cli("data", "sample", "--dataset", "zbtc", "--symbol", "BTCUSDT");
@@ -48,7 +48,7 @@ try {
   plan.min_trades = 0;
   const config = join(tmp, "plan.json");
   writeFileSync(config, JSON.stringify(plan));
-  cli("search", "run", "--config", config);
+  cli("search", "run", "--config", config, "--actor", "agent");
   server = spawn(python, ["-m", "web_quant.start", "--port", String(port)], {
     cwd,
     env,
@@ -88,6 +88,36 @@ try {
   await expect(button("查看研究").first()).toBeVisible();
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "terminal.png") });
+  await button("运行轨迹").first().click();
+  await expect(page.locator(".run-title")).toContainText("agent-demo");
+  await expect(page.locator(".run-table tbody tr")).toHaveCount(2);
+  await label("全部执行者").selectOption("agent");
+  await page.locator(".run-entry").first().click();
+  await expect(page).toHaveURL(/#runs.*id=/);
+  await page.reload();
+  await expect(label("全部执行者")).toHaveValue("agent");
+  await expect(page.locator(".run-inspector")).toContainText("Agent · CLI");
+  await button("参数散点").click();
+  await expect(page.locator(".run-plot circle")).toHaveCount(2);
+  await page.locator(".run-plot circle").first().click();
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "runs.png") });
+  await page.getByRole("button", { name: /^评估详情/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("验证折");
+  await button("关闭评估").click();
+  await button("时间线").click();
+  await expect(page.locator(".run-event.checkpoint")).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("队列").click();
+  await page.locator(".run-entry").first().click();
+  await expect(page.locator(".run-event.started")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "runs-mobile.png") });
+  await button("运行详情").click();
+  await expect(page.locator(".run-inspector")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await button("QuantLab 首页").click();
   await button("展开图表").click();
   await page.keyboard.press("Escape");
   await expect(button("展开图表")).toBeVisible();
@@ -263,12 +293,55 @@ try {
     await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "records.png") });
   await page.locator(".record-trial").first().getByRole("button", { name: "查看" }).click();
   await expect(button("关闭选中实验")).toBeVisible();
+  // Pace real checkpoints so the browser is offline across several commits on any CPU.
+  await page.goto(url + "/#runs?study=live-check");
+  await page.reload();
+  const paced = `
+import time
+from quantlab.application.plans import generate
+from quantlab.application.search import run
+from quantlab.infrastructure.settings import workspace
+plan=generate("live-check","demo",None,"1m",["5m"],["ema"],range(5,13),"grid",48,42)
+run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
+`;
+  live = spawn(python, ["-c", paced], {cwd,env,stdio:["ignore","ignore","inherit"]});
+  const finished = once(live,"exit");
+  await expect(page.locator(".run-title")).toContainText("运行中");
+  const checkpoints = page.locator(".run-event.checkpoint");
+  await expect(checkpoints.first()).toBeVisible();
+  await page.evaluate(()=>{
+    window.delays = new Map();
+    const watch = new MutationObserver(()=>{
+      for (const node of document.querySelectorAll(".run-event.checkpoint")) {
+        if (!window.delays.has(node.dataset.seq)) window.delays.set(node.dataset.seq, Date.now()-Number(node.dataset.at));
+      }
+    });
+    watch.observe(document.querySelector(".run-events"), {subtree:true,childList:true});
+  });
+  await expect.poll(()=>checkpoints.count(),{timeout:8000,intervals:[100]}).toBeGreaterThanOrEqual(24);
+  const samples=await page.evaluate(()=>Array.from(window.delays.values()).sort((a,b)=>a-b));
+  console.log("Online checkpoint DOM latency (ms)",samples.length,"samples, P95",samples[Math.ceil(samples.length*0.95)-1]);
+  await page.context().setOffline(true);
+  await expect(page.locator(".run-feed [role=alert]")).toContainText("连接中断");
+  const before = await checkpoints.count();
+  await delay(1000);
+  expect(await checkpoints.count()).toBe(before);
+  await page.context().setOffline(false);
+  expect((await finished)[0]).toBe(0);
+  await expect(page.locator(".run-title")).toContainText("已完成");
+  await expect(checkpoints).toHaveCount(48);
+  const seq=await checkpoints.evaluateAll(nodes=>nodes.map(node=>node.dataset.seq));
+  expect(new Set(seq).size).toBe(48);
+  expect((await report("live-check")).completed).toBe(48);
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "timeline.png") });
   expect(failures).toEqual([]);
   console.log("Research smoke passed, CLI and Web rankings match.");
 } catch (e) {
   if (page) console.error((await page.locator("body").innerText()).slice(-1600));
   throw e;
 } finally {
+  if (live && live.exitCode === null) live.kill();
   await browser?.close();
   if (server && server.exitCode === null) {
     server.kill();

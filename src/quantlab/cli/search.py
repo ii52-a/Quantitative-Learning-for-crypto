@@ -12,6 +12,7 @@ from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.settings import configure_logging, workspace
 
 from .output import Compact, emit
+from .runs import Actor
 
 search = typer.Typer(help="Plan, resume, rank and finalize custom long strategies.")
 Study = Annotated[str, typer.Option("--study")]
@@ -93,6 +94,7 @@ def run(
     budget: Annotated[int | None, typer.Option(min=1, max=50000)] = None,
     workers: Annotated[int, typer.Option(min=1, max=32)] = 1,
     json_output: Compact = False,
+    actor: Actor = "unknown",
     jsonl: bool = False,
 ):
     """Run up to a cumulative unique budget. JSONL streams new checkpoints only."""
@@ -112,7 +114,7 @@ def run(
         plan = plan.model_copy(update={"budget": budget})
     root = workspace()
     configure_logging(root)
-    execute(root, plan, workers, (lambda row: emit(row, True)) if jsonl else None)
+    execute(root, plan, workers, (lambda row: emit(row, True)) if jsonl else None, actor=actor)
     if not jsonl:
         emit(report(root, plan.study_id), json_output)
 

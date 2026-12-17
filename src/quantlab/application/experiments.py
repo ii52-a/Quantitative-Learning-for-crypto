@@ -12,6 +12,7 @@ from quantlab.domain.experiments import (
     Rules,
     Trial,
 )
+from quantlab.infrastructure.activity import Run
 from quantlab.infrastructure.store import TrialStore
 
 logger = logging.getLogger("quantlab.experiments")
@@ -21,7 +22,29 @@ class TrialFailed(RuntimeError):
     """A simulation failed after a trial ID was allocated."""
 
 
-def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator[Trial]:
+def run(
+    request: Experiment, store: TrialStore, *, should_stop=None, actor="unknown", channel="cli"
+) -> Iterator[Trial]:
+    trace = Run(
+        store.path.parent,
+        store.path,
+        request,
+        "experiment",
+        channel,
+        actor,
+        store.job_id,
+        method=request.strategy,
+        workers=1,
+        budget=len(set(request.candidates)),
+        parent_trial_id=request.parent_trial_id,
+        bars=request.bars,
+        costs=request.model_dump(include={"fee_rate", "slippage_bps", "leverage"}),
+    )
+    with trace.track():
+        yield from _batch(request, store, should_stop, trace)
+
+
+def _batch(request, store, should_stop, trace):
     if request.parent_trial_id:
         parent = store.get(request.parent_trial_id)
         if parent.study_id != request.study_id:
@@ -30,6 +53,11 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
             raise ValueError("Parent trial is not complete")
 
     simulate, metadata = prepare_batch(store.path.parent, request)
+    trace.pin(
+        market={**metadata, "version": metadata["dataset_version"], "higher": request.confirm},
+        previous=0,
+        target=len(set(request.candidates)),
+    )
     for params in dict.fromkeys(request.candidates):
         if should_stop and should_stop():
             raise InterruptedError("Experiment cancelled")
@@ -50,7 +78,7 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
             status="running",
             started_at=datetime.now(UTC),
         )
-        store.start(trial)
+        store.start(trial, run_id=trace.id)
         context = {"trial_id": trial.trial_id, "study_id": trial.study_id}
         logger.info("trial.started", extra=context)
         try:
@@ -70,11 +98,11 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
                 completed_at=datetime.now(UTC),
                 error=type(exc).__name__,
             )
-            store.finish(terminal)
+            store.finish(terminal, run_id=trace.id)
             logger.error("trial.failed", extra=context)
             if isinstance(exc, (KeyboardInterrupt, InterruptedError)):
                 raise
             raise TrialFailed(f"{trial.trial_id}: {exc}") from exc
-        store.finish(terminal)
+        store.finish(terminal, run_id=trace.id)
         logger.info("trial.completed", extra=context)
         yield terminal

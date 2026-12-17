@@ -211,7 +211,9 @@ def run_job(kind, spec, emit, stop, job_id=None):
     if kind == "experiment":
         payload = Experiment.model_validate(spec)
         results = []
-        for trial in experiments.run(payload, TrialStore(root, job_id), should_stop=stop.is_set):
+        for trial in experiments.run(
+            payload, TrialStore(root, job_id), should_stop=stop.is_set, actor="user", channel="web"
+        ):
             results.append(trial.model_dump(mode="json"))
             emit("trial", results[-1])
             emit(
@@ -235,7 +237,16 @@ def run_job(kind, spec, emit, stop, job_id=None):
         emit("progress", dict(current=done, total=total, phase=kind))
         check()
 
-    search.run(root, plan, on_result=checkpoint, check=check, on_start=begin, channel="web")
+    search.run(
+        root,
+        plan,
+        on_result=checkpoint,
+        check=check,
+        on_start=begin,
+        channel="web",
+        actor="user",
+        job_id=job_id,
+    )
     return search.report(root, plan.study_id)
 
 

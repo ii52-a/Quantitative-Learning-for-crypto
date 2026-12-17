@@ -1,6 +1,8 @@
 # QuantLab · 加密行情量化研究
 
-[F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。[F04 设计稿](docs/p6f04.md) 规划 Agent 运行跟踪、映射库浏览和按预算补全。
+**[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
+
+[F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。
 
 **[P6F03 · 第三代独立运行](docs/p6f03.md)**。当前版本 0.3.0 只提供 QuantLab CLI 和 [Web 研究台](web_quant/README.md)。首次升级请重新同步依赖并构建前端。历史实验和报告可查阅，旧桌面、CTA 和传统优化任务已下线。
 
@@ -21,6 +23,8 @@ Phase 3 提供多周期 MACD 回测、版本化行情目录、跨周期查询和
 CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线。查询和回测优先读本地缓存，缺失时依次尝试 Binance、OKX、Bitget。实验使用下一根开盘成交的 `macd.long`，自定义规则通过 `search run` 运行。
 
 ## 下一阶段
+
+[F04.3–.6](docs/p6f04.md) 规划映射库浏览、覆盖率与预算补全。P7 继续暂停。
 
 [P7 · Agent 历史行情动态模拟需求](docs/phase7.md)（待实施）规划由大模型逐轮选择交易动作和下一次观察时间，订单或风险事件触发时提前交还决策权，并支持跨端接续和逐笔复盘。
 

@@ -144,7 +144,13 @@ class SearchStore:
             finally:
                 self._session = None
 
-    def checkpoint(self, record):
+    def propose(self, run_id, key, indices):
+        from .activity import enqueue
+
+        with self._session as db:
+            enqueue(db, run_id, "proposed", dict(candidate=key, indices=indices))
+
+    def checkpoint(self, record, *, run_id=None):
         connection = (
             nullcontext(self._session) if self._session else closing(sqlite3.connect(self.path))
         )
@@ -154,6 +160,33 @@ class SearchStore:
                 "INSERT INTO results VALUES (?,?,?)",
                 (record["trial_id"], record["candidate"], encode(record)),
             )
+
+            if run_id:
+                from .activity import enqueue
+
+                fields = (
+                    "trial_id",
+                    "candidate",
+                    "params",
+                    "strategy_id",
+                    "family_id",
+                    "evaluation_id",
+                    "eligible",
+                    "score",
+                    "train_score",
+                )
+                validations = [fold["validation"] for fold in record["folds"]]
+                enqueue(
+                    db,
+                    run_id,
+                    "checkpoint",
+                    dict(
+                        **{key: record[key] for key in fields},
+                        disposition="reused" if record["reused"] else "created",
+                        trades=sum(f["trades"] for f in validations),
+                        drawdown=max(f["max_drawdown_pct"] for f in validations),
+                    ),
+                )
 
     def finish(self, final):
         with closing(sqlite3.connect(self.path)) as db, db:

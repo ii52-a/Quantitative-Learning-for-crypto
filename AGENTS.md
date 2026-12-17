@@ -12,6 +12,10 @@
 
 输出默认为缩进 JSON，`--json` 为紧凑 JSON，`experiment run --jsonl` 为逐条输出。CLI 错误对象写入 stderr。退出码 0 表示成功，1 表示运行错误，2 表示参数或配置错误，3 表示文件或实验不存在，130 表示中断。批次出错后先查已有记录，避免整批重跑。跨进程用相同工作目录或 `QUANTLAB_WORKSPACE`。
 
+## P6F04 运行跟踪
+
+Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括按用户参数执行和续跑。配置中的 `origin` 仍表示提案来源。使用 `quant runs list --study NAME --json` 查运行 ID，`quant runs watch RUN_ID --after SEQ --jsonl` 读取增量事件。共享工作区可在网页「研究记录 → Agent 运行」查看假设、参数、历史尝试和开发段结果。详情见 [F04](docs/p6f04.md)。
+
 ## Phase 2.1 行情
 
 - 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。
