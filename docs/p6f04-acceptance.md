@@ -69,4 +69,6 @@ uv run --locked pytest -ra tests/unit/test_fill.py web_quant/tests/test_mapping_
 uv run --locked python -m benchmarks.fill_console --width 10 --windows 10
 ```
 
-Linux 上全量 172 项通过，Ruff 检查、格式检查、前端构建和 Chromium 脚本通过。Starlette 对 TestClient 使用 httpx 的方式给出 1 条弃用警告。Windows 结果待核对。
+Linux 上全量 172 项通过，Ruff 检查、格式检查、前端构建和 Chromium 脚本通过。Starlette 对 TestClient 使用 httpx 的方式给出 1 条弃用警告。
+
+[Windows Server 2025 验收](https://github.com/ii52-a/Quantitative-Learning-for-crypto/actions/runs/50096035442)在提交 `0e6fefc` 上运行。补全和映射控制台 27 项测试全部通过，耗时 50.66 秒，出现 1 条警告。另测 1,000 个目标，900 个受保护，首次建索引 0.580 秒，外部写入后增量更新 9.80 毫秒，重复查询 P95 为 8.61 毫秒。Windows 仅执行上述专项，百万库、单核和 Chromium 验收均在 Linux 上运行。可通过 GitHub Actions 的 `P6F04 Windows acceptance` 手动复验，工作流文件本身推送到 main 时也会运行。
