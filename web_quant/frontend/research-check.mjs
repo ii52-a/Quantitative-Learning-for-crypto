@@ -187,6 +187,11 @@ try {
   await button("策略中心").click();
   await page.getByText("RSI 超卖反弹", { exact: true }).click();
   await expect(label("研究 ID")).toHaveValue(/^web-/);
+  await expect(page.locator(".rule-summary").first()).toContainText("相对强弱");
+  await button("+ 并且").first().click();
+  await expect(page.locator(".rule-summary").first()).toContainText("并且");
+  await button("移除").last().click();
+  await button("取消分组").first().click();
   await button("保存策略版本").click();
   await page.locator(".section-tabs").getByText("我的版本").click();
   await button("打开副本").click();
@@ -268,7 +273,7 @@ try {
   await button("提交后台任务").click();
   await page
     .locator("summary")
-    .filter({ hasText: /收益 .* 笔/ })
+    .filter({ hasText: /净收益率 .* 笔/ })
     .first()
     .click({ timeout: 25000 });
   await button("实验回放").click();
@@ -294,9 +299,13 @@ try {
   await button("全部记录").click();
   await expect(page.locator(".record-trial").first()).toBeVisible();
   await expect(page.locator(".toast")).toHaveCount(0);
-  await button("下一页").click();
-  await expect(button("上一页")).toBeEnabled();
-  await button("上一页").click();
+  await expect(button("下一页")).toBeDisabled();
+  await expect(page.locator(".record-list > .record-item")).toHaveCount(5);
+  const related = page.locator(".record-children").filter({hasText:"研究报告 2"});
+  await related.locator("summary").click();
+  await expect(related.locator(".record-report")).toHaveCount(2);
+  await expect(related.locator(".record-job")).toHaveCount(1);
+  await related.locator("summary").click();
   await expect(page.locator(".record-trial").first()).toBeVisible();
   await page.mouse.move(0, 0);
   await page.evaluate(() => scrollTo(0, 0));
@@ -322,6 +331,8 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   live = spawn(python, ["-c", paced], {cwd,env,stdio:["ignore","ignore","inherit"]});
   const finished = once(live,"exit");
   await expect(page.locator(".run-title")).toContainText("运行中");
+  await expect(page.locator(".agent-monitor")).toContainText("运行中");
+  await expect(page.locator(".run-plot circle").first()).toBeVisible();
   const checkpoints = page.locator(".run-event.checkpoint");
   await expect(checkpoints.first()).toBeVisible();
   await page.evaluate(()=>{
@@ -362,7 +373,7 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   await button("筛选").click();
   const mappings=page.locator(".atlas table:not(.map-grid) tbody tr");
   await expect(mappings.first()).toContainText("ema");
-  await button("验证收益").click();
+  await button("验证净收益率").click();
   await button("评估数量").click();
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"mapping.png")});

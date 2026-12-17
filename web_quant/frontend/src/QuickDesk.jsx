@@ -372,7 +372,7 @@ function QuickResult({ report, go }) {
                 <tr>
                   <th>排名</th>
                   <th>参数</th>
-                  <th>各段收益率</th>
+                  <th>各段净收益率</th>
                   <th>得分</th>
                 </tr>
               </thead>
@@ -394,7 +394,7 @@ function QuickResult({ report, go }) {
           </div>
           <div className="quick-line">
             <small>
-              得分 = 收益率 − {plan.drawdown_weight} × 最大回撤
+              得分 = 净收益率 − {plan.drawdown_weight} × 最大回撤
               {plan.split.folds > 1 ? "，多段取平均" : ""}
             </small>
             {ranking.length > 5 && (

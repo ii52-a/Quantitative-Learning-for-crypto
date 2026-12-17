@@ -89,7 +89,7 @@ def metrics(summary):
     trades = summary.get("trades", summary.get("total_trades"))
     fields = [
         ("净盈亏 USDT", summary.get("net_pnl"), ""),
-        ("收益率", summary.get("return_pct", summary.get("total_return_pct")), "%"),
+        ("净收益率", summary.get("return_pct", summary.get("total_return_pct")), "%"),
         ("最大回撤", summary.get("max_drawdown_pct"), "%"),
         ("交易次数", trades, ""),
     ]
@@ -98,7 +98,7 @@ def metrics(summary):
         if value is None:
             continue
         tone = ""
-        if name in ("收益率", "净盈亏 USDT") and isinstance(value, (int, float)) and value:
+        if name in ("净收益率", "净盈亏 USDT") and isinstance(value, (int, float)) and value:
             tone = "plus" if value > 0 else "minus"
         text = safe(value) if name == "交易次数" else number(value, unit)
         cells.append(f'<div>{name}<strong class="{tone}">{text}</strong></div>')
@@ -114,6 +114,8 @@ def metrics(summary):
     side = summary.get("isolated")
     risk = ""
     if side:
+        if "fills" in side:
+            info.append(f"成交笔数 {safe(side['fills'])}")
         if side.get("status") == "liquidated":
             info.append("已强平")
         elif side.get("status") == "risk_stop":
@@ -174,9 +176,11 @@ def search_summary(data):
                 f'<tr><td>{i}</td><td class="params">{params(candidate["params"])}</td>'
                 f"<td>{returns}</td><td>{number(candidate['score'], digits=4)}</td></tr>"
             )
-        body += "<h2>验证段排名</h2>" + table(["名次", "参数", "各段收益率", "得分"], rows)
+        body += "<h2>验证段排名</h2>" + table(["名次", "参数", "各段净收益率", "得分"], rows)
         weight = data["plan"].get("drawdown_weight", 1)
-        body += f"<p>每段得分为收益率减去 {safe(weight)} 倍最大回撤，多段取平均。各段独立计算。</p>"
+        body += (
+            f"<p>每段得分为净收益率减去 {safe(weight)} 倍最大回撤，多段取平均。各段独立计算。</p>"
+        )
     return body
 
 

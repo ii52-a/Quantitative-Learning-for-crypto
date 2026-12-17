@@ -49,6 +49,10 @@ def test_search_archives_survive_resume_and_seal(web):
     second = cli("records", "archive", "search", "pair")
     assert cli("records", "inspect", second["id"])["data"]["final"] == final
     assert web.get(URL + "?scope=report").json()["total"] == 2
+    for query in ("", "?scope=search&main=true", "?q=" + header["id"]):
+        (main,) = web.get(URL + query).json()["items"]
+        assert main["type"] == "search"
+        assert sorted(r["type"] for r in main["details"]) == ["job", "report", "report"]
     assert web.get(URL + "?status=sealed").json()["total"] == 1
     assert web.get(url + "?download=json").json() == first
     html = web.get(url + "?download=html")
@@ -79,8 +83,9 @@ def test_trials_and_jobs(web):
     trial = result["trials"][0]
     page = web.get(URL + "?channel=web&q=PAIR").json()
     assert page == cli("records", "list", "--channel", "web", "--q", "pair")
-    assert page["total"] == 2
-    job, row = sorted(page["items"], key=lambda item: item["type"])
+    assert page["total"] == 1
+    (row,) = page["items"]
+    (job,) = row["details"]
     assert row["job_id"] == job["id"] and row["id"] == trial["trial_id"]
     assert job["synthetic"] is True and row["synthetic"] is True
     header = cli("records", "archive", "trial", row["id"])
@@ -165,3 +170,47 @@ def test_unranked_single_still_has_a_readable_report(web):
     html = web.get(url + "?preview=true").text
     assert "没有符合排名条件" in html and "胜率 —" in html
     assert "验证排名第一" not in html and "净盈亏 USDT" in html
+
+
+def test_group_before_paging_and_match_child(tmp_path):
+    from quantlab.application.records import records
+
+    jobs = [
+        dict(
+            type="job",
+            job_kind="search",
+            study_id=f"s{i // 2}",
+            id=str(i),
+            channel="web",
+            status="completed",
+            time=f"2026-01-01T00:00:{i:02d}Z",
+        )
+        for i in range(28)
+    ]
+    first = records(tmp_path, jobs=jobs, limit=12)
+    last = records(tmp_path, jobs=jobs, limit=12, offset=12)
+    assert first["total"] == last["total"] == 14
+    rows = first["items"] + last["items"]
+    assert [r["study_id"] for r in rows] == [f"s{i}" for i in reversed(range(14))]
+    assert all(len(r["details"]) == 1 for r in rows)
+    jobs[0]["message"] = "child-only"
+    assert records(tmp_path, jobs=jobs, q="child-only")["items"][0]["id"] == "1"
+
+
+def test_workspace_ignores_launch_directory(tmp_path, monkeypatch):
+    from quantlab.infrastructure.settings import BASE, web_runtime
+
+    monkeypatch.delenv("QUANTLAB_WEB_RUNTIME", raising=False)
+    monkeypatch.delenv("QUANTLAB_WORKSPACE")
+    expected = workspace(), web_runtime()
+    monkeypatch.chdir(tmp_path)
+    assert (workspace(), web_runtime()) == expected
+    monkeypatch.setenv("QUANTLAB_WORKSPACE", "local-data")
+    assert workspace() == BASE / "local-data"
+    monkeypatch.setenv("QUANTLAB_WORKSPACE", str(tmp_path / "isolated"))
+    with TestClient(backend.app) as client:
+        assert (
+            client.get("/api/workspace").json()["workspace"]
+            == cli("capabilities")["workspace"]
+            == str(tmp_path / "isolated")
+        )

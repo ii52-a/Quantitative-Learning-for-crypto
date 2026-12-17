@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/records")
 def catalog(
     request: Request,
     scope: str = "all",
+    main: bool = False,
     channel: str = "",
     status: str = "",
     q: str = "",
@@ -24,10 +25,11 @@ def catalog(
     offset: int = Query(0, ge=0),
 ):
     manager = request.app.state.manager
-    jobs = manager.catalog() if scope in ("all", "report", "job") else []
+    jobs = manager.catalog() if main or scope in ("all", "report", "job") else []
     return records(
         workspace(),
         scope=scope,
+        main=main,
         channel=channel,
         status=status,
         q=q,

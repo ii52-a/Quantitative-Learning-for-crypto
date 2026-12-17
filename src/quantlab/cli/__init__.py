@@ -118,6 +118,7 @@ def capabilities(json_output: Compact = False):
         {
             "version": version("quantlab-crypto"),
             "commands": commands,
+            "workspace": str(workspace()),
             "schemas": list(MODELS),
             "intervals": list(INTERVALS),
             "offline_by_default": True,

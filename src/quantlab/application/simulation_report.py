@@ -90,12 +90,15 @@ def render(document):
     )
     stats = [
         ("净盈亏 USDT", m["net_pnl"]),
-        ("期末权益 USDT", values[-1]),
         ("净收益率 %", m["return_pct"]),
         ("最大回撤 %", m["max_drawdown_pct"]),
+        ("交易次数", m.get("trades", "—")),
+        ("期末权益 USDT", values[-1]),
         ("最大实际杠杆", m["max_effective_leverage"]),
         ("持仓时间 %", m["exposure_pct"]),
         ("成交笔数", m["fills"]),
+        ("手续费 USDT", m["fees"]),
+        ("强平罚金 USDT", m.get("penalties", 0)),
         ("多头已实现毛利", m["long"]),
         ("空头已实现毛利", m["short"]),
         ("Maker 费用", m["maker"]),
@@ -134,7 +137,7 @@ summary:after{{content:'';display:block;clear:both}}pre{{white-space:pre-wrap;co
 <path d="M10 {y(values[0])} H890" stroke="#798699" stroke-dasharray="5 5"/>
 <polyline points="{points}" fill="none" stroke="#36cba2" stroke-width="3"/></svg>
 第 0 轮 {values[0]:,.2f} · 最低 {lo:,.2f} · 最高 {hi:,.2f} · 最后 {values[-1]:,.2f}
-<p>横轴按轮次排列。最大回撤另按每分钟模拟价格路径计算。滑点已计入成交价。金额单位为 USDT。</p></article>
+<p>横轴按轮次排列。最大回撤另按每分钟模拟价格路径计算。交易次数按完整平仓计，未平仓部分按当前价格计入权益。滑点已计入成交价。金额单位为 USDT。</p></article>
 <details><summary>实验条件和数据版本</summary><p>{escape(config["disclosure"])}</p>
 <p>使用成交价近似标记价格，固定维持保证金率 {config["maintenance"]:.3%}，每 8 小时资金费率 {config["funding_rate"]:.4%}。限价成交为模拟假设。工作区已有 {len(data["overlaps"])} 个重叠记录。仅供研究。</p>
 <p>快照 {escape(market["version"])}<br>账本 {escape(turns[-1]["checksum"])}</p></details>

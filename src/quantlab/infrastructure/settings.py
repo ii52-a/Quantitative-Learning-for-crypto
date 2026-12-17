@@ -11,9 +11,17 @@ import yaml
 
 from quantlab.domain.experiments import Experiment, Macd
 
+# Editable checkouts share their repository root. Wheels use a per-user directory.
+_checkout = Path(__file__).resolve().parents[3]
+BASE = _checkout if (_checkout / "pyproject.toml").is_file() else Path.home() / ".quantlab"
+
+
+def resolve_path(value):
+    return (BASE / Path(value).expanduser()).resolve()
+
 
 def workspace() -> Path:
-    return Path(os.getenv("QUANTLAB_WORKSPACE") or "workspace").expanduser().resolve()
+    return resolve_path(os.getenv("QUANTLAB_WORKSPACE") or "workspace")
 
 
 def load_request(path: Path | None, candidates: list[str] | None, **overrides) -> Experiment:
@@ -82,9 +90,9 @@ def web_runtime() -> Path:
     """Keep an existing default installation in place. New workspaces own their jobs."""
     override = os.getenv("QUANTLAB_WEB_RUNTIME")
     if override:
-        return Path(override).expanduser().resolve()
+        return resolve_path(override)
     root = workspace()
-    old = Path.cwd() / "web_quant" / "runtime"
-    if root == (Path.cwd() / "workspace").resolve() and (old / "jobs").is_dir():
+    old = BASE / "web_quant" / "runtime"
+    if root == (BASE / "workspace").resolve() and (old / "jobs").is_dir():
         return old
     return root / "web"

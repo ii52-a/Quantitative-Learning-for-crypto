@@ -14,7 +14,8 @@ import {
   Clock3,
   ArrowUpRight,
 } from "lucide-react";
-import { timeText } from "./api";
+import { AgentMonitor } from "./Runs";
+import { api, timeText } from "./api";
 
 const sections = [
   ["回测与调参", LayoutDashboard, { home: "回测与调参" }],
@@ -27,6 +28,8 @@ const sections = [
 export const views = Object.assign({}, ...sections.map((s) => s[2]));
 export const researchViews = ["research", "robust", "editor", "experiments"];
 export function Shell({ view, go, running, connected, clock, children, controls, start }) {
+  const [path,setPath] = useState("");
+  useEffect(()=>{api("/workspace").then(r=>setPath(r.workspace)).catch(()=>setPath("工作区读取失败"))},[]);
   const [mobile, show] = useState(false);
   const [section, , tabs] = sections.find((s) => view in s[2]);
   useEffect(() => {
@@ -84,6 +87,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
             <PanelLeft size={18} /> QuantLab
           </button>
           <div className="line">
+            <AgentMonitor go={go}/>
             <span className="service">
               <i className={"online-dot" + (connected ? "" : " offline")} />
               {connected ? "引擎在线" : "正在重连"}
@@ -99,6 +103,8 @@ export function Shell({ view, go, running, connected, clock, children, controls,
           </div>
         </header>
         <div className={view === "desk" ? "page trading-page" : "page"}>
+          {["records","runs","jobs","reports","audits"].includes(view) &&
+            <div className="workspace-path">工作区 · {path}</div>}
           {(primary || view === "experiments") && (
             <div className="page-heading">
               <h1>{views[view]}</h1>

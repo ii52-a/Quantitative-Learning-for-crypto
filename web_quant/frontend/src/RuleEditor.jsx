@@ -71,7 +71,9 @@ function Field({ name, value, change, choices }) {
 function Operand({ side, value, change }) {
   const obj = typeof value === "object" && value;
   const name = obj ? String(value.indicator || "") : "constant";
-  const choices = Object.fromEntries(indicators.map((i) => [i, i.toUpperCase()]));
+  const choices = Object.fromEntries(
+    indicators.map((i) => [i, names[i] + " · " + i.toUpperCase()]),
+  );
   if (side === "右值" || !obj) choices.constant = "数值 / $变量";
   if (!choices[name]) choices[name] = name;
   return (
@@ -125,7 +127,7 @@ function Operand({ side, value, change }) {
               Object.entries({ fast: 12, slow: 26, signal: 9 }).map(([key, def]) => (
                 <Field
                   key={key}
-                  name={key}
+                  name={{ fast: "快线", slow: "慢线", signal: "信号线" }[key]}
                   value={value.macd?.[key] ?? def}
                   change={(v) => change({ ...value, macd: { ...value.macd, [key]: v } })}
                 />
@@ -137,6 +139,74 @@ function Operand({ side, value, change }) {
       )}
     </div>
   );
+}
+
+const names = {
+  close: "收盘价",
+  open: "开盘价",
+  high: "最高价",
+  low: "最低价",
+  volume: "成交量",
+  ema: "指数均线",
+  rsi: "相对强弱指标",
+  atr: "平均真实波幅",
+  bb_lower: "布林下轨",
+  bb_middle: "布林中轨",
+  bb_upper: "布林上轨",
+  macd: "快慢线差",
+  macd_signal: "信号线",
+  macd_hist: "柱状图",
+};
+function describe(node, space, seen = []) {
+  if (typeof node === "string" && node.startsWith("$")) {
+    const key = node.slice(1),
+      values = space[key];
+    if (!Array.isArray(values) || seen.includes(key)) return "待配置（" + key + "）";
+    return (
+      "候选〔" +
+      values
+        .slice(0, 4)
+        .map((v) => describe(v, space, [...seen, key]))
+        .join("、") +
+      (values.length > 4 ? " 等 " + values.length + " 项" : "") +
+      "〕"
+    );
+  }
+  if (Array.isArray(node?.rules)) {
+    const parts = node.rules.map((r) => describe(r, space, seen));
+    if (node.op === "not") return "不满足（" + parts[0] + "）";
+    if (node.op === "vote") return "至少满足 " + node.minimum + " 项（" + parts.join("；") + "）";
+    return "（" + parts.join(node.op === "all" ? " 并且 " : " 或者 ") + "）";
+  }
+  if (node?.op)
+    return (
+      describe(node.left, space, seen) +
+      " " +
+      ({ gt: "高于", lt: "低于", ge: "不低于", le: "不高于" }[node.op] || operators[node.op]) +
+      " " +
+      describe(node.right, space, seen)
+    );
+  if (node?.fast != null)
+    return [node.fast, node.slow, node.signal].map((v) => describe(v, space, seen)).join("/");
+  if (!node?.indicator) return String(node ?? "待设置");
+  if (String(node.indicator).startsWith("macd"))
+    return [
+      node.interval,
+      names[node.indicator],
+      "(" + describe(node.macd ?? { fast: 12, slow: 26, signal: 9 }, space, seen) + ")",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const args = ["period", "deviations", "fast", "slow", "signal"]
+    .filter((k) => node[k] != null)
+    .map((k) => describe(node[k], space, seen));
+  return [
+    node.interval,
+    names[node.indicator] || node.indicator,
+    args.length ? "(" + args.join("、") + ")" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function Rule({ node, change, remove }) {
@@ -165,6 +235,12 @@ function Rule({ node, change, remove }) {
             change={(minimum) => change({ ...node, minimum })}
           />
         )}
+        {!grouped &&
+          ["all", "any"].map((op) => (
+            <button key={op} onClick={() => change({ op, rules: [node, leaf()] })}>
+              {op === "all" ? "+ 并且" : "+ 或者"}
+            </button>
+          ))}
         {grouped && node.op !== "not" && (
           <button onClick={() => change({ ...node, rules: [...node.rules, leaf()] })}>
             + 条件
@@ -214,6 +290,7 @@ function Rule({ node, change, remove }) {
 
 function Axis({ name, values, change, remove, axisValidity }) {
   const [error, setError] = useState("");
+  const numeric = Array.isArray(values) && values.every(Number.isFinite);
   return (
     <div>
       <div className="rule-line">
@@ -221,17 +298,22 @@ function Axis({ name, values, change, remove, axisValidity }) {
         <input
           className="grow"
           aria-label={name + " 取值"}
-          defaultValue={JSON.stringify(values)}
+          defaultValue={numeric ? values.join(", ") : JSON.stringify(values)}
           onChange={(e) => {
             try {
-              const list = JSON.parse(e.target.value);
+              const raw = e.target.value.trim();
+              const list =
+                numeric && !raw.startsWith("[")
+                  ? raw.split(/[,，]/).map((v) => (v.trim() ? Number(v) : NaN))
+                  : JSON.parse(raw);
+              if (numeric && !list.every(Number.isFinite)) throw Error();
               if (!Array.isArray(list) || !list.length) throw Error();
               change(list);
               setError("");
               axisValidity(name, false);
             } catch {
               axisValidity(name, true);
-              setError("请输入非空 JSON 数组，修正前无法提交");
+              setError(numeric ? "请用逗号分隔数字" : "请输入非空 JSON 数组，修正前无法提交");
             }
           }}
         />
@@ -245,7 +327,13 @@ function Axis({ name, values, change, remove, axisValidity }) {
 export function RuleEditor({ plan, change, axisValidity }) {
   const [axis, setAxis] = useState("");
   const { strategy, space = {}, costs = {}, split = {} } = plan;
-  if ((!strategy?.entry || !strategy?.exit) && (!strategy?.short_entry || !strategy?.short_exit) || !plan.market || !space || !costs || !split)
+  if (
+    ((!strategy?.entry || !strategy?.exit) && (!strategy?.short_entry || !strategy?.short_exit)) ||
+    !plan.market ||
+    !space ||
+    !costs ||
+    !split
+  )
     return <span>请在 JSON 中补齐策略、行情和搜索设置。</span>;
   return (
     <>
@@ -322,52 +410,69 @@ export function RuleEditor({ plan, change, axisValidity }) {
       </details>
       <div className="rule-pair">
         {Object.entries({
-          ...(strategy.direction !== "short" && {entry:"多头入场",exit:"多头退出"}),
-          ...(strategy.direction && strategy.direction !== "long" && {short_entry:"空头入场",short_exit:"空头退出"}),
+          ...(strategy.direction !== "short" && { entry: "多头入场", exit: "多头退出" }),
+          ...(strategy.direction &&
+            strategy.direction !== "long" && { short_entry: "空头入场", short_exit: "空头退出" }),
         }).map(([key, label]) => (
           <div key={key} className={key.startsWith("short") ? "side-rule" : ""}>
             <h3>{label}</h3>
+            <p className="rule-summary">
+              {describe(
+                strategy[key] ?? (key === "short_entry" ? strategy.exit : strategy.entry),
+                space,
+              )}
+            </p>
             <Rule
               node={strategy[key] ?? (key === "short_entry" ? strategy.exit : strategy.entry)}
-              change={(v) => change({ strategy: {
-                ...(key.startsWith("short") && {short_entry:strategy.exit, short_exit:strategy.entry}),
-                ...strategy, [key]:v,
-              } })}
+              change={(v) =>
+                change({
+                  strategy: {
+                    ...(key.startsWith("short") && {
+                      short_entry: strategy.exit,
+                      short_exit: strategy.entry,
+                    }),
+                    ...strategy,
+                    [key]: v,
+                  },
+                })
+              }
             />
           </div>
         ))}
       </div>
-      <strong>参数空间</strong>
-      <span className="muted">
-        在条件中填写 $变量名，取值为 JSON 数组。分支可使用完整条件对象。
-      </span>
-      {Object.entries(space).map(([name, values]) => (
-        <Axis
-          key={name}
-          axisValidity={axisValidity}
-          name={name}
-          values={values}
-          change={(v) => change({ space: { ...space, [name]: v } })}
-          remove={() => {
-            axisValidity(name, false);
-            const next = { ...space };
-            delete next[name];
-            change({ space: next });
-          }}
-        />
-      ))}
-      <div className="rule-line">
-        <input placeholder="变量名" value={axis} onChange={(e) => setAxis(e.target.value)} />
-        <button
-          disabled={!/^[a-zA-Z0-9][\w.-]{0,79}$/.test(axis) || axis in space}
-          onClick={() => {
-            change({ space: { ...space, [axis]: [10, 20] } });
-            setAxis("");
-          }}
-        >
-          添加轴
-        </button>
-      </div>
+      <details>
+        <summary>高级参数空间 · {Object.keys(space).length} 个变量</summary>
+        <span className="muted">
+          数值用逗号分隔。条件中用 $变量名 引用，复杂分支可填写 JSON 数组。
+        </span>
+        {Object.entries(space).map(([name, values]) => (
+          <Axis
+            key={name}
+            axisValidity={axisValidity}
+            name={name}
+            values={values}
+            change={(v) => change({ space: { ...space, [name]: v } })}
+            remove={() => {
+              axisValidity(name, false);
+              const next = { ...space };
+              delete next[name];
+              change({ space: next });
+            }}
+          />
+        ))}
+        <div className="rule-line">
+          <input placeholder="变量名" value={axis} onChange={(e) => setAxis(e.target.value)} />
+          <button
+            disabled={!/^[a-zA-Z0-9][\w.-]{0,79}$/.test(axis) || axis in space}
+            onClick={() => {
+              change({ space: { ...space, [axis]: [10, 20] } });
+              setAxis("");
+            }}
+          >
+            添加轴
+          </button>
+        </div>
+      </details>
     </>
   );
 }

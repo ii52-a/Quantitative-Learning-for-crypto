@@ -3,6 +3,17 @@
 from dataclasses import dataclass, field
 
 
+def performance(initial, equity):
+    """Equity includes costs and marked open positions. Percentage points, not ratios."""
+    net = equity - initial
+    return dict(
+        initial=round(initial, 6),
+        final=round(equity, 6),
+        net_pnl=round(net, 6),
+        return_pct=round(net * 100 / initial, 4) if initial else 0.0,
+    )
+
+
 @dataclass
 class Account:
     initial: float
@@ -70,12 +81,9 @@ class Account:
             "symbol": symbol,
             "k_line": k_line,
             "bars": bars,
-            "initial": round(self.initial, 6),
-            "final": round(self.all_usdt, 6),
-            "net_pnl": round(net, 6),
+            **performance(self.initial, self.all_usdt),
             "gross_pnl": round(net + fees, 6),
             "fees": round(fees, 6),
-            "return_pct": round(net * 100 / self.initial, 4) if self.initial else 0.0,
             "trades": self.total,
             "win": self.win,
             "lose": self.lose,

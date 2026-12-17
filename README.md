@@ -101,7 +101,7 @@ uv run --locked quant experiment inspect "$parent" --json
 
 `--candidate` 可重复指定，替换文件中的整组候选。其余显式选项逐项覆盖文件。只指定父 ID 会建立关联，参数和行情长度仍由当前请求决定。每个批次先校验，再依次执行去重后的候选。
 
-实验索引保存在当前工作目录的 `workspace/experiments.sqlite3`，结构化日志保存在 `workspace/logs/quantlab.jsonl`。跨目录执行时，设置相同的绝对路径 `QUANTLAB_WORKSPACE` 即可共享记录。不要在假设或配置中填写密钥。
+实验索引保存在仓库根目录的 `workspace/experiments.sqlite3`，结构化日志保存在 `workspace/logs/quantlab.jsonl`。CLI、Agent 和网页从任意目录启动均按仓库根目录解析相对路径。独立安装包默认使用 `~/.quantlab/workspace`。多份安装共享数据时请指定相同的绝对路径 `QUANTLAB_WORKSPACE`。变更后重启服务，用 `quant capabilities --json` 核对网页研究记录顶部的路径。旧数据库不会自动搬迁或合并。不要在假设或配置中填写密钥。
 
 ## 验收与文档
 

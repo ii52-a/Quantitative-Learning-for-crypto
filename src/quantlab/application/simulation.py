@@ -7,7 +7,8 @@ from uuid import uuid4
 import polars as pl
 
 from quantlab.application import relay
-from quantlab.application.paper import account, advance, finish, opening, submit
+from quantlab.application.account import performance
+from quantlab.application.paper import EPS, account, advance, finish, opening, submit
 from quantlab.data.bars import MINUTE, aggregate
 from quantlab.data.catalog import Snapshot
 from quantlab.domain.simulation import Control, Simulation, Step
@@ -72,10 +73,21 @@ def create(root, c: Simulation, channel="cli"):
     return view(meta, s)
 
 
+def marked(state, initial):
+    m = state["metrics"]
+    return {
+        **performance(initial, state["account"]["equity"]),
+        "fees": round(m["maker"] + m["taker"], 6),
+        "max_drawdown_pct": round(m["max_drawdown_pct"], 6),
+        "fills": m["fills"],
+    }
+
+
 def view(meta, state):
     # Exclude other studies and future market metadata from the decision channel.
     market = meta["market"]
     return dict(
+        summary=marked(state, meta["config"]["initial"]),
         id=meta["id"],
         symbol=market["symbol"],
         synthetic=market["synthetic"],
@@ -181,10 +193,18 @@ def history(root, sid, limit=25, before=None):
     if not 1 <= limit <= 100:
         raise ValueError("Expected limit 1..100")
     with journal(root, sid) as db:
+        initial = manifest(db)["config"]["initial"]
+
+        def historical(raw):
+            state = json.loads(raw)
+            state.pop("_ledger", None)
+            state["summary"] = marked(state, initial)
+            return state
+
         return [
             dict(
                 request=json.loads(row["request"]),
-                state={k: v for k, v in json.loads(row["state"]).items() if k != "_ledger"},
+                state=historical(row["state"]),
             )
             for row in db.execute(
                 "SELECT request,state FROM turns WHERE seq < ? ORDER BY seq DESC LIMIT ?",
@@ -228,19 +248,31 @@ def replay(root, sid):
         )
 
 
+def closed_trades(timeline):
+    """Count transitions to flat, including the close leg of a reversal."""
+    qty = 0.0
+    trades = 0
+    for turn in timeline:
+        for event in turn["state"]["events"]:
+            if event["event"] != "fill":
+                continue
+            qty += event["qty"]
+            if abs(qty) < EPS:
+                qty = 0.0
+                trades += 1
+    return trades
+
+
 def report(root, sid):
     with journal(root, sid) as db:
         meta = manifest(db)
         c = Simulation.model_validate(meta["config"])
         s = latest(db)
         m = s["metrics"]
-        summary = dict(
-            **m,
-            return_pct=100 * (s["account"]["equity"] / c.initial - 1),
-            fees=m["maker"] + m["taker"],
+        summary = {**m, **marked(s, c.initial)}
+        summary.update(
             exposure_pct=100 * m["held"] / max(1, m["bars"]),
             status=s["status"],
-            net_pnl=s["account"]["equity"] - c.initial,
             steps=s["steps"],
         )
         timeline = []
@@ -251,6 +283,7 @@ def report(root, sid):
             timeline.append(
                 dict(request=json.loads(row["request"]), state=state, checksum=row["checksum"])
             )
+        summary["trades"] = closed_trades(timeline)
         source = dict(
             type="simulation",
             id=sid,

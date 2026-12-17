@@ -95,6 +95,28 @@ function usePoll(path, events = false) {
   return path && state.path === path ? state : {};
 }
 
+export function AgentMonitor({ go }) {
+  const { data, error } = usePoll("/runs?actor=agent&status=running&limit=1");
+  const run = data?.items[0];
+  return (
+    <button
+      className={"agent-monitor" + (run && !error ? " live" : "")}
+      title={error || run?.study_id || "查看智能体执行进度与图表"}
+      onClick={() => go("runs", run ? { id: run.run_id } : { actor: "agent" })}
+    >
+      <Radio size={15} /> Agent{" "}
+      {error ? "重连中" : run ? (run.stale ? "心跳超时" : "运行中") : "控制台"}
+      {run && !error && (
+        <b>
+          {data.total > 1
+            ? data.total + " 项"
+            : (run.previous || 0) + run.committed + "/" + (run.target ?? run.budget)}
+        </b>
+      )}
+    </button>
+  );
+}
+
 function Filter({ label, options, value, onChange }) {
   return (
     <select aria-label={label} value={value || ""} onChange={(e) => onChange(e.target.value)}>
@@ -110,7 +132,13 @@ function Filter({ label, options, value, onChange }) {
 
 export function Runs({ intent, go, jobs, cancel }) {
   const [params, setParams] = useState(() =>
-    intent?.id ? new URLSearchParams({id:intent.id}) : intent?.study ? new URLSearchParams({ study: intent.study }) : query(),
+    intent?.actor
+      ? new URLSearchParams({ actor: intent.actor })
+      : intent?.id
+        ? new URLSearchParams({ id: intent.id })
+        : intent?.study
+          ? new URLSearchParams({ study: intent.study })
+          : query(),
   );
   const [mobile, setMobile] = useState(params.has("id") ? "feed" : "list");
   const offset = Math.max(0, Number.parseInt(params.get("offset"), 10) || 0);
@@ -119,7 +147,10 @@ export function Runs({ intent, go, jobs, cancel }) {
     if (params.get(key)) filters.set(key, params.get(key));
   const list = usePoll("/runs?" + filters);
   const rows = list.data?.items || [];
-  const selected = params.get("id") || rows[0]?.run_id;
+  const selected =
+    params.get("id") ||
+    rows.find((r) => r.actor === "agent" && r.status === "running")?.run_id ||
+    rows[0]?.run_id;
   function change(values) {
     const next = new URLSearchParams(params);
     Object.entries(values).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
@@ -155,12 +186,9 @@ export function Runs({ intent, go, jobs, cancel }) {
           value={params.get("actor")}
           onChange={(v) => filter("actor", v)}
         />
-        <Filter
-          label="全部入口"
-          options={channels}
-          value={params.get("channel")}
-          onChange={(v) => filter("channel", v)}
-        />
+        {params.has("channel") && (
+          <button onClick={() => filter("channel", "")}>{channels[params.get("channel")]} ×</button>
+        )}
         <Filter
           label="全部状态"
           options={states}
@@ -280,7 +308,7 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
   const isSearch = run.kind === "search";
   const tpe = run.method === "tpe" && run.status === "running";
   const scoreKey = !isSearch ? "return_pct" : tpe ? "train_score" : "score";
-  const metric = !isSearch ? "收益率 %" : tpe ? "训练评分" : "验证评分";
+  const metric = !isSearch ? "净收益率 %" : tpe ? "训练评分" : "验证评分";
   const inspect = (event) => {
     pick(event);
     if (window.matchMedia("(max-width:760px)").matches) setMobile("detail");
@@ -307,7 +335,11 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
           <Badge status={run.status} />
           {run.stale && <span className="negative">心跳超时</span>}
           {run.sealed && <Badge status="sealed" />}
-          {isSearch && market && <button className="run-preview" onClick={()=>go("coverage",{study:run.study_id})}>预览覆盖</button>}
+          {isSearch && market && (
+            <button className="run-preview" onClick={() => go("coverage", { study: run.study_id })}>
+              预览覆盖
+            </button>
+          )}
           <button className="bare" onClick={() => setMobile("detail")}>
             运行详情 <ChevronRight size={14} />
           </button>
@@ -357,13 +389,11 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
           {run.hypothesis}
         </p>
         <div className="run-heading run-tabs">
-          {Object.entries({ events: "时间线", trend: metric, scatter: "参数散点" }).map(
-            ([k, label]) => (
-              <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
-                {label}
-              </button>
-            ),
-          )}
+          {Object.entries({ events: "时间线", scatter: "参数散点" }).map(([k, label]) => (
+            <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
         </div>
         <div className="run-range">
           <small>
@@ -387,6 +417,9 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
           )}
         </div>
         {historyError && <div role="alert">{historyError}</div>}
+        {tab === "events" && trials.length > 0 && (
+          <Plot rows={trials} {...{ scoreKey, metric, inspect }} />
+        )}
         {tab === "events" ? (
           <div className="run-events">
             {items
@@ -640,7 +673,7 @@ function Plot({ rows, scoreKey, metric, inspect, scatter }) {
       y: e.payload[scoreKey],
       x: scatter ? e.payload.params[key] : i + 1,
     }))
-    .filter((p) => p.x !== undefined);
+    .filter((p) => p.x !== undefined && Number.isFinite(p.y));
   if (!points.length) return <Empty>当前片段没有可绘制的数据</Empty>;
   // A generated EMA branch has a numeric axis when only its period changes.
   const period =
@@ -672,6 +705,13 @@ function Plot({ rows, scoreKey, metric, inspect, scatter }) {
             <option key={a}>{a}</option>
           ))}
         </select>
+      )}
+      {!scatter && (
+        <div className="trend-summary">
+          <span>最新 {numberText(ys.at(-1), 4)}</span>
+          <span>片段最高 {numberText(hi, 4)}</span>
+          <span>最低 {numberText(lo, 4)}</span>
+        </div>
       )}
       <svg viewBox="0 0 600 200" aria-label={metric + "图"}>
         {(lo === hi ? [0.5] : [0, 0.25, 0.5, 0.75, 1]).map((f) => (
@@ -755,10 +795,10 @@ function Evaluation({ id, close }) {
                 <thead>
                   <tr>
                     <th>验证折</th>
-                    <th>收益率 %</th>
+                    <th>净收益率 %</th>
                     <th>最大回撤 %</th>
                     <th>交易</th>
-                    <th>费用 USDT</th>
+                    <th>手续费 USDT</th>
                   </tr>
                 </thead>
                 <tbody>

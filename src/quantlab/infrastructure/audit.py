@@ -17,9 +17,9 @@ from uuid import uuid4
 
 import pandas as pd
 
-from .settings import workspace
+from .settings import resolve_path, workspace
 
-AUDIT_DIR = Path(os.environ.get("QUANTLAB_AUDIT_DIR", workspace() / "logs" / "audit"))
+AUDIT_DIR = resolve_path(os.environ.get("QUANTLAB_AUDIT_DIR", workspace() / "logs" / "audit"))
 _current_run = ContextVar("backtest_audit", default=None)
 
 

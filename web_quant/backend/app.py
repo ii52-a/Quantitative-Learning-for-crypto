@@ -78,6 +78,13 @@ def manager(request):
     return request.app.state.manager
 
 
+@app.get("/api/workspace")
+def current_workspace():
+    from quantlab.infrastructure.settings import workspace
+
+    return {"workspace": str(workspace())}
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "version": VERSION, "runtime": "process", "project": str(WEB_ROOT)}

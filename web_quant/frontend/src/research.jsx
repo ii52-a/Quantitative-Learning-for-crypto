@@ -48,7 +48,7 @@ function ExperimentRow({ trial, follow, copy }) {
       <summary>
         {t.study_id} · {t.created_via?.toUpperCase()} · {t.origin} ·{" "}
         {t.summary
-          ? "收益 " + numberText(t.summary.return_pct) + "% · " + t.summary.trades + " 笔"
+          ? "净收益率 " + numberText(t.summary.return_pct) + "% · " + t.summary.trades + " 笔"
           : t.status}
       </summary>
       <div className="study-section">

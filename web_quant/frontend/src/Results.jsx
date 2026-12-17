@@ -48,7 +48,7 @@ export function Outcome({ data }) {
           <dd className={tone}>{num(data.net_pnl)}</dd>
         </div>
         <div>
-          <dt>收益率</dt>
+          <dt>净收益率</dt>
           <dd className={tone}>{num(data.return_pct)}%</dd>
         </div>
         <div>
@@ -64,6 +64,7 @@ export function Outcome({ data }) {
         <span>
           资金 {num(data.initial)} → {num(data.final)} USDT
         </span>
+        {data.isolated && <span>成交笔数 {data.isolated.fills}</span>}
         <span>手续费 {num(data.fees, 4)} USDT</span>
         <span>胜率 {data.trades ? num(data.win_rate) + "%" : "—"}</span>
         {data.forced_exit && <span>期末平仓</span>}

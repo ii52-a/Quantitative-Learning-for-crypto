@@ -172,6 +172,14 @@ def test_controlled_web_and_cli(tmp_path):
         updated = client.post(url + "/step", json=action).json()
         assert updated["clock"] == T + M
         header = freeze(workspace(), "simulation", sid, channel="cli")
+        summary = updated["summary"]
+        assert summary == client.get(url + "/history").json()[0]["state"]["summary"]
+        frozen = ReportStore(workspace()).get(header["id"])["data"]["summary"]
+        assert summary.items() <= frozen.items()
+        assert summary["net_pnl"] == round(updated["account"]["equity"] - c.initial, 6)
+        assert summary["return_pct"] == round(
+            100 * (updated["account"]["equity"] - c.initial) / c.initial, 4
+        )
         assert client.get("/api/records?scope=simulation").json()["total"] == 1
         assert (
             client.get("/api/records/reports/" + header["id"] + "?preview=true").status_code == 200
@@ -292,3 +300,13 @@ def test_model_timeout_pauses_without_trading():
         assert process.wait(timeout=12) == 0
         paused = json.loads(process.stdout.readline())
         assert paused["status"] == "paused" and paused["clock"] == T and not paused["orders"]
+
+
+def test_closed_trades_ignore_partial_fills_and_open_leg():
+    def turn(*quantities):
+        return {"state": {"events": [{"event": "fill", "qty": q} for q in quantities]}}
+
+    assert sim.closed_trades([]) == 0
+    assert sim.closed_trades([turn(2, -1)]) == 0
+    assert sim.closed_trades([turn(2, -1), turn(-1, -3)]) == 1
+    assert sim.closed_trades([turn(2, -1), turn(-1, -3), turn(3)]) == 2

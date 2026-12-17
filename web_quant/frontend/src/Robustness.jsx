@@ -19,7 +19,7 @@ function Results({ data }) {
               {[
                 "候选",
                 "稳健分",
-                "平均收益 %",
+                "平均净收益率 %",
                 "最差折 %",
                 "标准差",
                 "最大回撤 %",
@@ -56,7 +56,7 @@ function Results({ data }) {
       </div>
       {data.ranking.map((r) => (
         <details key={r.trial_id}>
-          <summary>{r.trial_id.slice(0, 8)} · 费率冲击后的平均验证收益</summary>
+          <summary>{r.trial_id.slice(0, 8)} · 费率冲击后的平均验证净收益率</summary>
           {r.fee_shocks.map((f, i) => (
             <div key={i}>
               {f.multiplier}× · {num(f.mean_return_pct, 4)}% · 变化 {num(f.delta_pct_points, 4)} 个百分点
@@ -64,7 +64,7 @@ function Results({ data }) {
           ))}
           {r.stress?.map((s, i) => (
             <div key={i}>
-              压力情景第 {i + 1} 折 · 收益 {num(s.return_pct)}% · 强平 {s.liquidations} 次 · 限量{" "}
+              压力情景第 {i + 1} 折 · 净收益率 {num(s.return_pct)}% · 强平 {s.liquidations} 次 · 限量{" "}
               {s.capped_entries} 次 · 资金费 {num(s.funding_paid, 4)} USDT
             </div>
           ))}

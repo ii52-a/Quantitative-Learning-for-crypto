@@ -109,26 +109,87 @@ def entries(root, scope, jobs):
                 yield item
 
 
-def records(root, *, scope="all", channel="", status="", q="", limit=25, offset=0, jobs=None):
+def timestamp(row):
+    return datetime.fromisoformat(row["time"]).astimezone(UTC)
+
+
+def grouped(rows):
+    """Resolve typed ownership before filtering and paging. Keep orphaned sources visible."""
+    rows = sorted(rows, key=timestamp, reverse=True)
+    owners = {}
+    parents = {}
+    for r in rows:
+        kind = r["type"]
+        if kind in ("job", "report", "verification"):
+            continue
+        key = (kind, r.get("study_id") or r["id"]) if kind == "trial" else (kind, r["id"])
+        parents.setdefault(key, r)
+        owners[kind, r["id"]] = key
+        if r.get("job_id"):
+            owners["job", r["job_id"]] = key
+    for r in rows:
+        if r["type"] == "verification":
+            key = ("search", r["study_id"])
+            parents.setdefault(key, r)
+            owners["verification", r["id"]] = key
+    for r in rows:
+        if r["type"] == "job":
+            key = owners.get(("job", r["id"]))
+            if (
+                not key
+                and r["job_kind"] in ("search", "experiment", "preview")
+                and r.get("study_id")
+            ):
+                key = ("trial" if r["job_kind"] == "experiment" else "search", r["study_id"])
+            owners["job", r["id"]] = key or ("job", r.get("source_id") or r["id"])
+    for r in rows:
+        if r["type"] == "job":
+            source = ("job", r.get("source_id") or r["id"])
+            key = owners.get(source, source)
+            owners["job", r["id"]] = key
+            if not r.get("source_id"):
+                parents.setdefault(key, r)
+    groups = {}
+    for r in rows:
+        source = (
+            (r["source_type"], r["source_id"]) if r["type"] == "report" else (r["type"], r["id"])
+        )
+        key = owners.get(source, source)
+        groups.setdefault(key, []).append(r)
+    for key, members in groups.items():
+        parent = parents.get(key, members[0])
+        yield {**parent, "details": [r for r in members if r is not parent]}
+
+
+def records(
+    root, *, scope="all", channel="", status="", q="", limit=25, offset=0, jobs=None, main=False
+):
     if scope not in ("all", "trial", "search", "verification", "job", "report", "simulation"):
         raise ValueError("Unknown record type")
     if limit < 1 or limit > 200 or offset < 0:
         raise ValueError("Expected limit 1..200 and nonnegative offset")
     query = q.strip().casefold()
     matches = []
-    for r in entries(root, scope, jobs):
+    combine = scope == "all" or (main and scope in ("trial", "search", "simulation"))
+    rows = entries(root, "all" if combine else scope, jobs)
+    if combine:
+        rows = (r for r in grouped(rows) if scope == "all" or r["type"] == scope)
+
+    def match(r):
         if channel and r["channel"] != channel:
-            continue
+            return False
         if status == "active":
             if r["status"] not in ("running", "queued", "starting", "cancelling", "active"):
-                continue
+                return False
         elif status and r["status"] != status:
-            continue
-        if query and not any(query in str(v).casefold() for v in r.values() if isinstance(v, str)):
-            continue
-        matches.append(r)
+            return False
+        return not query or any(query in v.casefold() for v in r.values() if isinstance(v, str))
+
+    for r in rows:
+        if match(r) or any(map(match, r.get("details", ()))):
+            matches.append(r)
     matches.sort(
-        key=lambda r: (datetime.fromisoformat(r["time"]).astimezone(UTC), r["type"], r["id"]),
+        key=lambda r: (max(map(timestamp, [r, *r.get("details", ())])), r["type"], r["id"]),
         reverse=True,
     )
     return dict(

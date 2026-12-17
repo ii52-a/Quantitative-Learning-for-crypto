@@ -196,7 +196,7 @@ export function Replay({ paths, folds = 0 }) {
               <strong style={{ color: colors[i] }}>
                 {letters[i]} ·{" "}
                 {d.summary.isolated ? orderNames[d.events[cursor]] || "无委托" : d.events[cursor] > 0 ? "入场信号" : d.events[cursor] < 0 ? "退出信号" : "无信号"}
-                {" · "}收益 {num(d.summary.return_pct)}% · {d.summary.trades} 笔 · 手续费{" "}
+                {" · "}净收益率 {num(d.summary.return_pct)}% · {d.summary.trades} 笔 · 手续费{" "}
                 {num(d.summary.fees)} USDT
               </strong>
               <div className="rule-line">
@@ -500,7 +500,7 @@ export function SearchDetail({
             </button>
           </div>
           <span className="muted">
-            选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔，分数为收益率减去{" "}
+            选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔，分数为净收益率减去{" "}
             {plan.drawdown_weight} 倍最大回撤的折均值。
           </span>
           {rows.map((r, i) => {
@@ -530,13 +530,13 @@ export function SearchDetail({
                     <span className="score">得分 {num(r.score, 4)}</span>
                     {r.evaluation_id && <span className="muted">{r.reused ? "已复用" : "新计算"}</span>}
                     <span className="param-value">{describeParams(r.params)}</span>
-                    <span>验证收益 {r.folds.map(f=>num(f.validation.return_pct)+"%").join(" / ")}</span>
+                    <span>验证净收益率 {r.folds.map(f=>num(f.validation.return_pct)+"%").join(" / ")}</span>
                   </summary>
                   <div className="research-scroll">
                     <table>
                       <thead>
                         <tr>
-                          {["折", "训练收益 %", "验证收益 %", "回撤 %", "交易数", "费用"].map(
+                          {["折", "训练净收益率 %", "验证净收益率 %", "回撤 %", "交易数", "手续费 USDT"].map(
                             (k) => (
                               <th key={k}>{k}</th>
                             ),
@@ -604,7 +604,7 @@ export function SearchDetail({
                 <table>
                   <thead>
                     <tr>
-                      {["候选", "折", "训练收益 %", "验证收益 %", "回撤 %", "笔数", "费用"].map(
+                      {["候选", "折", "训练净收益率 %", "验证净收益率 %", "回撤 %", "笔数", "手续费 USDT"].map(
                         (k) => (
                           <th key={k}>{k}</th>
                         ),

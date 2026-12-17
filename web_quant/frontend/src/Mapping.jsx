@@ -142,7 +142,7 @@ function Matrix({ cells, scope, select, axes, space, selected }) {
               评估数量
             </button>
             <button aria-pressed={returns} onClick={() => setLayer(true)}>
-              验证收益
+              验证净收益率
             </button>
           </>
         )}
@@ -166,7 +166,7 @@ function Matrix({ cells, scope, select, axes, space, selected }) {
           {scope
             ? "点击格子查看明细"
             : returns
-              ? "同窗口、同执行配置的分折平均收益 · 混合条件显示 —"
+              ? "同窗口、同执行配置的分折平均净收益率 · 混合条件显示 —"
               : "最近 14 个 UTC 起点 · 最多 12 个家族"}
         </small>
       </div>
@@ -199,14 +199,12 @@ function Matrix({ cells, scope, select, axes, space, selected }) {
 }
 
 const basic = {
-  source: "数据源",
   symbol: "交易对",
-  dataset: "数据集",
   period: "决策周期",
-  higher: "确认周期",
   indicator: "指标 / 因子",
 };
 const extra = {
+  source: "数据源", dataset: "数据集", higher: "确认周期",
   version: "快照版本",
   family_id: "策略家族 ID",
   engine: "引擎",
@@ -418,7 +416,7 @@ function Catalog({ go, open, notify }) {
                           "家族",
                           "策略",
                           "指标",
-                          "验证收益均值",
+                          "验证净收益率均值",
                           "评估 ID",
                         ]
                       : wins
@@ -624,7 +622,7 @@ function Drawer({ id, close, open, go, compare, mark, success, notify }) {
               <thead>
                 <tr>
                   <th>验证折</th>
-                  <th>收益率</th>
+                  <th>净收益率</th>
                   <th>回撤</th>
                   <th>交易</th>
                 </tr>

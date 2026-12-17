@@ -153,3 +153,17 @@ def test_macd_reference_after_warmup():
     hist = Indicators(values).histogram(Macd())
     assert hist[33] == pytest.approx(0.2887657382992425)
     assert hist[300] == pytest.approx(-0.28254294559711035, abs=1e-10, rel=0)
+
+
+def test_performance_uses_net_equity_once():
+    from quantlab.application.account import Account, performance
+
+    account = Account(1000, 1, 0.001)
+    assert performance(1000, 1000) == dict(initial=1000, final=1000, net_pnl=0, return_pct=0)
+    account.enter(100, 0)
+    account.exit("BTCUSDT", 100, 1)
+    summary = account.summary("BTCUSDT", "1m", 2)
+    assert summary["fees"] == 1.998002
+    assert summary["net_pnl"] == -1.998002
+    assert summary["return_pct"] == -0.1998
+    assert summary["trades"] == 1

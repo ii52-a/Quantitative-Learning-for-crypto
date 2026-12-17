@@ -185,7 +185,7 @@ function App() {
           <Mapping key={view} view={view} go={setView} jobs={jobs} cancel={cancel}
             intent={intent} versions={versionsLocal} notify={notify} success={success}/>
         )}
-        {view === "runs" && <Runs intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
+        {view === "runs" && <Runs key={JSON.stringify(intent)} intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
         {["records", "jobs", "reports"].includes(view) && (
           <Records initialScope={intent?.scope} initialReport={intent?.report}
             key={view}

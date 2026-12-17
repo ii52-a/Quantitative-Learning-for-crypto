@@ -524,12 +524,15 @@ export function Simulation({ intent, markets, go, notify }) {
                 </p>
                 <code>{id}</code>
                 {Object.entries({
-                  "净盈亏 USDT": state.account.equity - s.config.initial,
+                  "净盈亏 USDT": state.summary.net_pnl,
+                  "净收益率 %": state.summary.return_pct,
+                  "最大回撤 %": state.summary.max_drawdown_pct,
+                  "手续费 USDT": state.summary.fees,
                   挂单费用: state.metrics.maker,
                   吃单费用: state.metrics.taker,
                   资金费: state.metrics.funding,
                   滑点成本: state.metrics.slippage,
-                  成交次数: state.metrics.fills,
+                  成交笔数: state.metrics.fills,
                 }).map(([k, v]) => (
                   <div key={k} className="line">
                     {k}
