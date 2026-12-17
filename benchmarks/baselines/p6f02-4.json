@@ -1,0 +1,211 @@
+{
+  "schema": "quantlab.mapping-scale.v1",
+  "synthetic": true,
+  "python": "3.12.14",
+  "sqlite": "3.53.1",
+  "duckdb": "1.5.6",
+  "polars": "1.44.2",
+  "seed": {
+    "rows": 1000000,
+    "width": 10000,
+    "seed_seconds": 95.3061197570023,
+    "check_seconds": 67.0852255259997,
+    "check": {
+      "status": "ok",
+      "version": 2,
+      "counts": {
+        "evaluations": 1000000,
+        "strategy_indicators": 10000,
+        "strategies": 10000,
+        "indicators": 100,
+        "reports": 1000000,
+        "windows": 100090,
+        "execution_configs": 1,
+        "snapshots": 1,
+        "factor_nodes": 100,
+        "factor_versions": 0,
+        "factor_edges": 0,
+        "factor_definitions": 1,
+        "splits": 1,
+        "aliases": 0,
+        "signals": 1000000
+      }
+    },
+    "db_bytes": 2829955072,
+    "pages_bytes": {
+      "aliases": 4096,
+      "by_family": 495616,
+      "by_indicator": 102400,
+      "by_start": 2498560,
+      "by_window": 16154624,
+      "evaluations": 51453952,
+      "execution_configs": 4096,
+      "factor_definitions": 4096,
+      "factor_edges": 4096,
+      "factor_nodes": 16384,
+      "factor_versions": 4096,
+      "indicator_kind": 4096,
+      "indicators": 16384,
+      "input_nodes": 4096,
+      "reports": 2053152768,
+      "signals": 586616832,
+      "snapshots": 4096,
+      "splits": 4096,
+      "sqlite_autoindex_evaluations_1": 45895680,
+      "sqlite_autoindex_evaluations_2": 15507456,
+      "sqlite_autoindex_execution_configs_1": 4096,
+      "sqlite_autoindex_factor_definitions_1": 4096,
+      "sqlite_autoindex_factor_nodes_1": 4096,
+      "sqlite_autoindex_indicators_1": 4096,
+      "sqlite_autoindex_reports_1": 46039040,
+      "sqlite_autoindex_snapshots_1": 4096,
+      "sqlite_autoindex_splits_1": 4096,
+      "sqlite_autoindex_strategies_1": 450560,
+      "sqlite_autoindex_windows_1": 4206592,
+      "sqlite_schema": 12288,
+      "strategies": 3428352,
+      "strategy_indicators": 118784,
+      "windows": 3723264
+    }
+  },
+  "read": {
+    "lookup": {
+      "n": 100,
+      "p50_ms": 0.463,
+      "p95_ms": 0.575,
+      "max_ms": 0.746
+    },
+    "family_page": {
+      "n": 20,
+      "p50_ms": 1.445,
+      "p95_ms": 1.954,
+      "max_ms": 2.293
+    },
+    "indicator_page": {
+      "n": 20,
+      "p50_ms": 8.976,
+      "p95_ms": 9.549,
+      "max_ms": 10.123
+    },
+    "known_500": {
+      "n": 20,
+      "p50_ms": 1.786,
+      "p95_ms": 2.075,
+      "max_ms": 2.109
+    },
+    "known_10000": {
+      "n": 20,
+      "p50_ms": 32.836,
+      "p95_ms": 34.364,
+      "max_ms": 34.823
+    },
+    "known_50000": {
+      "n": 20,
+      "p50_ms": 175.144,
+      "p95_ms": 191.037,
+      "max_ms": 274.594
+    },
+    "first_page": {
+      "n": 20,
+      "p50_ms": 23.284,
+      "p95_ms": 24.611,
+      "max_ms": 31.468
+    },
+    "deep_offset": {
+      "n": 20,
+      "p50_ms": 135.883,
+      "p95_ms": 153.709,
+      "max_ms": 215.276
+    },
+    "deep_seek": {
+      "n": 20,
+      "p50_ms": 0.568,
+      "p95_ms": 0.739,
+      "max_ms": 0.832
+    },
+    "similar": {
+      "n": 20,
+      "p50_ms": 29.678,
+      "p95_ms": 43.394,
+      "max_ms": 54.802
+    }
+  },
+  "analysis": {
+    "daily_digest": "7c1d397198dfd17dfe5cc67911f6a8bcacd0592b26aa3704f3dfdb8213796b4d",
+    "days": 70,
+    "sqlite_projection_bytes": 28655616,
+    "parquet_bytes": 4505448,
+    "sqlite_projection_seconds": 5.157834248002473,
+    "parquet_from_projection_seconds": 1.3959326729964232,
+    "raw_sqlite": {
+      "n": 3,
+      "p50_ms": 6210.043,
+      "p95_ms": 6524.581,
+      "max_ms": 6524.581
+    },
+    "flat_sqlite": {
+      "n": 20,
+      "p50_ms": 257.658,
+      "p95_ms": 322.714,
+      "max_ms": 323.26
+    },
+    "parquet_duckdb": {
+      "n": 20,
+      "p50_ms": 15.231,
+      "p95_ms": 18.943,
+      "max_ms": 19.17
+    }
+  },
+  "writers": [
+    {
+      "processes": 1,
+      "shared": false,
+      "committed": 256,
+      "created": 256,
+      "reused": 0,
+      "elapsed_s": 0.9006498959970486,
+      "committed_per_s": 284.2391934288736,
+      "read_samples": 43,
+      "read_p95_ms": 1.1427190001995768
+    },
+    {
+      "processes": 2,
+      "shared": false,
+      "committed": 512,
+      "created": 512,
+      "reused": 0,
+      "elapsed_s": 1.0961716929996328,
+      "committed_per_s": 467.0801146113627,
+      "read_samples": 51,
+      "read_p95_ms": 1.6998169994622003
+    },
+    {
+      "processes": 4,
+      "shared": false,
+      "committed": 1024,
+      "created": 1024,
+      "reused": 0,
+      "elapsed_s": 1.8000071409987868,
+      "committed_per_s": 568.886631989584,
+      "read_samples": 84,
+      "read_p95_ms": 1.4807469997322187
+    },
+    {
+      "processes": 4,
+      "shared": true,
+      "committed": 1024,
+      "created": 256,
+      "reused": 768,
+      "elapsed_s": 1.1154359139982262,
+      "committed_per_s": 918.0267437593268,
+      "read_samples": 52,
+      "read_p95_ms": 1.7071680013032164
+    }
+  ],
+  "coverage": {
+    "seconds": 1.7312325650018465,
+    "unique": 10000,
+    "mapped": 256,
+    "uncovered": 9744
+  }
+}

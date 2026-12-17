@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+[F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。[F04 设计稿](docs/p6f04.md) 规划 Agent 运行跟踪、映射库浏览和按预算补全。
+
 **[P6F03 · 第三代独立运行](docs/p6f03.md)**。当前版本 0.3.0 只提供 QuantLab CLI 和 [Web 研究台](web_quant/README.md)。首次升级请重新同步依赖并构建前端。历史实验和报告可查阅，旧桌面、CTA 和传统优化任务已下线。
 
 [P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持 F01 映射库迁移、跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
