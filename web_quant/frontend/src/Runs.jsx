@@ -110,7 +110,7 @@ function Filter({ label, options, value, onChange }) {
 
 export function Runs({ intent, go, jobs, cancel }) {
   const [params, setParams] = useState(() =>
-    intent?.study ? new URLSearchParams({ study: intent.study }) : query(),
+    intent?.id ? new URLSearchParams({id:intent.id}) : intent?.study ? new URLSearchParams({ study: intent.study }) : query(),
   );
   const [mobile, setMobile] = useState(params.has("id") ? "feed" : "list");
   const offset = Math.max(0, Number.parseInt(params.get("offset"), 10) || 0);
@@ -307,6 +307,7 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
           <Badge status={run.status} />
           {run.stale && <span className="negative">心跳超时</span>}
           {run.sealed && <Badge status="sealed" />}
+          {isSearch && market && <button className="run-preview" onClick={()=>go("coverage",{study:run.study_id})}>预览覆盖</button>}
           <button className="bare" onClick={() => setMobile("detail")}>
             运行详情 <ChevronRight size={14} />
           </button>

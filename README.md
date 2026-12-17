@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P6F04.3–.4 · 映射库与缺口预览](docs/p6f04-mapping.md)**　在「映射库」按时间和策略家族浏览开发段评估，或按两个参数查看[覆盖热力图](docs/screenshots/coverage.png)。Agent 可用 `quant mapping plan --study NAME --json` 核对全局缺口。预览不会下载数据、回测或封存研究。
+
 **[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
 
 [F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。
@@ -24,7 +26,7 @@ CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线
 
 ## 下一阶段
 
-[F04.3–.6](docs/p6f04.md) 规划映射库浏览、覆盖率与预算补全。P7 继续暂停。
+[F04.5–.6](docs/p6f04.md) 计划实现预算内分片补全、恢复与验收。P7 继续暂停。
 
 [P7 · Agent 历史行情动态模拟需求](docs/phase7.md)（待实施）规划由大模型逐轮选择交易动作和下一次观察时间，订单或风险事件触发时提前交还决策权，并支持跨端接续和逐笔复盘。
 

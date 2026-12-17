@@ -28,6 +28,10 @@ class PipeEvents:
 
 
 def run_research(kind, spec, directory, emit, stop):
+    if kind == "preview":
+        from web_quant.backend.mapping import run_preview
+
+        return run_preview(spec, Path(directory), emit, stop)
     if kind in ("search", "experiment"):
         from web_quant.backend.research import run_job
 

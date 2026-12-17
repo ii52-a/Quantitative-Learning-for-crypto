@@ -16,6 +16,10 @@
 
 Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括按用户参数执行和续跑。配置中的 `origin` 仍表示提案来源。使用 `quant runs list --study NAME --json` 查运行 ID，`quant runs watch RUN_ID --after SEQ --jsonl` 读取增量事件。共享工作区可在网页「研究记录 → Agent 运行」查看假设、参数、历史尝试和开发段结果。详情见 [F04](docs/p6f04.md)。
 
+## P6F04 映射库
+
+用 `quant mapping browse --view stats --json` 查看已有评估。用 `quant schema scope --json` 检查范围，用 `quant mapping plan --study NAME --json` 查看固定研究的全局覆盖，用 `--jsonl` 获取逐项结果并核验最后的 summary。区分待算、阻塞与受保护目标。预览不会执行补全。详见 [F04.3–.4](docs/p6f04-mapping.md)。
+
 ## Phase 2.1 行情
 
 - 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。

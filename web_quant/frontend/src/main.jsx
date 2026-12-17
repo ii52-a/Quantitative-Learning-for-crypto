@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Check, RefreshCw, X } from "lucide-react";
 import { api, active, kindNames, timeText } from "./api";
 import { Badge, Empty } from "./components";
+import { Mapping } from "./Mapping";
 import { Runs } from "./Runs";
 import { Records } from "./Records";
 import { Research } from "./research";
@@ -20,6 +21,7 @@ import "./styles.css";
 import "./studio.css";
 import "./exchange.css";
 import "./runs.css";
+import "./mapping.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -168,6 +170,10 @@ function App() {
               success("任务已提交，可在研究记录查看进度");
             }}
           />
+        )}
+        {["mapping","coverage"].includes(view) && (
+          <Mapping key={view} view={view} go={setView} jobs={jobs} cancel={cancel}
+            intent={intent} versions={versionsLocal} notify={notify} success={success}/>
         )}
         {view === "runs" && <Runs intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
         {["records", "jobs", "reports"].includes(view) && (

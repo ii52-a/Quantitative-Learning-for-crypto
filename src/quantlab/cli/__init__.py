@@ -17,6 +17,7 @@ from quantlab.application.experiments import TrialFailed, run
 from quantlab.domain.experiments import Experiment, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
+from quantlab.domain.scope import Scope
 from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
 from quantlab.infrastructure.settings import configure_logging, load_request, workspace
 from quantlab.infrastructure.store import TrialStore
@@ -50,6 +51,7 @@ app.add_typer(config, name="config")
 
 MODELS = {
     "search": SearchPlan,
+    "scope": Scope,
     "factor": FactorDefinition,
     "robustness": Review,
     "external": ExternalMarket,

@@ -65,6 +65,7 @@ class JobManager:
                 resume_queued = state["status"] == "queued" and state["kind"] in {
                     "experiment",
                     "search",
+                    "preview",
                 }
                 if state["status"] not in TERMINAL and not resume_queued:
                     cancelling = state["status"] == "cancelling"
@@ -124,7 +125,7 @@ class JobManager:
         with self.lock:
             if self.closing:
                 raise ValueError("服务正在关闭")
-            if kind not in {"experiment", "search"}:
+            if kind not in {"experiment", "search", "preview"}:
                 raise ValueError("Unsupported research job")
             self.check_idle(kind, spec["study_id"])
             identifier = uuid4().hex
@@ -245,6 +246,9 @@ class JobManager:
             state["message"] = str(data)
         elif event_type == "progress":
             state["progress"] = data
+            if state["kind"] == "preview":
+                phase = "规范化" if data["phase"] == "normalize" else "核对映射"
+                state["message"] = f"{phase} {data['current']:,}/{data['total']:,}"
             if state["kind"] in ("search", "experiment"):
                 state["message"] = f"已完成 {data['current']:,}/{data['total']:,} 个候选"
         elif event_type == "trial":

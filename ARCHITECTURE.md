@@ -56,3 +56,9 @@ flowchart TD
 `infrastructure/activity.py` 管理工作区 `activity.sqlite3` 和每次调用的独立运行锁。搜索、实验服务写入开始、快照和结束事件。搜索检查点与实验状态在各自原库的事务中追加 `run_outbox`，定期投递，结束前同步排空。活动库的事件、评估引用和运行计数在同一事务中更新，再确认删除来源队列项。恢复时通过事件键去重。运行锁只判定调用是否仍然存活，研究写权限仍由 `SearchStore.writer` 管理。
 
 CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究台通过增量轮询获取事件，评估抽屉使用已有映射查询。详见 [F04](docs/p6f04.md)。
+
+## P6F04.3–.4 映射浏览和范围预览
+
+`infrastructure/atlas.py` 从同一 SQLite 读事务增量导出窗口、策略、执行配置和评估。原子发布的 Parquet 清单供 `application/atlas.py` 用 DuckDB 查询。明细和别名仍查 SQLite。浏览缓存可重建，搜索和补全预览均不据此跳过候选。
+
+`domain/scope.py` 定义有限范围。`application/coverage.py` 固定本地行情、因子和计划，复用策略身份与评估上下文，检查预热和留出区间，按精确评估 ID 分批查询主库。CLI 可流式输出，Web 由 JobManager 启动可取消的进程，将逐条结果保存在任务目录。行为和限制见 [映射库指南](docs/p6f04-mapping.md)。

@@ -301,7 +301,7 @@ import time
 from quantlab.application.plans import generate
 from quantlab.application.search import run
 from quantlab.infrastructure.settings import workspace
-plan=generate("live-check","demo",None,"1m",["5m"],["ema"],range(5,13),"grid",48,42)
+plan=generate("live-check","demo",None,"1m",["5m"],["ema"],range(30,38),"grid",48,42)
 run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
 `;
   live = spawn(python, ["-c", paced], {cwd,env,stdio:["ignore","ignore","inherit"]});
@@ -335,6 +335,48 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   expect((await report("live-check")).completed).toBe(48);
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "timeline.png") });
+  await button("映射库").click();
+  await expect(page.locator(".map-metrics")).toContainText("唯一评估");
+  await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
+  await label("指标 / 因子").fill("ema");
+  await button("筛选").click();
+  const mappings=page.locator(".atlas table:not(.map-grid) tbody tr");
+  await expect(mappings.first()).toContainText("ema");
+  await button("验证收益").click();
+  await button("评估数量").click();
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"mapping.png")});
+  await mappings.first().locator("td:last-child button").click();
+  await expect(page.getByRole("dialog")).toContainText("完整规则与成本");
+  await button("设为对照").click();
+  await mappings.nth(1).locator("td:last-child button").click();
+  await expect(page.getByRole("dialog")).toContainText("比较");
+  await button("关闭映射详情").click();
+  await button("时间窗口").click();
+  await expect(mappings.first()).toContainText("ETHUSDT");
+  await page.locator(".map-grid tbody button").first().click();
+  await button("按家族与起点预览").click();
+  await expect(label("首个起点 · UTC")).not.toHaveValue("");
+  await page.getByRole("button", {name:/仅预览家族/}).click();
+  await label("首个起点 · UTC").fill("");
+  await label("研究 ID").fill("live-check");
+  await label("新增预算").fill("6");
+  await page.getByPlaceholder("如 buy,sell · 默认时间 × 家族").fill("buy,sell");
+  await button("计算缺口").click();
+  await expect(page.locator(".scope-result .map-metrics")).toContainText("75.00%", {timeout:20000});
+  await expect(page.locator(".scope-result .map-note")).toContainText("仍待算 10 条");
+  await expect(page.locator(".map-grid td button")).toHaveCount(64);
+  await expect(page.locator(".scope-result table:not(.map-grid) tbody tr")).toHaveCount(16);
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"coverage.png")});
+  await page.locator(".map-grid td button").first().click();
+  await expect(page.locator(".scope-result table:not(.map-grid) tbody tr")).toHaveCount(1);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await button("评估目录").click();
+  await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect((await report("live-check")).completed).toBe(48);
   expect(failures).toEqual([]);
   console.log("Research smoke passed, CLI and Web rankings match.");
 } catch (e) {

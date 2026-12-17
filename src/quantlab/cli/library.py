@@ -140,3 +140,57 @@ def similar(
 ):
     """Rank same-window signed signal similarities. Never merge trials."""
     emit(library.similar(workspace(), evaluation_id, limit, scan), json_output)
+
+
+@mapping.command("browse")
+def browse(
+    view: str = "stats",
+    filters: Annotated[Path | None, typer.Option(help="YAML or JSON mapping filters")] = None,
+    cursor: str | None = None,
+    limit: int = typer.Option(30, min=1, max=200),
+    json_output: Compact = False,
+):
+    """Browse stats, windows, families, heatmap or evaluations."""
+    from quantlab.application.atlas import Filters
+    from quantlab.application.atlas import browse as page
+
+    data = read(filters) if filters else {}
+    if not isinstance(data, dict):
+        raise ValueError("Expected a filter object")
+    emit(
+        page(workspace(), view, Filters.model_validate({**data, "cursor": cursor, "limit": limit})),
+        json_output,
+    )
+
+
+@mapping.command("plan")
+def plan(
+    config: Annotated[Path | None, typer.Option()] = None,
+    study: str | None = None,
+    start: Annotated[str | None, typer.Option("--from")] = None,
+    stop: Annotated[str | None, typer.Option("--to")] = None,
+    step_bars: int | None = None,
+    max_new: int | None = None,
+    jsonl: bool = False,
+    json_output: Compact = False,
+):
+    """Preview exact gaps without running trials. JSONL emits targets then the summary."""
+    from quantlab.application.coverage import prepare, preview
+    from quantlab.domain.scope import Scope
+
+    if (config is None) == (study is None) or (jsonl and json_output):
+        raise ValueError("Choose --study or --config, and only one output mode")
+    data = read(config) if config else {"study": study}
+    if not isinstance(data, dict):
+        raise ValueError("Expected a search plan or scope object")
+    if "study_id" in data:
+        data = {"plan": data}
+    for k, v in (("from", start), ("to", stop), ("step_bars", step_bars), ("max_new", max_new)):
+        if v is not None:
+            data[k] = v
+    root = workspace()
+    spec = prepare(root, Scope.model_validate(data))
+    result = preview(
+        root, spec, write=(lambda item: emit({"type": "target", **item}, True)) if jsonl else None
+    )
+    emit({"type": "summary", **result} if jsonl else result, json_output or jsonl)

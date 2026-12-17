@@ -174,12 +174,16 @@ def from_rules(rules, indicators, context):
     return Mapping(digest([context, strategy_id]), strategy_id, context, rules, indicators)
 
 
-def describe(plan, market, strategy, warmup):
-    context = dict(
+def evaluation_context(plan, market, warmup):
+    return dict(
         engine=ENGINE,
         warmup=warmup,
         market={k: v for k, v in market.items() if k != "higher"},
         split=plan.split.model_dump(),
         costs=Costs.model_validate(plan.costs.model_dump()).model_dump(),
     )
+
+
+def describe(plan, market, strategy, warmup):
+    context = evaluation_context(plan, market, warmup)
     return from_rules(*identify(strategy, market["interval"]), context)
