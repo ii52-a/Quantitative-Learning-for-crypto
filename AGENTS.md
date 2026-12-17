@@ -24,6 +24,8 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 用 `quant mapping scopes --json` 和 `quant mapping list --json` 查找范围与任务。用 `mapping gaps`、`mapping estimate`、`mapping suggest` 加 `--scope SAVED_ID --json` 查看候选和成本。建议不会领取任务。用 `mapping watch RUN_ID --after SEQ --jsonl` 跟随事件，保存最后处理的序号。`mapping pause RUN_ID` 可续跑，`mapping cancel RUN_ID` 终止该任务。用 `mapping recover` 接管当前工作区失去协调进程的运行，`--follow` 会持续检查。运行前核实工作区和范围。预算耗尽或主动停止的任务不会被自动续跑。
 
+网页「映射库 → 补全任务」和 CLI 使用同一工作区账本。用 `mapping status RUN_ID --json` 核对累计新增和在途数量，`channel` 指最初发起端。网页的全库覆盖还包含其他任务的新增。交接时提供 `run_id` 和 `saved_id`，避免重复启动。详见 [F04.6 验收](docs/p6f04-acceptance.md)。
+
 ## Phase 2.1 行情
 
 - 先用 `quant data list --json` 和 `quant data inspect --dataset NAME --json` 发现数据。按 [数据操作指南](docs/phase2.md) 验证基础和目标周期。validate / repair 检出缺口时退出码 4，报告写入 stdout。

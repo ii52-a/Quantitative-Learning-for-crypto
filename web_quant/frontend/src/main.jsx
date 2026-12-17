@@ -22,6 +22,7 @@ import "./studio.css";
 import "./exchange.css";
 import "./runs.css";
 import "./mapping.css";
+import "./fills.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -171,7 +172,7 @@ function App() {
             }}
           />
         )}
-        {["mapping","coverage"].includes(view) && (
+        {["mapping","coverage","fills"].includes(view) && (
           <Mapping key={view} view={view} go={setView} jobs={jobs} cancel={cancel}
             intent={intent} versions={versionsLocal} notify={notify} success={success}/>
         )}

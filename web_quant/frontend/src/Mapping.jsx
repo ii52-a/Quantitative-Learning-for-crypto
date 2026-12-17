@@ -10,6 +10,7 @@ import {
   Search,
 } from "lucide-react";
 import { api, numberText, timeText, active, statusNames } from "./api";
+import { FillLaunch, Fills } from "./Fills";
 import { Empty, Badge } from "./components";
 
 const short = (id) => id?.slice(0, 10);
@@ -55,7 +56,7 @@ function Metrics({ entries }) {
   );
 }
 
-function Matrix({ cells, scope, select, axes, space }) {
+function Matrix({ cells, scope, select, axes, space, selected }) {
   const [returns, setLayer] = useState(false);
   const points = cells.map((c) => (scope ? c : { ...c, x: c.start_ms, y: c.family_id }));
   const xs = [...new Set(points.map((c) => c.x))].sort((a, b) => a - b);
@@ -115,6 +116,7 @@ function Matrix({ cells, scope, select, axes, space }) {
       <td key={x}>
         <button
           title={info}
+          aria-pressed={selected ? selected.x === c.x && selected.y === c.y : undefined}
           onClick={() => select(c)}
           style={{ background: color + Math.round(45 + alpha * 104).toString(16) }}
         >
@@ -678,7 +680,7 @@ function Drawer({ id, close, open, go, compare, mark, success, notify }) {
   );
 }
 
-function Targets({ job, result, open }) {
+function Targets({ job, result, open, go }) {
   const [cell, focus] = useState(null);
   const [state, choose] = useState("gap");
   const [pages, move] = useState([]);
@@ -746,6 +748,7 @@ function Targets({ job, result, open }) {
           范围 {short(result.scope_id)} · 截至 {timeText(result.as_of_ms)}
         </div>
       </div>
+      <FillLaunch {...{ job, result, go }} />
       <Matrix cells={result.cells} scope select={select} axes={result.axes} space={plan.space} />
       {result.cell_count > result.cells.length && (
         <small>
@@ -832,22 +835,30 @@ function Targets({ job, result, open }) {
   );
 }
 
-function Preview({ jobs, cancel, versions, intent, open, notify }) {
+function Preview({ jobs, cancel, versions, intent, open, notify, go }) {
+  const pinned = intent?.job?.config;
+  const plan = pinned?.plan || intent?.plan;
+  const { start, stop, study: original, axes, ...saved } = pinned?.options || {};
   const studies = useRead("/research/searches?limit=1000");
   const [study, setStudy] = useState(intent?.study || "");
-  const [text, setText] = useState(intent?.plan ? fmt(intent.plan) : "");
-  const [mode, setMode] = useState(intent?.plan ? "plan" : "study");
+  const [text, setText] = useState(plan ? fmt(plan) : "");
+  const [mode, setMode] = useState(plan ? "plan" : "study");
   const [options, setOptions] = useState({
     step_bars: 1,
     max_new: 1000,
     family_id: intent?.family_id,
-    from: intent?.start != null ? new Date(intent.start).toISOString().slice(0, 16) : undefined,
+    ...saved,
+    from:
+      (start ?? intent?.start) != null
+        ? new Date(start ?? intent.start).toISOString().slice(0, 16)
+        : undefined,
+    to: stop != null ? new Date(stop).toISOString().slice(0, 16) : undefined,
   });
   const [ranges, edit] = useState("");
   const [submitting, busy] = useState(false);
-  const [job, setJob] = useState(null);
+  const [job, setJob] = useState(intent?.job || null);
   const [failure, fail] = useState("");
-  const [axis, chart] = useState("");
+  const [axis, chart] = useState(axes?.join(",") || "");
   const history = jobs.filter((j) => j.kind === "preview");
   const running = active(job);
   const result = useRead(job?.status === "completed" ? "/jobs/" + job.id + "/result" : null);
@@ -1056,7 +1067,7 @@ function Preview({ jobs, cancel, versions, intent, open, notify }) {
         )}
         {(failure || result.error) && <p role="alert">{failure || result.error}</p>}
         {result.data ? (
-          <Targets key={job.id} job={job} result={result.data} open={open} />
+          <Targets go={go} key={job.id} job={job} result={result.data} open={open} />
         ) : (
           <section className="scope-empty map-box">
             <Empty>
@@ -1085,7 +1096,9 @@ export function Mapping(props) {
           <button onClick={() => mark(null)}>清除</button>
         </div>
       )}
-      {props.view === "mapping" ? (
+      {props.view === "fills" ? (
+        <Fills {...props} {...{ open, Matrix, Metrics }} />
+      ) : props.view === "mapping" ? (
         <Catalog {...props} open={open} />
       ) : (
         <Preview key={JSON.stringify(props.intent)} {...props} open={open} />

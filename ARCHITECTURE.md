@@ -74,3 +74,9 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 `cli/fills.py` 通过 `application/fill.py` 控制任务，`application/fill_planning.py` 与执行器复用相同的规范化、缺口清单和调度顺序。控制请求与领取共用账本短事务，暂停、取消不向 PID 发信号。任务使用本机进程锁验证唯一协调者。恢复命令仅接管持久状态仍在运行或等待控制、且无法发现持锁者的任务。主动中断须显式恢复。
 
 `infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加，普通搜索和既有 v2 映射仍可使用。指标口径见[补全指南](docs/p6f04-fill.md)。
+
+## P6F04.5.5 网页补全
+
+`web_quant/backend/fills.py` 通过预览 ID 校验范围配置、计算引擎与留出保护版本。Web 只协调显式提交和续跑的任务，执行与 CLI 共用 `fill.enqueue`、`run_fill` 和 `control`。作业管理器继续负责只读预览，补全运行 ID、状态和序号以 `fills.sqlite3` 为准。发起端写入首条事件，旧任务按 CLI 展示。
+
+`application/fill_view.py` 为当前精确范围建立一个临时 SQLite 明细索引。首次枚举前读取映射高水位，随后按主库自增 ID 增量合并已提交且有报告的评估。变更保护区、切换范围、替换主库或手动复核会重建索引。逐项状态按运行 ID 关联领取和结算，页面只展示开发段结果。索引随服务关闭释放，调度、去重与恢复始终直接核对主库。

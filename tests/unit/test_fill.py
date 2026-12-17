@@ -135,7 +135,7 @@ def test_new_holdout_during_fill(tmp_path, plan, monkeypatch):
     assert any(phase == "fill" for _, phase, *_ in history(tmp_path))
 
 
-@pytest.mark.parametrize("stage", ["claimed", "written"])
+@pytest.mark.parametrize("stage", ["claimed", "written", "settled"])
 def test_crash_reconciliation(tmp_path, plan, stage):
     saved, _ = save(tmp_path, plan=plan)
     program = """
@@ -147,16 +147,25 @@ def crash(*a,**kw):
     os._exit(77)
 if sys.argv[1]=='claimed':
     fill.development_report=crash
-else:
+elif sys.argv[1]=='written':
     Ledger.settle=crash
+else:
+    settle=Ledger.settle
+    def after(*a,**kw):
+        settle(*a,**kw)
+        crash()
+    Ledger.settle=after
 fill.fill(workspace(),sys.argv[2],max_new=2,workers=1)
 """
     result = subprocess.run([sys.executable, "-c", program, stage, saved], timeout=40)
     assert result.returncode == 77
     with FillStore(tmp_path).session() as ledger:
-        run, token = ledger.db.execute("SELECT run_id,token FROM claims").fetchone()
+        (run,) = ledger.db.execute("SELECT run_id FROM fill_runs").fetchone()
+        token = ledger.db.execute("SELECT seq FROM sqlite_sequence WHERE name='claims'").fetchone()[
+            0
+        ]
         assert ledger.status(run)["state"] == "interrupted"
-    assert MappingStore(tmp_path).check()["counts"]["evaluations"] == int(stage == "written")
+    assert MappingStore(tmp_path).check()["counts"]["evaluations"] == int(stage != "claimed")
     if stage == "written":
         (resumed,) = fill.recover(tmp_path)
         assert resumed["recoveries"] == 1
