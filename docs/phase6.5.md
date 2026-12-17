@@ -1,6 +1,6 @@
 # P6.5 · 研究工作台
 
-本次覆盖 P6.5.1 至 P6.5.5。启动方法见 [Web 说明](../web_quant/README.md)。页面路由使用 URL 片段，刷新、浏览器前进和后退均可保留所在模块。图中为隔离工作区内的合成行情，不能据此判断交易表现。
+本次覆盖 P6.5.1 至 P6.5.7。启动方法见 [Web 说明](../web_quant/README.md)。页面路由使用 URL 片段，刷新、浏览器前进和后退均可保留所在模块。图中为隔离工作区内的合成行情，不能据此判断交易表现。
 
 ![研究总览](screenshots/overview.png)
 
@@ -20,7 +20,7 @@
 | 任务记录 | 研究记录 → 运行任务 | 保留进度、取消、结果跳转和报告下载 |
 | 审核日志、版本记录 | 系统管理 | 移出日常研究流程 |
 
-本轮取消「Agent 研究」和「加载参数」的独立一级入口。研究来源和执行渠道仍按原字段显示。任务、报告的存储整合和兼容引擎清理留给后续阶段。
+本轮取消「Agent 研究」和「加载参数」的独立一级入口。研究来源和执行渠道仍按原字段显示。研究任务、实验和归档报告均可从「研究记录」进入。
 
 ## P6.5.2 导航与界面
 
@@ -46,6 +46,39 @@
 
 封存不可撤销，确认结束探索后再输入完整 ID。操作细节见 [P5](phase5.md) 和 [P6](phase6.md)。
 
+## P6.5.6 统一研究记录、报告和任务
+
+![研究时间线](screenshots/records.png)
+
+[查看手机版研究记录](screenshots/records-mobile.png)
+
+在「研究记录 → 全部记录」搜索研究 ID、交易对、假设或任务 ID。按类型、执行渠道和状态筛选，时间以浏览器本地时区显示。执行渠道表示哪一端创建了记录，研究发起人仍使用 user 或 agent。一次 Web 批次可以产生多条实验记录。搜索续跑会新增执行任务，原研究仍只有一条，按最新检查点时间排序。没有精确更新时间的旧搜索按数据库文件修改时间估算。早期任务没有创建时间时，优先参考启动时间，其次参考任务文件修改时间。估算时间在页面标注「约」。
+
+- 点击「查看」可返回搜索排名、实验、稳健性验证或内置回测结果。在「运行任务」查看过程、进度和错误，取消进行中的任务。翻页可查找超过最近 200 条的历史任务。
+- 点击「归档」保存当前结果。支持已完成的实验、跨市场验证、内置回测、参数优化、样本外测试、强化回测，以及已有候选的搜索。搜索只保存当时的配置、进度、验证排名前 10 名及已存在的封存结果。归档不会运行策略或打开测试段。
+- 在「研究报告」预览或下载离线 HTML 和 JSON。相同来源和内容重复归档会返回同一个报告 ID。后续续跑或封存不会改变已保存的报告。原有交互式 HTML 报告和强化回测任务也能在此找到。
+- 静态报告不包含完整行情、运行目录或 Python 进程制品。报告会包含研究假设和参数，分享前请自行核对内容。
+
+以下命令从同一个工作区读取数据。将 STUDY_ID 和 REPORT_ID 分别替换为查询得到的研究和报告标识。
+
+```bash
+uv run --locked quant records list --scope all --limit 20 --offset 0 --json
+uv run --locked quant records list --scope job --status active --json
+uv run --locked quant records list --scope search --q ETHUSDT --channel web --json
+uv run --locked quant records archive search STUDY_ID --json
+uv run --locked quant records inspect REPORT_ID --json
+```
+
+Web 使用 `GET /api/records`，支持 scope、channel、status、q、limit 和 offset。scope 可选 all、search、trial、verification、job、report，每页 1 至 200 条。向 `POST /api/records/reports` 提交 `{"kind":"search","identifier":"STUDY_ID"}` 归档。使用 `GET /api/records/reports/REPORT_ID` 读取，附加 `?download=html` 或 `?download=json` 下载。
+
+## P6.5.7 入口清理与兼容验证
+
+记录中心直接读取原有的 experiments.sqlite3、search/、verification/ 和任务目录，只有主动归档才会写入 reports.sqlite3。查询不会补写旧实验的渠道，也不会启动任务。备份时保留整个工作区和独立指定的任务目录。
+
+新工作区将任务写入 `$QUANTLAB_WORKSPACE/web/jobs/`。仓库默认工作区检测到已有 `web_quant/runtime/jobs/` 时继续使用原目录。设置 `QUANTLAB_WEB_RUNTIME` 可显式指定 jobs 的父目录，CLI 和 Web 应保持一致。以前使用自定义工作区且任务仍在旧目录的用户，可以将其指向原 web_quant/runtime。新任务按工作区路径隔离。旧任务若未记载工作区归属，请只在原环境使用该任务目录。
+
+移除了研究页重复的任务操作及旧任务列表。原有 `/api/jobs` 仍供进度订阅和运行中的任务使用，`/api/research` 继续提供回放和研究明细。固定快照、自动选取快照及样本外回测共享行情转换和来源记录。模拟回放和回测共用配置校验，模拟回放仍只接受 TEST。保留 P0 对照基准及历史结果读取能力。
+
 ## 验收
 
 在仓库根目录执行以下命令。浏览器检查需预装 Chromium，按实际位置设置 CHROMIUM_PATH。
@@ -58,4 +91,4 @@ npm --prefix web_quant/frontend run build
 CHROMIUM_PATH=/usr/bin/chromium npm --prefix web_quant/frontend run check:research
 ```
 
-浏览器检查会创建独立临时工作区，对合成样本执行导入、校验、固定版本回测、保存副本、单组回测、双端搜索、逐根回放、封存及跨标的验证。不会连接交易账户。
+浏览器检查会创建独立临时工作区，对合成样本执行导入、校验、固定版本回测、保存副本、单组回测、双端搜索、逐根回放、封存、跨标的验证、记录筛选与翻页、报告归档和下载。不会连接交易账户。

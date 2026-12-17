@@ -71,3 +71,15 @@ def configure_logging(root: Path) -> None:
         logger.removeHandler(previous)
         previous.close()
     logger.addHandler(handler)
+
+
+def web_runtime() -> Path:
+    """Keep an existing default installation in place. New workspaces own their jobs."""
+    override = os.getenv("QUANTLAB_WEB_RUNTIME")
+    if override:
+        return Path(override).expanduser().resolve()
+    root = workspace()
+    old = Path.cwd() / "web_quant" / "runtime"
+    if root == (Path.cwd() / "workspace").resolve() and (old / "jobs").is_dir():
+        return old
+    return root / "web"

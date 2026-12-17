@@ -23,7 +23,7 @@ import {
   Orbit,
 } from "lucide-react";
 import { MarketPanel } from "./Market";
-import { api, timeText } from "./api";
+import { api, statusNames, timeText } from "./api";
 
 const sections = [
   ["研究总览", LayoutDashboard, { home: "研究总览" }],
@@ -45,7 +45,11 @@ const sections = [
     },
   ],
   ["交易模拟", Radio, { live: "模拟回放", equity: "资产曲线" }],
-  ["研究记录", History, { jobs: "运行任务", experiments: "批量实验" }],
+  [
+    "研究记录",
+    History,
+    { records: "全部记录", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
+  ],
   ["系统管理", Settings2, { audits: "审核日志", versions: "版本记录" }],
 ];
 export const views = Object.assign({}, ...sections.map((s) => s[2]));
@@ -356,8 +360,8 @@ export function Overview({ state, start, go, openStudy }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const ctrl = new AbortController();
-    api("/research/searches?limit=5", { signal: ctrl.signal })
-      .then(setStudies)
+    api("/records?scope=search&limit=5", { signal: ctrl.signal })
+      .then((page) => setStudies(page.items))
       .catch((e) => {
         if (!ctrl.signal.aborted) setError(e.message);
       });
@@ -413,12 +417,12 @@ export function Overview({ state, start, go, openStudy }) {
             <SlidersHorizontal size={16} />
             <strong>{s.study_id}</strong>
             <span>
-              {s.created_via.toUpperCase()} · {s.method}
+              {s.channel.toUpperCase()} · {s.method}
             </span>
             <span>
-              {s.completed} / {Math.min(s.budget, s.unique)}
+              {s.progress.current} / {s.progress.total}
             </span>
-            <span>{s.finalized ? "已封存" : "探索中"}</span>
+            <span>{statusNames[s.status]}</span>
             <ChevronRight size={15} />
           </button>
         ))}

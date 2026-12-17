@@ -47,6 +47,10 @@ export const active = (job) =>
   job &&
   !["completed", "failed", "cancelled", "interrupted"].includes(job.status);
 export const statusNames = {
+  ready: "预算完成",
+  partial: "可续跑",
+  archived: "已归档",
+  sealed: "已封存",
   queued: "等待执行",
   starting: "启动中",
   running: "运行中",
@@ -58,8 +62,8 @@ export const statusNames = {
 };
 export const kindNames = {
   backtest: "策略回测",
-  optimization: "参数探索",
-  holdout: "独立测试",
+  optimization: "参数优化",
+  holdout: "样本外测试",
   enhanced: "强化回测",
   report: "导出报告",
   live: "模拟回放",

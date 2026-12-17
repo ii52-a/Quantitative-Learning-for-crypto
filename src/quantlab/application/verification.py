@@ -36,7 +36,7 @@ def audit(root, study):
     )
 
 
-def verify(root, study, target):
+def verify(root, study, target, *, channel="cli"):
     meta, _, final = load(SearchStore(root, study), limit=0)
     if not final:
         raise ValueError("Finalize the search before independent verification")
@@ -85,6 +85,7 @@ def verify(root, study, target):
             strategy=final["strategy"],
             test=summary.model_dump(),
             ledger=digest(trace["trades"]),
+            created_via=channel,
             verified_at=datetime.now(UTC).isoformat(),
         )
         save_external(root, receipt)

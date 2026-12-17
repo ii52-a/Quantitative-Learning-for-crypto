@@ -1,0 +1,141 @@
+"""Regression coverage for the shared workspace catalog and point-in-time reports."""
+
+import json
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from quantlab.infrastructure.records import ReportStore
+from quantlab.infrastructure.settings import workspace
+from web_quant.backend import app as backend
+from web_quant.tests.test_research import cli, complete
+
+URL = "/api/records"
+REPORTS = URL + "/reports"
+
+
+@pytest.fixture
+def web():
+    cli("data", "sample")
+    with TestClient(backend.app) as client:
+        yield client
+
+
+def test_search_archives_survive_resume_and_seal(web):
+    plan = cli(
+        "search",
+        "plan",
+        "--study",
+        "pair",
+        "--periods",
+        "6:12:3",
+        "--indicator",
+        "ema",
+        "--budget",
+        "2",
+    )
+    plan.update(min_trades=0, hypothesis="<script>unsafe</script>")
+    complete(web, web.post("/api/research/searches", json=plan))
+    params = {"kind": "search", "identifier": "pair"}
+    header = web.post(REPORTS, json=params).json()
+    url = REPORTS + "/" + header["id"]
+    first = web.get(url).json()
+    assert first["data"]["completed"] == 2 and not first["data"].get("final")
+    assert cli("records", "archive", "search", "pair") == header
+    cli("search", "run", "--study", "pair", "--budget", "3")
+    assert web.get(URL + "?scope=search&channel=web").json()["items"][0]["progress"]["current"] == 3
+    final = cli("search", "finalize", "--study", "pair")
+    second = cli("records", "archive", "search", "pair")
+    assert cli("records", "inspect", second["id"])["data"]["final"] == final
+    assert web.get(URL + "?scope=report").json()["total"] == 2
+    assert web.get(URL + "?status=sealed").json()["total"] == 1
+    assert web.get(url + "?download=json").json() == first
+    html = web.get(url + "?download=html")
+    assert "attachment" in html.headers["content-disposition"]
+    assert "验证段排名" in html.text and "未启用" in html.text
+    preview = web.get(url + "?preview=true")
+    assert preview.text == html.text and "sandbox" in preview.headers["content-security-policy"]
+    assert "<script>" not in html.text and "&lt;script&gt;" in html.text
+
+
+def test_trials_and_jobs(web):
+    result = complete(
+        web,
+        web.post(
+            "/api/research/experiments",
+            json={
+                "study_id": "pair",
+                "origin": "user",
+                "hypothesis": "test",
+                "bars": 500,
+            },
+        ),
+    )
+    trial = result["trials"][0]
+    page = web.get(URL + "?channel=web&q=PAIR").json()
+    assert page == cli("records", "list", "--channel", "web", "--q", "pair")
+    assert page["total"] == 2
+    job, row = sorted(page["items"], key=lambda item: item["type"])
+    assert row["job_id"] == job["id"] and row["id"] == trial["trial_id"]
+    assert job["synthetic"] is True and row["synthetic"] is True
+    header = cli("records", "archive", "trial", row["id"])
+    assert web.get(REPORTS + "/" + header["id"]).json()["data"] == trial
+    with sqlite3.connect(workspace() / "experiments.sqlite3") as db:
+        db.execute("DROP TABLE trial_jobs")
+    assert web.get(URL + "?scope=trial").json()["items"][0]["channel"] == "unknown"
+    with sqlite3.connect(workspace() / "experiments.sqlite3") as db:
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='trial_jobs'").fetchone()
+
+
+def test_backtest_and_errors(web):
+    response = web.post(
+        "/api/jobs",
+        json={
+            "kind": "backtest",
+            "config": {
+                "symbol": "ETHUSDT",
+                "interval": "1min",
+                "data_num": 500,
+                "strategy": "MACDStrategy",
+            },
+        },
+    )
+    result = complete(web, response)
+    job = response.json()["id"]
+    header = web.post(REPORTS, json={"kind": "job", "identifier": job}).json()
+    assert header == cli("records", "archive", "job", job)
+    data = ReportStore(workspace()).get(header["id"])["data"]
+    assert data["metrics"] == result["metrics"] and "audit" not in data
+    assert web.post(REPORTS, json={"kind": "job", "identifier": "missing"}).status_code == 404
+    assert web.get(REPORTS + "/missing").status_code == 404
+    assert web.get(URL + "?scope=missing").status_code == 422
+    assert web.get(URL + "?offset=-1").status_code == 422
+    with sqlite3.connect(workspace() / "reports.sqlite3") as db:
+        db.execute("UPDATE reports SET body='{}'")
+    assert web.get(REPORTS + "/" + header["id"]).status_code == 422
+
+
+def test_paginate_legacy_jobs_across_restart(tmp_path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    monkeypatch.setenv("QUANTLAB_WEB_RUNTIME", str(runtime))
+    for index in range(206):
+        identifier = f"{index:032d}"
+        folder = runtime / "jobs" / identifier
+        folder.mkdir(parents=True)
+        job = dict(
+            id=identifier,
+            kind="report",
+            config={},
+            status="completed",
+            created_at="2025-05-06T12:30:00Z",
+        )
+        if index == 205:
+            job["workspace"] = str(tmp_path / "elsewhere")
+        (folder / "job.json").write_text(json.dumps(job))
+    for _ in range(2):
+        with TestClient(backend.app) as client:
+            page = client.get(URL + "?scope=report&offset=200").json()
+            assert page["total"] == 205 and len(page["items"]) == 5
+            assert page["items"][-1]["id"] == "0" * 32
+            assert page == cli("records", "list", "--scope", "job", "--offset", "200")

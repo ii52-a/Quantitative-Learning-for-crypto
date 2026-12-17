@@ -6,15 +6,12 @@ import pandas as pd
 
 from backtest.engine import BacktestEngine
 from benchmarks.market import synthetic_bars
-from core.config import BacktestConfig
 from Strategy.templates import get_strategy
+from web_quant.backend.models import LiveInput
 
 
 def simulate(spec, emit, stop, commands):
-    settings = {
-        key: value for key, value in spec.items() if key in BacktestConfig.__dataclass_fields__
-    }
-    config = BacktestConfig(**settings)
+    config = LiveInput.model_validate(spec).backtest_config()
     engine = BacktestEngine(get_strategy(spec["strategy"], spec["strategy_params"]), config)
     state = dict(
         connected=True,

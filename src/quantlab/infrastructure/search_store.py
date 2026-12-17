@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from contextlib import closing, contextmanager, nullcontext
+from datetime import UTC, datetime
 from hashlib import sha256
 
 from filelock import FileLock, Timeout
@@ -23,7 +24,7 @@ class SearchStore:
         self.path = root / "search" / f"{name}.sqlite3"
 
     @staticmethod
-    def studies(root):
+    def studies(root, *, activity=False):
         for path in sorted((root / "search").glob("*.sqlite3")):
             with closing(sqlite3.connect(path)) as db:
                 if not SearchStore.ready(db):
@@ -34,7 +35,24 @@ class SearchStore:
                 if row:
                     meta = json.loads(row[0])
                     plan = meta["plan"]
+                    timing = {}
+                    if activity:
+                        tracked = db.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='activity'"
+                        ).fetchone()
+                        stamp = (
+                            db.execute("SELECT updated FROM activity").fetchone()
+                            if tracked
+                            else None
+                        )
+                        timing["updated_at"] = (
+                            stamp[0]
+                            if stamp
+                            else datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
+                        )
+                        timing["estimated"] = not stamp
                     yield dict(
+                        **timing,
                         study_id=plan["study_id"],
                         market=meta["market"],
                         method=plan["method"],
@@ -71,6 +89,9 @@ class SearchStore:
                     CREATE TABLE IF NOT EXISTS study (
                         id INTEGER PRIMARY KEY CHECK (id=1), metadata TEXT NOT NULL, final TEXT
                     );
+                    CREATE TABLE IF NOT EXISTS activity (
+                        id INTEGER PRIMARY KEY CHECK (id=1), updated TEXT NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS candidate_index (
                         id INTEGER PRIMARY KEY CHECK(id=1), signature TEXT, checksum TEXT, payload BLOB
                     );
@@ -99,8 +120,13 @@ class SearchStore:
             )
             return candidates, higher
 
+    @staticmethod
+    def _touch(db):
+        db.execute("INSERT OR REPLACE INTO activity VALUES (1,?)", (datetime.now(UTC).isoformat(),))
+
     def save(self, metadata):
         with closing(sqlite3.connect(self.path)) as db, db:
+            self._touch(db)
             db.execute(
                 "INSERT INTO study VALUES (1,?,NULL) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata",
                 (encode(metadata),),
@@ -123,6 +149,7 @@ class SearchStore:
             nullcontext(self._session) if self._session else closing(sqlite3.connect(self.path))
         )
         with connection as db, db:
+            self._touch(db)
             db.execute(
                 "INSERT INTO results VALUES (?,?,?)",
                 (record["trial_id"], record["candidate"], encode(record)),
@@ -137,6 +164,7 @@ class SearchStore:
                 != 1
             ):
                 raise ValueError("Search already finalized")
+            self._touch(db)
 
     def read(self, *, history=False, ranked=False, trial_id=None, limit=50, offset=0):
         if not self.path.is_file():

@@ -38,6 +38,7 @@ from web_quant.backend.models import (
     SaveInput,
     WebBacktest,
 )
+from web_quant.backend.records import router as records_router
 from web_quant.backend.research import router
 
 
@@ -54,6 +55,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Quantitative Learning Web", version="1.0.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(records_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
@@ -418,7 +420,7 @@ def equity_history():
 
 @app.post("/api/live/connect", status_code=202)
 def connect_live(payload: LiveInput, request: Request):
-    return manager(request).submit("live", payload.model_dump(exclude={"api_key", "api_secret"}))
+    return manager(request).submit("live", payload.model_dump())
 
 
 @app.post("/api/live/{identifier}/{action}")

@@ -9,7 +9,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from web_quant.backend.common import RUNTIME, atomic_json, clean, read_json
+from quantlab.infrastructure.records import job_entries
+from quantlab.infrastructure.settings import web_runtime, workspace
+from web_quant.backend.common import atomic_json, clean, read_json
 from web_quant.backend.tasks import PipeEvents, task_entry
 
 TERMINAL = {"completed", "failed", "cancelled", "interrupted"}
@@ -23,14 +25,14 @@ def utc_now():
 class JobManager:
     def __init__(
         self,
-        root=RUNTIME / "jobs",
+        root=None,
         max_workers=2,
         *,
         cancel_timeout=5,
         live_cancel_timeout=15,
         worker_target=task_entry,
     ):
-        self.root = Path(root)
+        self.root = Path(root) if root is not None else web_runtime() / "jobs"
         self.root.mkdir(parents=True, exist_ok=True)
         self._ownership = (self.root.parent / "server.lock").open("a+b")
         try:
@@ -48,7 +50,7 @@ class JobManager:
                 fcntl.flock(self._ownership.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             self._ownership.close()
-            raise RuntimeError("该迁移项目已有 Web 服务在运行，请使用已有服务或先关闭它") from exc
+            raise RuntimeError("此工作区已有 Web 服务在运行，请使用已有服务或先关闭它") from exc
         self.max_workers = max_workers
         self.cancel_timeout = cancel_timeout
         self.live_cancel_timeout = live_cancel_timeout
@@ -59,14 +61,9 @@ class JobManager:
         self.active = {}
         self.waiting = deque()
         self.closing = False
-        for path in self.root.glob("*/job.json"):
+        for state in job_entries(workspace(), self.root):
             try:
-                state = read_json(path)
-                if state.get("workspace"):
-                    from quantlab.infrastructure.settings import workspace
-
-                    if state["workspace"] != str(workspace()):
-                        continue
+                path = self.root / state["id"] / "job.json"
                 resume_queued = state["status"] == "queued" and state["kind"] != "live"
                 if state["status"] not in TERMINAL and not resume_queued:
                     cancelling = state["status"] == "cancelling"
@@ -107,7 +104,6 @@ class JobManager:
     @staticmethod
     def _recover_trials(state):
         if state["kind"] == "experiment" and not state.get("attempts_closed"):
-            from quantlab.infrastructure.settings import workspace
             from quantlab.infrastructure.store import TrialStore
 
             TrialStore(workspace()).interrupt(state["id"], state["message"])
@@ -149,10 +145,7 @@ class JobManager:
                     if key not in ("api_key", "api_secret")
                 },
             }
-            if kind in {"search", "experiment"}:
-                from quantlab.infrastructure.settings import workspace
-
-                state["workspace"] = str(workspace())
+            state["workspace"] = str(workspace())
             self.jobs[identifier] = state
             if cached is None:
                 self.waiting.append((identifier, spec))
@@ -163,6 +156,7 @@ class JobManager:
                     has_result=True,
                     status="completed",
                     ended_at=utc_now(),
+                    result_market=cached.get("market"),
                     message="预算已完成，复用检查点",
                     progress=dict(current=total, total=total, phase=kind),
                 )
@@ -171,6 +165,13 @@ class JobManager:
 
     def public(self, state):
         return clean(state)
+
+    def catalog(self):
+        # Project just the uniform summary while holding the lock. Do not copy logs or curves.
+        from quantlab.application.records import job_entry
+
+        with self.lock:
+            return [job_entry(state) for state in self.jobs.values()]
 
     def list(self):
         with self.lock:
@@ -183,7 +184,8 @@ class JobManager:
                         if key not in ("snapshot", "live", "trials", "logs", "error")
                     }
                 )
-                for row in ordered[:200]
+                for i, row in enumerate(ordered)
+                if i < 200 or row["status"] not in TERMINAL
             ]
 
     def get(self, identifier):
@@ -279,6 +281,7 @@ class JobManager:
                 ended_at=utc_now(),
                 message="已取消" if cancelling else "任务已完成",
                 has_result=data["has_result"],
+                result_market=data.get("market"),
             )
         elif event_type == "cancelled":
             state.update(status="cancelled", ended_at=utc_now(), message=data)

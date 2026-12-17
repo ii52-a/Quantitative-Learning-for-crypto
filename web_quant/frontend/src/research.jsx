@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { planFor } from "./Workbench";
 import { RuleEditor } from "./RuleEditor";
 import { Pager, Replay, SearchDetail } from "./ResearchDetail";
-import { active, api, numberText, statusNames } from "./api";
+import { active, api, numberText } from "./api";
 
 const format = (value) => JSON.stringify(value, null, 2);
 function Source({ market }) {
@@ -81,17 +81,7 @@ function ExperimentRow({ trial, follow, copy }) {
   );
 }
 
-export function Research({
-  jobs,
-  cancel,
-  notify,
-  onSubmit,
-  mode,
-  go,
-  intent,
-  marketsState,
-  saveVersion,
-}) {
+export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsState, saveVersion }) {
   const editing = mode === "editor";
   const experiments = mode === "experiments";
   const validating = mode === "robust";
@@ -128,6 +118,7 @@ export function Research({
       setPage(0);
     }
     if (intent?.filter) {
+      if (intent.trial) follow(intent.trial);
       setFilter(intent.filter);
       setEp(0);
     }
@@ -332,39 +323,13 @@ export function Research({
           {error}
         </span>
       )}
-      {!editing && tasks.some((j) => active(j) || j.status === "failed") && (
-        <details className="panel task-strip">
-          <summary>后台任务 · {tasks.filter(active).length} 运行中</summary>
-          <div className="research-body">
-            {tasks
-              .filter((j, i) => active(j) || i < 3)
-              .map((j) => (
-                <div className="research-job" key={j.id}>
-                  <strong>Web · {j.config.study_id}</strong>
-                  <span
-                    className={["failed", "interrupted"].includes(j.status) ? "negative" : "muted"}
-                  >
-                    {statusNames[j.status]} · {j.message}
-                  </span>
-                  {active(j) ? (
-                    <button onClick={() => cancel(j)}>取消</button>
-                  ) : (
-                    j.kind === "search" &&
-                    j.status === "completed" && (
-                      <button
-                        onClick={() => {
-                          choose(j.config.study_id);
-                          if (experiments) go("research");
-                        }}
-                      >
-                        查看研究
-                      </button>
-                    )
-                  )}
-                </div>
-              ))}
-          </div>
-        </details>
+      {!editing && (tasks.some(active) || tasks[0]?.status === "failed") && (
+        <div className="line wrap">
+          {tasks[0]?.status === "failed" && <span className="negative">{tasks[0].message}</span>}
+          <button onClick={() => go("jobs")}>
+            管理后台任务 · {tasks.filter(active).length} 运行中
+          </button>
+        </div>
       )}
       <div className={editing || experiments ? "research" : "research-grid"}>
         {!editing && (
@@ -442,7 +407,7 @@ export function Research({
                   />
                   {ancestor && (
                     <>
-                      <button onClick={() => setAncestor(null)}>关闭父实验</button>
+                      <button onClick={() => setAncestor(null)}>关闭选中实验</button>
                       <ExperimentRow
                         key={ancestor.trial_id}
                         trial={ancestor}
@@ -452,9 +417,12 @@ export function Research({
                     </>
                   )}
                   {!trials.length && <span className="muted">暂无实验</span>}
-                  {trials.slice(0, 8).map((t) => (
-                    <ExperimentRow key={t.trial_id} trial={t} follow={follow} copy={copyTrial} />
-                  ))}
+                  {trials
+                    .slice(0, 8)
+                    .filter((t) => t.trial_id !== ancestor?.trial_id)
+                    .map((t) => (
+                      <ExperimentRow key={t.trial_id} trial={t} follow={follow} copy={copyTrial} />
+                    ))}
                   <Pager page={ep} setPage={setEp} more={trials.length > 8} />
                 </div>
               </section>

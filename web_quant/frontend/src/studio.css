@@ -738,13 +738,6 @@ button.recent {
 .research-body .rule input {
   background: #182335;
 }
-.task-strip > summary {
-  padding: 14px 18px;
-  cursor: pointer;
-}
-.task-strip {
-  margin: 0;
-}
 @media (min-width: 761px) {
   .compact {
     --rail: 70px;
@@ -1155,5 +1148,243 @@ button.recent {
   .studio .lab-grid .metric strong small {
     font-size: 9px;
     margin-left: 4px;
+  }
+}
+
+/* Research history */
+.record-list {
+  container-type: inline-size;
+}
+.record-list .panel-heading svg,
+.record-preview .panel-heading svg {
+  color: var(--accent);
+}
+.record-total {
+  background: var(--raised);
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.record-filters,
+.record-actions,
+.record-state,
+.record-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.record-filters {
+  padding: 16px 20px;
+  flex-wrap: wrap;
+}
+.record-filters label {
+  position: relative;
+  flex: 1 1 255px;
+  min-width: 0;
+}
+.record-filters label svg {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  color: var(--muted);
+}
+.record-filters input {
+  padding-left: 36px;
+  width: 100%;
+}
+.record-filters select {
+  width: auto;
+  flex: 0 1 126px;
+}
+.record-filters select,
+.record-filters input {
+  height: 38px;
+  font-size: 13px;
+}
+.record-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 165px 110px 200px;
+  gap: 16px;
+  padding: 18px 20px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.record-item:hover {
+  background: #172032;
+}
+.record-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #202e4f;
+  color: var(--accent);
+}
+.record-job .record-glyph {
+  background: #233242;
+  color: #8dcbf7;
+}
+.record-trial .record-glyph,
+.record-verification .record-glyph {
+  background: #163637;
+  color: #64d8b6;
+}
+.record-report .record-glyph {
+  background: #34294e;
+  color: #c3a2fd;
+}
+.record-name > div,
+.record-meta {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.record-name strong,
+.record-name div span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-name strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.record-item small,
+.record-name div span,
+.record-meta time,
+.record-footer {
+  color: var(--muted);
+}
+.record-item small {
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.record-meta em {
+  color: #e6b970;
+  margin-left: 10px;
+  font-size: 11px;
+  font-style: normal;
+}
+.record-state {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.record-state .badge {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.badge.sealed,
+.badge.archived {
+  color: #bea8fa;
+  background: #30264a;
+}
+.badge.ready {
+  color: #6adfb8;
+  background: #163535;
+}
+.badge.partial {
+  color: #e6b970;
+  background: #372e25;
+}
+.record-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.record-actions button,
+.record-footer button,
+.record-item a,
+.record-preview a {
+  min-height: 31px;
+  font-size: 12px;
+  padding: 6px 9px;
+  gap: 5px;
+}
+.record-item a,
+.record-preview a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  border-color: #334367;
+}
+.record-item a:hover,
+.record-preview a:hover {
+  background: var(--raised);
+}
+.record-view {
+  color: #aec3ff;
+  border-color: #344572;
+  background: #202e4d;
+}
+.record-footer {
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+  font-size: 12px;
+}
+.record-preview iframe {
+  width: 100%;
+  display: block;
+  height: min(60vh, 580px);
+  border: 0;
+}
+@container (max-width: 875px) {
+  .record-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .record-state {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+  }
+  .record-meta {
+    padding-left: 46px;
+  }
+  .record-filters select {
+    flex: 1 1 100px;
+  }
+}
+@container (max-width: 520px) {
+  .record-item,
+  .record-filters,
+  .record-footer {
+    padding: 14px;
+  }
+  .record-item {
+    gap: 10px;
+  }
+  .record-glyph {
+    display: none;
+  }
+  .record-meta {
+    grid-column: 1/-1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 0;
+  }
+  .record-state {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .record-actions {
+    grid-column: 1/-1;
+  }
+  .record-filters {
+    gap: 6px;
+  }
+  .record-filters label {
+    flex-basis: 100%;
+  }
+  .record-filters select {
+    min-width: 0;
+    flex: 1 1 0;
+    font-size: 12px;
+    padding: 4px;
   }
 }

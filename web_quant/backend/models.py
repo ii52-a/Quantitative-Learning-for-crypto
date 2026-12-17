@@ -150,8 +150,9 @@ class ArtifactInput(BaseModel):
 
 class LiveInput(BacktestInput):
     mode: Literal["TEST"] = "TEST"
-    api_key: str = ""
-    api_secret: str = ""
+    # Accept old TEST requests, but never pass obsolete fields to a worker.
+    api_key: str = Field("", exclude=True, repr=False)
+    api_secret: str = Field("", exclude=True, repr=False)
     max_positions: int = Field(default=1, ge=1)
     max_daily_loss: float = Field(default=20, ge=0)
     max_daily_trades: int = Field(default=10, ge=1)

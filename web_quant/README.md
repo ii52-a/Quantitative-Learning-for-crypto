@@ -51,6 +51,7 @@ uv run --locked python web_quant/start.py
 | 导出报告 | 后台生成原模块的完整 HTML 交互报告，任务记录下载 |
 | 模拟回放 | 本地合成行情，支持启动、停止、刷新和断开，不连接交易账户 |
 | 资产曲线 | 本地历史权益和 Web 交易会话的权益记录 |
+| 全部记录与研究报告 | 统一检索 CLI 和 Web 研究，按来源与状态筛选，保存结果快照并下载 HTML 或 JSON |
 | 运行任务 | 排队、独立进程、取消、状态持久化、刷新后重新订阅、异常中断标记 |
 | 审核日志 | 原 Logs/backtests 的压缩日志与状态文件下载，Web 任务与底层回测通过运行标识关联 |
 | 版本记录 | 展示原项目版本历史 |
@@ -63,7 +64,7 @@ MACD 30＋5使用5分钟执行周期；三种新增短线策略使用1分钟执�
 
 - backend/ 包含接口、任务调度和原模块适配器。
 - frontend/ 包含 React 界面与 Lightweight Charts。
-- runtime/jobs/任务ID/ 保存任务状态、结果、分页交易源数据和服务端生成的内部计算制品。
+- 新任务默认保存在工作区 web/jobs/ 下。原默认安装继续使用已有的 web_quant/runtime/jobs/。可用 QUANTLAB_WEB_RUNTIME 指定 jobs 的父目录。详见 [记录与兼容说明](../docs/phase6.5.md)。
 - 兼容数据服务默认使用仓库根目录的 `LocalData/`。已有库位于 `Data/LocalData/` 时，可在启动前设置 `QUANTLAB_LEGACY_DATA` 为该目录的绝对路径。本次未自动迁移数据库文件。
 - ../saved_params/ 是原参数目录，Web 保存的 JSON 可由桌面端读取。
 - ../Logs/backtests/ 是原压缩审核日志目录。

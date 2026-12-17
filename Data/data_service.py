@@ -44,6 +44,26 @@ def merge(*frames):
     return data[~data.index.duplicated(keep="last")].sort_index()
 
 
+def snapshot_frame(snapshot, bars, interval):
+    """Use the same UTC index and provenance for selection, replay and holdout."""
+    result = pd.DataFrame(bars.to_dicts())
+    if result.empty:
+        return result
+    result.index = pd.to_datetime(result.pop("open_time"), unit="ms", utc=True)
+    ref = dict(
+        dataset=snapshot.meta["dataset"], source=snapshot.meta["source"], version=snapshot.version
+    )
+    result.attrs.update(
+        source=ref["source"],
+        version=ref["version"],
+        snapshot={**ref, "synthetic": snapshot.meta["synthetic"]},
+        selection_source=dict(
+            **ref, kind="snapshot", symbol=snapshot.meta["symbol"], interval=interval
+        ),
+    )
+    return result
+
+
 class UnifiedDataService:
     MAX_API_LIMIT = 1000
 
@@ -188,22 +208,7 @@ class UnifiedDataService:
             )
             snap = resolve(workspace(), market, count, as_of=cutoff)
             frame = snap.query(market.interval, as_of=cutoff, limit=count)
-            result = pd.DataFrame(frame.to_dicts())
-            if not result.empty:
-                result.index = pd.to_datetime(result.pop("open_time"), unit="ms", utc=True)
-                result.attrs.update(
-                    source=snap.meta["source"],
-                    version=snap.version,
-                    selection_source=dict(
-                        kind="snapshot",
-                        dataset=snap.meta["dataset"],
-                        source=snap.meta["source"],
-                        version=snap.version,
-                        symbol=symbol,
-                        interval=interval,
-                    ),
-                )
-            return result
+            return snapshot_frame(snap, frame, interval)
         try:
             remote = self.get_klines_from_api_batch(symbol, interval, count, end_time, should_stop)
             self.save_to_database(remote, symbol, interval)
@@ -257,8 +262,7 @@ class UnifiedDataService:
                 )
                 if rows.is_empty() or (rows["available_at"] > rows["close_time"] + 1).any():
                     raise DataSourceError("选参快照缺少及时可用的留出行情")
-                result = pd.DataFrame(rows.to_dicts())
-                result.index = pd.to_datetime(result.pop("open_time"), unit="ms", utc=True)
+                result = snapshot_frame(snap, rows, interval)
             else:
                 if selection_source != self._sqlite_source(symbol, interval):
                     raise DataSourceError("选参与留出行情来源不一致")

@@ -62,3 +62,7 @@ flowchart LR
 ## Phase 4 搜索路径
 
 `domain/search.py` 定义声明式规则、计划和滚动窗口。CLI 调用 `application/plans.py` 生成计划，`application/search.py` 固定市场、分配进程并管理评估，`application/sampling.py` 按已提交的候选顺序提案。`application/rules.py` 使用 P3 共享的可用时间对齐和指标，所有成交仍通过 `backtest.execute`。`infrastructure/search_store.py` 按研究保存配置、逐候选检查点和最终测试。搜索记录使用独立存储，保留旧版 experiment/trial 的结构和可读性。详见 [Phase 4](docs/phase4.md)。
+
+## P6.5 记录和报告
+
+`application/records.py` 为 CLI 和 Web 组合时间线，研究、实验、验证、执行任务与归档报告具有独立的类型和标识。`infrastructure/records.py` 读取已有账本和任务索引，按来源与结果正文的 SHA-256 保存只追加的报告。查询与导出不调用策略评估器。工作区和 Web 任务目录统一由 `infrastructure/settings.py` 解析。参阅 [工作台说明](docs/phase6.5.md)。

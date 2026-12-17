@@ -12,7 +12,6 @@ import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WEB_ROOT = PROJECT_ROOT / "web_quant"
-RUNTIME = Path(os.environ.get("QUANTLAB_WEB_RUNTIME", WEB_ROOT / "runtime"))
 PARAMETERS = PROJECT_ROOT / "saved_params"
 
 

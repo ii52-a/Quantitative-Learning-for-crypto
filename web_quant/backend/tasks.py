@@ -55,7 +55,7 @@ def snapshot_data(snapshot):
 
 def pinned_bars(settings):
     """Use the selected offline snapshot exclusively, including the warm-up."""
-    from Data.data_service import INTERVAL_MAP
+    from Data.data_service import INTERVAL_MAP, snapshot_frame
     from quantlab.data.bars import gaps
     from quantlab.data.catalog import Snapshot
     from quantlab.infrastructure.settings import workspace
@@ -68,14 +68,7 @@ def pinned_bars(settings):
     bars = snap.query(INTERVAL_MAP[settings.interval], limit=count)
     if bars.height < count or not gaps(bars).is_empty():
         raise ValueError(f"固定快照需要连续 {count} 根 K 线（含 350 根预热）")
-    frame = pd.DataFrame(bars.to_dicts())
-    frame.index = pd.to_datetime(frame.pop("open_time"), unit="ms", utc=True)
-    frame.attrs["snapshot"] = {
-        **ref.model_dump(),
-        "source": snap.meta["source"],
-        "synthetic": snap.meta["synthetic"],
-    }
-    return frame
+    return snapshot_frame(snap, bars, settings.interval)
 
 
 def chart_window(data, trades):
@@ -221,6 +214,7 @@ def optimize(spec, service, emit, stop):
     }
     return {
         **result.to_dict(),
+        "snapshot": data.attrs.get("snapshot"),
         "selection_context": result.selection_context,
         "convergence": result.convergence_data or [],
     }
@@ -293,6 +287,9 @@ def run_research(kind, spec, directory, emit, stop):
                             raise
                         except Exception as exc:
                             summary[name + "_error"] = str(exc)
+            summary["snapshot"] = data.attrs.get("snapshot")
+            summary["symbol"] = config.symbol
+            summary["interval"] = config.interval
             atomic_json(Path(directory) / "result.json", summary)
             return summary
         if kind == "holdout":
@@ -404,15 +401,22 @@ def task_entry(kind, spec, directory, events, stop, commands):
             try:
                 if stop.is_set():
                     raise InterruptedError("任务已取消")
+                market = {}
                 if kind == "live":
                     from web_quant.backend.paper import simulate
 
                     simulate(spec, emit, stop, commands)
                 else:
-                    run_research(kind, spec, directory, emit, stop)
+                    from quantlab.application.records import result_market
+
+                    result = run_research(kind, spec, directory, emit, stop)
+                    market = result_market(result)
                 if stop.is_set():
                     raise InterruptedError("任务已取消")
-                emit("completed", {"has_result": (directory / "result.json").exists()})
+                emit(
+                    "completed",
+                    {"has_result": (directory / "result.json").exists(), "market": market},
+                )
             except InterruptedError as exc:
                 audit.outcome = "interrupted" if orphaned.is_set() else "cancelled"
                 if orphaned.is_set():

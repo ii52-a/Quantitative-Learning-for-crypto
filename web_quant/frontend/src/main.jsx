@@ -5,7 +5,6 @@ import {
   CircleStop,
   FileJson,
   FlaskConical,
-  History,
   LoaderCircle,
   RefreshCw,
   ShieldCheck,
@@ -14,6 +13,7 @@ import {
 import { api, active, kindNames, statusNames, timeText } from "./api";
 import { Badge, Empty, Field, OptimizationResults, ResearchForm, Results } from "./components";
 import { EquityView, Library, LiveView, Modal } from "./management";
+import { Records } from "./Records";
 import { Research } from "./research";
 import { MarketCenter, useMarkets } from "./Market";
 import {
@@ -97,6 +97,7 @@ function App() {
       return {};
     }
   });
+  const selectedJobs = useRef(selected);
   const [results, setResults] = useState({});
   const [library, setLibrary] = useState({ items: [], errors: [] });
   const [ranges, setRanges] = useState([]);
@@ -219,12 +220,17 @@ function App() {
         .then((rows) => {
           if (disposed) return;
           setConnected(true);
-          setJobs((previous) =>
-            rows.map((row) => {
-              const old = previous.find((item) => item.id === row.id);
-              return old?.version > row.version ? old : { ...old, ...row };
-            }),
-          );
+          setJobs((previous) => {
+            const visible = new Set(rows.map((row) => row.id));
+            const pinned = Object.values(selectedJobs.current);
+            const older = previous.filter((row) => pinned.includes(row.id) && !visible.has(row.id));
+            return rows
+              .map((row) => {
+                const old = previous.find((item) => item.id === row.id);
+                return old?.version > row.version ? old : { ...old, ...row };
+              })
+              .concat(older);
+          });
         })
         .catch(() => {
           if (!disposed) setConnected(false);
@@ -244,6 +250,7 @@ function App() {
     if (meta) localStorage.setItem("quant.web.form", JSON.stringify(form));
   }, [form, meta]);
   useEffect(() => {
+    selectedJobs.current = selected;
     localStorage.setItem("quant.web.jobs", JSON.stringify(selected));
   }, [selected]);
   useEffect(() => {
@@ -508,7 +515,6 @@ function App() {
             marketsState={markets}
             saveVersion={saveVersion}
             jobs={jobs}
-            cancel={cancel}
             notify={notify}
             onSubmit={(job) => {
               setJobs((rows) => [job, ...rows.filter((row) => row.id !== job.id)]);
@@ -719,132 +725,21 @@ function App() {
             onCommand={liveCommand}
           />
         )}
-        {view === "jobs" && (
-          <div className="panel">
-            <div className="panel-heading">
-              <h2>运行记录</h2>
-              <span className="muted">刷新页面后可继续查看</span>
-            </div>
-            {!jobs.length ? (
-              <Empty icon={History}>运行任务后会保留进度和结果</Empty>
-            ) : (
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>任务</th>
-                      <th>创建时间</th>
-                      <th>行情</th>
-                      <th>状态</th>
-                      <th>进度</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {jobs.map((job) => (
-                      <tr key={job.id}>
-                        <td>
-                          <strong>{kindNames[job.kind]}</strong>
-                          <span className="muted mono block">{job.id.slice(0, 8)}</span>
-                        </td>
-                        <td>{timeText(job.created_at)}</td>
-                        <td>
-                          {job.config.study_id ||
-                            job.config.symbol ||
-                            job.config.context?.symbol ||
-                            "—"}{" "}
-                          <span className="muted">
-                            {job.config.interval || job.config.context?.interval}
-                          </span>
-                        </td>
-                        <td>
-                          <Badge status={job.status} />
-                        </td>
-                        <td className="job-message" title={job.message}>
-                          {job.message}
-                        </td>
-                        <td>
-                          <div className="toolbar">
-                            {[
-                              "backtest",
-                              "optimization",
-                              "holdout",
-                              "live",
-                              "search",
-                              "experiment",
-                            ].includes(job.kind) && (
-                              <button
-                                onClick={() => {
-                                  setSelected((previous) => ({
-                                    ...previous,
-                                    [job.kind]: job.id,
-                                  }));
-                                  if (job.kind === "search") openStudy(job.config.study_id);
-                                  else if (job.kind === "experiment")
-                                    setView("experiments", { filter: job.config.study_id });
-                                  else setView(job.kind);
-                                }}
-                              >
-                                查看
-                              </button>
-                            )}
-                            {active(job) && (
-                              <button
-                                className="danger-text"
-                                disabled={job.status === "cancelling"}
-                                onClick={() => cancel(job)}
-                              >
-                                {job.status === "cancelling" ? "取消中…" : "取消"}
-                              </button>
-                            )}
-                            {job.kind === "report" && job.has_result && (
-                              <a className="button-link" href={"/api/jobs/" + job.id + "/report"}>
-                                下载报告
-                              </a>
-                            )}
-                            {["report", "enhanced"].includes(job.kind) && (
-                              <button
-                                onClick={() =>
-                                  api("/jobs/" + job.id)
-                                    .then((value) =>
-                                      setModal({
-                                        type: "detail",
-                                        jobId: job.id,
-                                        value,
-                                      }),
-                                    )
-                                    .catch(notify)
-                                }
-                              >
-                                查看过程
-                              </button>
-                            )}
-                            {job.kind === "enhanced" && job.has_result && (
-                              <button
-                                onClick={() =>
-                                  api("/jobs/" + job.id + "/result")
-                                    .then((value) =>
-                                      setModal({
-                                        type: "detail",
-                                        jobId: job.id,
-                                        value,
-                                      }),
-                                    )
-                                    .catch(notify)
-                                }
-                              >
-                                查看结果
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+        {["records", "jobs", "reports"].includes(view) && (
+          <Records
+            key={view}
+            view={view}
+            go={setView}
+            notify={notify}
+            cancel={cancel}
+            detail={(jobId, value) => setModal({ type: "detail", jobId, value })}
+            openJob={(job) => {
+              setJobs((rows) => [job, ...rows.filter((row) => row.id !== job.id)]);
+              setSelected((prev) => ({ ...prev, [job.kind]: job.id }));
+              if (job.kind === "holdout") setHoldout(null);
+              setView(job.kind);
+            }}
+          />
         )}
         {view === "audits" && (
           <div className="panel">

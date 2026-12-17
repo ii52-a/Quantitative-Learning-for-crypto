@@ -308,4 +308,4 @@ def verify(study: StudyId, payload: Verification):
 
     if payload.confirm_study != study:
         raise ValueError("请确认已封存的研究 ID")
-    return check_market(workspace(), study, payload.market)
+    return check_market(workspace(), study, payload.market, channel="web")

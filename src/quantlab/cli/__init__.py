@@ -23,6 +23,7 @@ from quantlab.infrastructure.store import TrialStore
 
 from .data import data
 from .output import Compact, emit
+from .records import records
 from .search import search
 
 app = typer.Typer(
@@ -36,6 +37,7 @@ benchmarks = typer.Typer(help="Reproduce the legacy CPU baseline.")
 strategies = typer.Typer(help="Discover available strategies.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
 app.add_typer(search, name="search")
+app.add_typer(records, name="records")
 app.add_typer(data, name="data")
 app.add_typer(experiments, name="experiment")
 app.add_typer(benchmarks, name="benchmark")
