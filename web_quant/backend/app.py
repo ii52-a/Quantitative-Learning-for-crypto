@@ -20,13 +20,24 @@ from Strategy.parameter_optimizer import get_all_optimizable_params
 from Strategy.templates import STRATEGY_REGISTRY
 from UI.saved_parameters import read_parameter_file
 from web_quant.backend.common import (
-    PARAMETERS, RUNTIME, WEB_ROOT, atomic_json, clean, file_name, read_json,
+    PARAMETERS,
+    WEB_ROOT,
+    atomic_json,
+    clean,
+    file_name,
+    read_json,
 )
 from web_quant.backend.jobs import JobManager
-from web_quant.backend.research import router
 from web_quant.backend.models import (
-    ArtifactInput, BacktestInput, HoldoutInput, JobInput, LiveInput, OptimizationInput, SaveInput,
+    ArtifactInput,
+    BacktestInput,
+    HoldoutInput,
+    JobInput,
+    LiveInput,
+    OptimizationInput,
+    SaveInput,
 )
+from web_quant.backend.research import router
 
 
 @asynccontextmanager
@@ -52,12 +63,14 @@ def origin_allowed(origin, host):
 @app.middleware("http")
 async def local_origin(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS") and not origin_allowed(
-        request.headers.get("origin"), request.headers.get("host"),
+        request.headers.get("origin"),
+        request.headers.get("host"),
     ):
         return JSONResponse({"detail": "请求来源不受支持"}, status_code=403)
     return await call_next(request)
 
 
+@app.exception_handler(FileNotFoundError)
 @app.exception_handler(LookupError)
 @app.exception_handler(KeyError)
 async def not_found(request, exc):
@@ -81,42 +94,76 @@ def health():
 @app.get("/api/meta")
 def metadata():
     strategies = []
-    for name, strategy_class in STRATEGY_REGISTRY.items():
+    for strategy_class in STRATEGY_REGISTRY.values():
         strategy = strategy_class()
         ranges = get_all_optimizable_params(strategy, include_risk_params=True)
-        strategies.append({
-            **strategy.get_info(),
-            "ranges": [item.to_dict() for group in ranges.values() for item in group],
-            "defaults": strategy.get_parameters(),
-        })
+        strategies.append(
+            {
+                **strategy.get_info(),
+                "ranges": [item.to_dict() for group in ranges.values() for item in group],
+                "defaults": strategy.get_parameters(),
+            }
+        )
     defaults = BacktestInput().model_dump()
     session = PARAMETERS / "last_session.json"
     if session.exists():
         try:
             saved = read_json(session)
             original = saved.get("backtest", {})
-            mapping = {"capital": "initial_capital", "data_limit": "data_num", "stop_loss": "stop_loss_pct",
-                       "take_profit": "take_profit_pct"}
+            mapping = {
+                "capital": "initial_capital",
+                "data_limit": "data_num",
+                "stop_loss": "stop_loss_pct",
+                "take_profit": "take_profit_pct",
+            }
             for key, value in original.items():
                 target = mapping.get(key, key)
                 if target == "strategy":
-                    value = next((row["name"] for row in strategies if row["display_name"] == value), value)
+                    value = next(
+                        (row["name"] for row in strategies if row["display_name"] == value), value
+                    )
                 if target in defaults:
                     defaults[target] = value
-            defaults["position_size"] = original.get("position_size", defaults["position_size"] * 100) / 100
+            defaults["position_size"] = (
+                original.get("position_size", defaults["position_size"] * 100) / 100
+            )
             defaults["strategy_params"] = saved.get("strategy_params", {})
             defaults = BacktestInput.model_validate(defaults).model_dump()
         except (OSError, ValueError):
             defaults = BacktestInput().model_dump()
-    return clean({
-        "engine": "legacy", "research_api": "/api/research",
-        "strategies": strategies, "defaults": defaults,
-        "intervals": [*SECOND_INTERVAL_TO_SECONDS, *INTERVAL_MAP],
-        "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT",
-                    "AVAXUSDT", "TRXUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT", "MATICUSDT",
-                    "WIFUSDT", "PEPEUSDT", "1000BONKUSDT", "SUIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT"],
-        "version": VERSION, "parameter_directory": str(PARAMETERS),
-    })
+    return clean(
+        {
+            "engine": "legacy",
+            "research_api": "/api/research",
+            "strategies": strategies,
+            "defaults": defaults,
+            "intervals": [*SECOND_INTERVAL_TO_SECONDS, *INTERVAL_MAP],
+            "symbols": [
+                "BTCUSDT",
+                "ETHUSDT",
+                "SOLUSDT",
+                "BNBUSDT",
+                "XRPUSDT",
+                "DOGEUSDT",
+                "ADAUSDT",
+                "AVAXUSDT",
+                "TRXUSDT",
+                "LINKUSDT",
+                "LTCUSDT",
+                "BCHUSDT",
+                "MATICUSDT",
+                "WIFUSDT",
+                "PEPEUSDT",
+                "1000BONKUSDT",
+                "SUIUSDT",
+                "APTUSDT",
+                "ARBUSDT",
+                "OPUSDT",
+            ],
+            "version": VERSION,
+            "parameter_directory": str(PARAMETERS),
+        }
+    )
 
 
 @app.get("/api/jobs")
@@ -126,7 +173,11 @@ def jobs(request: Request):
 
 @app.post("/api/jobs", status_code=202)
 def submit_job(payload: JobInput, request: Request):
-    adapters = {"backtest": BacktestInput, "optimization": OptimizationInput, "holdout": HoldoutInput}
+    adapters = {
+        "backtest": BacktestInput,
+        "optimization": OptimizationInput,
+        "holdout": HoldoutInput,
+    }
     try:
         if payload.kind in adapters:
             settings = adapters[payload.kind].model_validate(payload.config)
@@ -137,10 +188,14 @@ def submit_job(payload: JobInput, request: Request):
             handle = manager(request)
             source = handle.get(source_job)
             artifact_directory = handle.directory(source_job)
-            if source["status"] != "completed" or not (artifact_directory / "artifact.pkl").exists():
+            if (
+                source["status"] != "completed"
+                or not (artifact_directory / "artifact.pkl").exists()
+            ):
                 raise ValueError("请先完成一次普通回测或独立测试")
             specification = {
-                **artifact_settings.model_dump(), "artifact_directory": str(artifact_directory),
+                **artifact_settings.model_dump(),
+                "artifact_directory": str(artifact_directory),
             }
     except ValidationError as exc:
         raise HTTPException(422, detail=json.loads(exc.json())) from exc
@@ -166,12 +221,17 @@ def job_result(identifier: str, request: Request):
 
 
 @app.get("/api/jobs/{identifier}/trades")
-def trades(identifier: str, request: Request, page: int = Query(1, ge=1), size: int = Query(50, ge=1, le=200)):
+def trades(
+    identifier: str,
+    request: Request,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=200),
+):
     path = manager(request).directory(identifier) / "trades.json"
     if not path.exists():
         return {"total": 0, "items": []}
     rows = read_json(path)
-    return {"total": len(rows), "items": rows[(page - 1) * size:page * size]}
+    return {"total": len(rows), "items": rows[(page - 1) * size : page * size]}
 
 
 @app.get("/api/jobs/{identifier}/report")
@@ -200,8 +260,8 @@ async def job_socket(websocket: WebSocket, identifier: str):
                 await websocket.send_json(state)
                 last_version = state["version"]
             try:
-                await asyncio.wait_for(websocket.receive_text(), timeout=.25)
-            except asyncio.TimeoutError:
+                await asyncio.wait_for(websocket.receive_text(), timeout=0.25)
+            except TimeoutError:
                 pass
     except (WebSocketDisconnect, RuntimeError):
         return
@@ -238,20 +298,28 @@ def save_parameters(payload: SaveInput, request: Request):
     name = file_name(payload.name)
     if state["kind"] == "optimization":
         candidates = result["top_results"]
-        if not payload.candidates or any(index < 0 or index >= len(candidates) for index in payload.candidates):
+        if not payload.candidates or any(
+            index < 0 or index >= len(candidates) for index in payload.candidates
+        ):
             raise ValueError("请选择有效的候选参数")
         context = result["selection_context"]
         document = {
-            "name": name, "created_at": datetime.now().astimezone().isoformat(),
-            "strategy": context["strategy"], "symbol": context["symbol"],
-            "optimization_method": result["optimization_method"], "selection_context": context,
+            "name": name,
+            "created_at": datetime.now().astimezone().isoformat(),
+            "strategy": context["strategy"],
+            "symbol": context["symbol"],
+            "optimization_method": result["optimization_method"],
+            "selection_context": context,
             "params": [candidates[index] for index in payload.candidates],
         }
         target = PARAMETERS / (name + ".json")
     elif "configuration" in result:
         document = {
-            "name": name, "saved_at": datetime.now().astimezone().isoformat(),
-            **result["configuration"], "strategy": result["strategy"], "strategy_params": result["strategy_params"],
+            "name": name,
+            "saved_at": datetime.now().astimezone().isoformat(),
+            **result["configuration"],
+            "strategy": result["strategy"],
+            "strategy_params": result["strategy_params"],
         }
         target = PARAMETERS / "custom_strategies" / (name + ".json")
     else:
@@ -268,7 +336,11 @@ def save_parameters(payload: SaveInput, request: Request):
 @app.get("/api/parameters/download/{relative_path:path}")
 def download_parameters(relative_path: str):
     path = (PARAMETERS / relative_path).resolve()
-    if not path.is_relative_to(PARAMETERS.resolve()) or path.suffix != ".json" or not path.is_file():
+    if (
+        not path.is_relative_to(PARAMETERS.resolve())
+        or path.suffix != ".json"
+        or not path.is_file()
+    ):
         raise HTTPException(404, "参数文件不存在")
     return FileResponse(path, media_type="application/json", filename=path.name)
 
@@ -311,8 +383,10 @@ def audits():
 @app.get("/api/audits/{name}")
 def download_audit(name: str):
     path = (AUDIT_DIR / name).resolve()
-    if path.parent != AUDIT_DIR.resolve() or not path.is_file() or not (
-        name.endswith(".log.gz") or name.endswith(".status.json")
+    if (
+        path.parent != AUDIT_DIR.resolve()
+        or not path.is_file()
+        or not (name.endswith(".log.gz") or name.endswith(".status.json"))
     ):
         raise HTTPException(404, "日志不存在")
     return FileResponse(path, filename=path.name)
@@ -326,6 +400,7 @@ def versions():
 @app.get("/api/equity-history")
 def equity_history():
     import pandas as pd
+
     path = PARAMETERS / "equity_history.json"
     points = []
     if path.exists():

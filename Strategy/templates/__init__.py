@@ -4,20 +4,27 @@
 包含多种主流交易策略
 """
 
-import pandas as pd
 from collections import deque
 from typing import Any
 
+import pandas as pd
+
+from core.constants import PositionSide, SignalType
 from Strategy.base import (
-    BaseStrategy,
-    StrategyContext,
-    StrategyResult,
-    Signal,
     Bar,
+    BaseStrategy,
+    Signal,
+    StrategyContext,
     StrategyParameter,
+    StrategyResult,
 )
-from Strategy.indicators import MACD, RSI, BollingerBands, MovingAverage, ATR
-from core.constants import SignalType, PositionSide
+from Strategy.indicators import MACD, RSI
+from Strategy.short_term import (
+    BreakoutRetestStrategy,
+    FailedBreakoutStrategy,
+    MACD30FiveStrategy,
+    MicroPullbackStrategy,
+)
 
 
 class MACDStrategy(BaseStrategy):
@@ -200,14 +207,14 @@ class MACDStrategy(BaseStrategy):
                         signal = Signal(
                             type=SignalType.OPEN_LONG,
                             price=bar.close,
-                            reason=f"MACD金叉做多 (延迟)",
+                            reason="MACD金叉做多 (延迟)",
                         )
                         self._pending_open_long = False
                     elif getattr(self, "_pending_open_short", False):
                         signal = Signal(
                             type=SignalType.OPEN_SHORT,
                             price=bar.close,
-                            reason=f"MACD死叉做空 (延迟)",
+                            reason="MACD死叉做空 (延迟)",
                         )
                         self._pending_open_short = False
 
@@ -529,7 +536,7 @@ class OrderFlowWoolStrategy(BaseStrategy):
                     reason=f"硬止损: 上涨{adverse_move_pct:.2f}%",
                 )
                 self._reset_state(cooldown_bars)
-                return StrategyResult(signal=signal, indicators=indicators, log=f"硬止损触发")
+                return StrategyResult(signal=signal, indicators=indicators, log="硬止损触发")
 
             # 止盈检查
             if current_pnl_pct >= take_profit_pct or self._max_profit_pct >= trailing_enable_pct:
@@ -621,13 +628,6 @@ class OrderFlowWoolStrategy(BaseStrategy):
         momentum_bars = int(self._params.get("momentum_bars", 3))
         return max(25, momentum_bars + 20)
 
-
-from Strategy.short_term import (
-    MACD30FiveStrategy,
-    BreakoutRetestStrategy,
-    MicroPullbackStrategy,
-    FailedBreakoutStrategy,
-)
 
 STRATEGY_REGISTRY = {
     cls.name: cls

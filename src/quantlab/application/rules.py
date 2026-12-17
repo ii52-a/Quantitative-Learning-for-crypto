@@ -68,6 +68,9 @@ class Signals:
             tf: Indicators(frame["close"].to_numpy()) for tf, (frame, _) in self.frames.items()
         }
         self.values = lru_cache(maxsize=48)(self._values)
+        # Cache immutable predicates as well as indicator series. Bound the extra
+        # masks to roughly 32 MiB per evaluator even for million-bar studies.
+        self.evaluate = lru_cache(maxsize=min(128, 32_000_000 // len(ticks)))(self.evaluate)
 
     def _values(self, spec):
         tf = spec.interval or self.main

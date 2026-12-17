@@ -1,0 +1,19 @@
+study_id: p6-bench
+origin: agent
+hypothesis: 对照多周期规则、成交及权益的执行一致性
+market: {dataset: demo, interval: 1m}
+split: {train: 1000, validation: 500, folds: 2, test: 500}
+method: random
+seed: 42
+budget: 64
+strategy:
+  entry:
+    op: all
+    rules:
+      - {op: cross_up, left: {indicator: close}, right: {indicator: ema, period: "$entry"}}
+      - {op: gt, left: {indicator: close, interval: 5m}, right: {indicator: ema, period: "$trend", interval: 5m}}
+  exit: {op: cross_down, left: {indicator: close}, right: {indicator: ema, period: "$exit"}}
+space:
+  entry: [6, 8, 10, 12, 14, 16, 18, 20]
+  exit: [6, 8, 10, 12, 14, 16, 18, 20]
+  trend: [6, 12, 18, 24]

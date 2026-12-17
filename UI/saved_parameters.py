@@ -25,8 +25,11 @@ def read_parameter_file(path: Path) -> list[dict]:
         base = asdict(BacktestConfig())
         if context:
             base.update(context["backtest_config"])
-            base.update(symbol=context["symbol"], interval=context["interval"],
-                        data_limit=context.get("selection_bars", base["data_limit"]))
+            base.update(
+                symbol=context["symbol"],
+                interval=context["interval"],
+                data_limit=context.get("selection_bars", base["data_limit"]),
+            )
             candidates = item["params"]
         else:
             base.update(item.get("config", {}))
@@ -44,13 +47,27 @@ def read_parameter_file(path: Path) -> list[dict]:
             errors = BacktestConfig(**config).validate()
             if errors:
                 raise ValueError("，".join(errors))
-            records.append({
-                "name": item.get("name", path.stem),
-                "candidate": index if context else None,
-                "time": item.get("created_at", item.get("saved_at", item.get(
-                    "time", datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(),
-                ))),
-                "strategy": strategy, "params": strategy_params, "config": config,
-                "context": context, "source": str(path),
-            })
+            records.append(
+                {
+                    "name": item.get("name", path.stem),
+                    "candidate": index if context else None,
+                    "time": item.get(
+                        "created_at",
+                        item.get(
+                            "saved_at",
+                            item.get(
+                                "time",
+                                datetime.fromtimestamp(path.stat().st_mtime)
+                                .astimezone()
+                                .isoformat(),
+                            ),
+                        ),
+                    ),
+                    "strategy": strategy,
+                    "params": strategy_params,
+                    "config": config,
+                    "context": context,
+                    "source": str(path),
+                }
+            )
     return records

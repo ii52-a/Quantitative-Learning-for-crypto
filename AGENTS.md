@@ -24,6 +24,7 @@
 
 ## 修改项目
 
+- 除非用户另有说明，每次完成修改并验证后，自动提交本次任务的变更，推送到当前分支对应的远端分支并核对远端提交号。保留其他未提交改动。若远端有并发更新，先整合并复验，禁止强推。
 - 先读 [架构](ARCHITECTURE.md) 和 [迁移验收](docs/phase0.md)。新逻辑放入 `src/quantlab/` 相应模块，CLI 只负责输入输出。避免在前端或 CLI 重写收益算法。
 - 行情、实验记录、密钥和本机日志留在忽略目录。保留用户数据。需要隔离实验时指定临时的 `QUANTLAB_WORKSPACE`。
 - 新增行为要有测试。运行 `uv run --locked pytest -ra`、`uv run --locked ruff check` 和 `uv run --locked ruff format --check`。Ruff 目前覆盖新模块及单元、集成测试。
@@ -32,3 +33,7 @@
 ## Phase 4 自定义策略搜索
 
 先用 `quant search list --json` 检查工作区。按 [P4 指南](docs/phase4.md) 用 `search plan` 生成 JSON 或编写 YAML，检查 `schema strategy` 和 `search validate FILE`。用 `search run --config FILE --jsonl` 启动，`search run --study NAME --budget N --jsonl` 按累计预算续跑。通过 `search rank` 和 `search inspect` 比较验证结果。确定结束研究后才用 `search finalize`，它会封存该研究。区分训练、验证与最终测试结果，报告市场版本、来源、合成标记、交易成本和风险。不要根据测试反馈在相同留出数据上调参。
+
+## Phase 6 性能与鲁棒性
+
+使用 [P6 指南](docs/phase6.md)。通过 `quant benchmark search --config configs/benchmark-p6.yaml --workers 2 --repeat 3 --gpu --json` 在本地 demo 快照上比较性能和账本摘要。设备不可用时明确报告未验证。用 `quant search robustness --study NAME --config configs/robustness.yaml --json` 检查开发段，以 `quant search audit --study NAME --json` 排查区间复用。确认结束研究后才封存。独立标的测试使用 `quant search verify --study NAME --dataset DATASET --version VERSION --from UTC --json`，会保存验证记录。分开汇报训练、验证、封存和跨市场结果，保留真实来源与合成标记。

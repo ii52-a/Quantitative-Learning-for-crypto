@@ -2,7 +2,7 @@
 
 import json
 import re
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -59,7 +59,12 @@ class Snapshot:
                 continue
             if as_of is not None and part["first"] >= as_of:
                 continue
-            selected.append(str(self.path / part["file"]))
+            path = self.path / part["file"]
+            with path.open("rb") as stream:
+                checksum = file_digest(stream, "sha256").hexdigest()
+            if checksum != part["digest"]:
+                raise ValueError(f"Checksum mismatch: {path.name}")
+            selected.append(str(path))
             if (
                 (start is None or start <= part["first"])
                 and (stop is None or stop > part["last"])
@@ -128,10 +133,6 @@ class Snapshot:
         return frame if start is not None else frame.reverse()
 
     def validate(self, period):
-        for part in self.parts(period).values():
-            path = self.path / part["file"]
-            if sha256(path.read_bytes()).hexdigest() != part["digest"]:
-                raise ValueError(f"Checksum mismatch: {path.name}")
         frame = self.read(period)
         if frame.is_empty():
             raise ValueError(f"No complete {period} bars")

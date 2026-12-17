@@ -20,10 +20,16 @@ class KlineAggregator:
         frame = data.rename(columns=ALIASES).sort_index()
         if frame.index.has_duplicates or not frame.index.equals(frame.index.floor("min")):
             raise ValueError("Expected distinct minute opens")
-        expected = pd.Timedelta(interval) // pd.Timedelta(minutes=1)
+        if interval == "1w":
+            # Week opens are Mondays at 00:00 UTC.
+            buckets = frame.index.normalize() - pd.to_timedelta(frame.index.weekday, unit="D")
+            expected = 10080
+        else:
+            buckets = frame.index.floor(interval)
+            expected = pd.tseries.frequencies.to_offset(interval).nanos // 60_000_000_000
         for key in ALIASES.values():
             if key in frame:
                 frame[key] = pd.to_numeric(frame[key])
                 ops[key] = lambda x: x.sum(min_count=expected)
-        grouped = frame.resample(interval, origin="epoch")
+        grouped = frame.groupby(buckets)
         return grouped.agg(ops).loc[grouped.size() == expected]

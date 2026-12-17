@@ -10,7 +10,7 @@ from typing import Any
 
 import pandas as pd
 
-from backtest.engine import BacktestResult, Trade, CompletedTrade
+from backtest.engine import BacktestResult
 from backtest.metrics import PerformanceMetrics
 
 

@@ -71,6 +71,8 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
         logger.info("trial.started", extra=context)
         try:
             result = simulate(spec)
+            if should_stop and should_stop():
+                raise InterruptedError("Experiment cancelled")
             terminal = Trial(
                 **trial.model_dump(exclude={"status", "completed_at", "summary"}),
                 status="completed",
@@ -86,7 +88,7 @@ def run(request: Experiment, store: TrialStore, *, should_stop=None) -> Iterator
             )
             store.finish(terminal)
             logger.error("trial.failed", extra=context)
-            if isinstance(exc, KeyboardInterrupt):
+            if isinstance(exc, (KeyboardInterrupt, InterruptedError)):
                 raise
             raise TrialFailed(f"{trial.trial_id}: {exc}") from exc
         store.finish(terminal)

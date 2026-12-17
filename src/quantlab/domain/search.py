@@ -1,8 +1,8 @@
 """Declarative long strategies and bounded, discrete research plans."""
 
 import json
+from collections.abc import Mapping
 from hashlib import sha256
-from itertools import product
 from math import prod
 from typing import Annotated, Literal
 
@@ -148,6 +148,31 @@ def bind(template, params):
     return active, strategy
 
 
+def references(value):
+    if isinstance(value, str) and value.startswith("$"):
+        yield value[1:]
+    elif isinstance(value, (dict, list)):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from references(item)
+
+
+class CandidateIndex(Mapping):
+    """Compact index. Reconstruct public axis IDs only for requested candidates."""
+
+    def __init__(self, names, rows):
+        self.names = names
+        self.rows = dict(sorted(rows.items(), key=lambda item: item[1]))
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __iter__(self):
+        return iter(self.rows)
+
+    def __getitem__(self, key):
+        return dict(zip(self.names, self.rows[key], strict=True))
+
+
 class SearchPlan(Model):
     schema_version: Literal["quantlab.search.v1"] = "quantlab.search.v1"
     study_id: StudyId
@@ -170,30 +195,66 @@ class SearchPlan(Model):
     def bounds(self):
         if self.split.development + self.split.test > 1_000_000:
             raise ValueError("At most 1,000,000 decision bars")
-        if prod(map(len, self.space.values())) > 50000 or len(self.space) > 32:
-            raise ValueError("Maximum 50,000 combinations across 32 axes")
+        mandatory = set(references(self.strategy))
+        if (
+            len(self.space) > 32
+            or prod(len(self.space[k]) for k in mandatory if k in self.space) > 50000
+        ):
+            raise ValueError("Maximum 50,000 active combinations across 32 axes")
+        if prod(map(len, self.space.values())) > 50000:
+            # A large conditional space is safe only when every axis is reachable.
+            reachable = set(mandatory)
+            pending = list(mandatory)
+            while pending:
+                new = set(references(self.space.get(pending.pop(), []))) - reachable
+                reachable.update(new)
+                pending.extend(new)
+            if set(self.space) - reachable:
+                raise ValueError("Unused search parameters in conditional space")
         return self
 
     def expand(self, indices):
         params = {name: self.space[name][index] for name, index in indices.items()}
         return bind(self.strategy, params)
 
+    def assignments(self):
+        """Walk only active branches, ignoring unused axes of the selected subtree."""
+        indices = {}
+
+        def walk(pending):
+            if not pending:
+                yield indices.copy()
+                return
+            name = min(pending)
+            if name not in self.space:
+                raise ValueError(f"Unknown or cyclic search parameter ${name}")
+            for i, value in enumerate(self.space[name]):
+                indices[name] = i
+                yield from walk((pending | set(references(value))) - indices.keys())
+                del indices[name]
+
+        yield from walk(set(references(self.strategy)))
+
     def candidates(self):
-        """Validate all branches before data access. Canonical IDs collapse repeated rules."""
+        """Validate every reachable strategy before data access, preserving P4 order."""
         names = sorted(self.space)
         used = set()
-
         unique = {}
         higher = set()
-        for values in product(*(range(len(self.space[key])) for key in names)):
-            indices = dict(zip(names, values, strict=True))
+        for count, indices in enumerate(self.assignments(), 1):
+            if count > 50000:
+                raise ValueError("Maximum 50,000 active combinations")
             params, strategy = self.expand(indices)
             used.update(params)
-            unique.setdefault(digest(strategy.model_dump()), indices)
+            key = digest(strategy.model_dump())
+            values = tuple(indices.get(k, 0) for k in names)
+            # Grid, random and TPE use the earliest Cartesian representative.
+            if key not in unique or values < unique[key]:
+                unique[key] = values
             higher.update(strategy.periods())
         if used != set(names):
             raise ValueError("Unused search parameters: " + ", ".join(sorted(set(names) - used)))
         higher.discard(self.market.interval)
         if any(INTERVALS.index(tf) < INTERVALS.index(self.market.interval) for tf in higher):
             raise ValueError("Series interval below decision interval")
-        return unique, sorted(higher, key=INTERVALS.index)
+        return CandidateIndex(names, unique), sorted(higher, key=INTERVALS.index)

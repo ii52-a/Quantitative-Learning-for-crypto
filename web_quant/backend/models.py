@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -17,11 +17,11 @@ class BacktestInput(BaseModel):
     data_num: int = Field(default=5000, ge=100, le=100000)
     initial_capital: float = Field(default=10000, gt=0)
     leverage: int = Field(default=5, ge=1, le=125)
-    position_size: float = Field(default=.1, gt=0, le=1)
+    position_size: float = Field(default=0.1, gt=0, le=1)
     stop_loss_pct: float = Field(default=0, ge=0, le=100)
     take_profit_pct: float = Field(default=0, ge=0, le=1000)
-    commission_rate: float = Field(default=.0004, ge=0, lt=1)
-    slippage: float = Field(default=.0001, ge=0, lt=1)
+    commission_rate: float = Field(default=0.0004, ge=0, lt=1)
+    slippage: float = Field(default=0.0001, ge=0, lt=1)
 
     @model_validator(mode="after")
     def validate_core(self):
@@ -45,10 +45,19 @@ class BacktestInput(BaseModel):
 
 
 class OptimizationInput(BacktestInput):
-    opt_method: Literal["网格搜索", "随机搜索", "遗传算法", "模拟退火", "粒子群优化", "强化学习", "复合优化", "贝叶斯优化"] = "贝叶斯优化"
+    opt_method: Literal[
+        "网格搜索",
+        "随机搜索",
+        "遗传算法",
+        "模拟退火",
+        "粒子群优化",
+        "强化学习",
+        "复合优化",
+        "贝叶斯优化",
+    ] = "贝叶斯优化"
     iterations: int = Field(default=60, ge=1, le=1000)
     optimization_metric: Literal["sharpe_ratio", "total_return", "composite"] = "total_return"
-    selection_cutoff: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    selection_cutoff: datetime = Field(default_factory=lambda: datetime.now(UTC))
     param_ranges: list[dict[str, Any]] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -57,9 +66,10 @@ class OptimizationInput(BacktestInput):
             raise ValueError("参数探索需要固定长度的K线周期")
         if self.selection_cutoff.tzinfo is None:
             raise ValueError("选参截止时间必须包含时区")
-        if self.selection_cutoff > datetime.now(timezone.utc):
+        if self.selection_cutoff > datetime.now(UTC):
             raise ValueError("选参截止时间不能晚于现在")
         from Strategy.parameter_optimizer import ParameterRange, get_all_optimizable_params
+
         strategy = STRATEGY_REGISTRY[self.strategy]()
         definitions = get_all_optimizable_params(strategy, include_risk_params=True)
         allowed = {row.name for rows in definitions.values() for row in rows}
@@ -79,7 +89,9 @@ class HoldoutInput(BaseModel):
     @model_validator(mode="after")
     def validate_context(self):
         import pandas as pd
+
         from Strategy.parameter_optimizer import split_optimization_params
+
         context = self.context
         if not {"strategy", "interval", "selection_end", "backtest_config"}.issubset(context):
             raise ValueError("独立测试缺少选参上下文")
@@ -98,6 +110,7 @@ class HoldoutInput(BaseModel):
         config = BacktestConfig(**context["backtest_config"])
         _, risk = split_optimization_params(self.candidate["params"], STRATEGY_REGISTRY[strategy])
         from dataclasses import replace
+
         errors = replace(config, **(self.candidate.get("risk_params") or risk)).validate()
         if errors:
             raise ValueError("，".join(errors))

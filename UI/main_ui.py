@@ -10,22 +10,26 @@ import pandas as pd
 from PyQt5.QtCore import QAbstractTableModel, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import (
-    QMainWindow,
-    QWidget,
-    QTabWidget,
-    QFormLayout,
-    QPushButton,
-    QDoubleSpinBox,
     QComboBox,
-    QPlainTextEdit,
-    QLabel,
-    QTableView,
-    QProgressBar,
+    QDoubleSpinBox,
+    QFormLayout,
     QInputDialog,
+    QLabel,
+    QMainWindow,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QTableView,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
+    QWidget,
 )
 
+from backtest.audit import AuditRun
+from backtest.engine import BacktestEngine
+from backtest.report import BacktestReport
+from core.config import BacktestConfig
 from Data import data_service
 from Strategy.parameter_optimizer import (
     ParameterOptimizer,
@@ -33,10 +37,7 @@ from Strategy.parameter_optimizer import (
     split_optimization_params,
 )
 from Strategy.templates import STRATEGY_REGISTRY
-from backtest.audit import AuditRun
-from backtest.engine import BacktestEngine
-from backtest.report import BacktestReport
-from core.config import BacktestConfig
+
 from .saved_parameters import read_parameter_file
 
 
@@ -82,6 +83,7 @@ class OptimizerWorker(Action):
                 symbol=config.symbol,
                 interval=config.interval,
                 selection_bars=len(frame),
+                selection_source=frame.attrs.get("selection_source"),
                 selection_end=(
                     frame.index[-1] + data_service.kline_duration(config.interval)
                 ).isoformat(),
@@ -127,12 +129,13 @@ class Curve(QWidget):
         painter = QPainter(self)
         low = min(self.values)
         scale = (self.height() - 2) / (max(self.values) - low or 1)
+        last = None
         for i, v in enumerate(self.values):
             xy = (
                 int(i * (self.width() - 1) / (len(self.values) - 1)),
                 self.height() - 1 - int((v - low) * scale),
             )
-            if i:
+            if last is not None:
                 painter.drawLine(*last, *xy)
             last = xy
 
@@ -487,6 +490,11 @@ class TradingUI(QMainWindow):
                         context["interval"],
                         pd.Timestamp(context["selection_end"]),
                         pd.Timestamp.now(tz="UTC"),
+                        **(
+                            {"selection_source": context["selection_source"]}
+                            if context.get("selection_source")
+                            else {}
+                        ),
                         should_stop=worker._should_stop,
                         status_callback=lambda text: audit.event("status", values=[text]),
                         progress_callback=lambda n, total: audit.event(

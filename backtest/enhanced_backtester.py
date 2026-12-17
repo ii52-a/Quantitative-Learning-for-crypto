@@ -1,16 +1,15 @@
 """强化回测模块 - 策略压力测试和样本外验证"""
 
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Callable
 from enum import Enum
+
 import numpy as np
 import pandas as pd
 
-from Strategy.base import BaseStrategy
-from backtest.engine import BacktestEngine, BacktestResult
-from core.config import BacktestConfig
 from app_logger.logger_setup import Logger
+from backtest.engine import BacktestEngine
+from core.config import BacktestConfig
+from Strategy.base import BaseStrategy
 
 logger = Logger(__name__)
 
@@ -345,7 +344,7 @@ class EnhancedBacktester:
             )
 
         returns_array = np.array(all_returns)
-        drawdowns_array = np.array(all_drawdowns)
+        np.array(all_drawdowns)
 
         sorted_returns = np.sort(returns_array)
         var_95_idx = int(len(sorted_returns) * 0.05)

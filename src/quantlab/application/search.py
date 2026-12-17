@@ -1,5 +1,6 @@
 """Search a pinned snapshot; expose the final chronological holdout only once."""
 
+from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from itertools import batched, islice
 from multiprocessing import get_context
@@ -9,9 +10,11 @@ from uuid import uuid4
 from quantlab.data.catalog import Snapshot
 from quantlab.data.service import resolve, window
 from quantlab.domain.search import Costs, SearchPlan, digest
+from quantlab.infrastructure.exposure import overlaps, registry_lock
 from quantlab.infrastructure.search_store import SearchStore
 
-from .backtest import WARMUP, aligned_history, execute
+from .backtest import WARMUP, aligned_history
+from .linear import match
 from .rules import Signals
 from .sampling import proposals
 
@@ -57,10 +60,13 @@ class Evaluator:
         self.signals = Signals(snapshot, history, self.spec.interval, market["higher"])
 
     def segment(self, events, left, right):
-        return execute(self.spec, self.frame[left:right], events[left:right]).model_dump()
+        return match(self.spec, self.frame[left:right], events[left:right]).model_dump()
 
     def evaluate(self, strategy):
         events = self.signals.events(strategy)
+        return self.metrics(events)
+
+    def metrics(self, events):
         folds = [
             dict(train=self.segment(events, a, b), validation=self.segment(events, b, c))
             for a, b, c in self.plan.split.windows()
@@ -117,7 +123,10 @@ def finalize(root, study):
             validation_score=winner["score"],
             test=evaluator.test(strategy),
         )
-        store.finish(final)
+        with registry_lock(root):
+            holdout = {**meta["market"], "start": meta["market"]["test_start"]}
+            final["holdout_overlaps"] = list(overlaps(root, holdout, study=study))
+            store.finish(final)
         return final
 
 
@@ -126,73 +135,123 @@ def init_worker(root, plan, market):
     _worker = Evaluator(root, plan, market)
 
 
-def evaluate_worker(strategy):
-    return _worker.evaluate(strategy)
+def evaluate_worker(batch):
+    return [evaluate_one(_worker, key, indices) for key, indices in batch]
+
+
+def evaluate_one(evaluator, key, indices):
+    params, strategy = evaluator.plan.expand(indices)
+    return key, params, evaluator.evaluate(strategy)
+
+
+def scheduled(pool, work, batches, workers):
+    """Keep two batches per process in flight, committing in proposal order."""
+    pending = deque()
+    for batch in batches:
+        pending.append(pool.submit(work, batch))
+        if len(pending) >= 2 * workers:
+            yield from pending.popleft().result()
+    for future in pending:
+        yield from future.result()
 
 
 def evaluations(root, plan, market, candidates, keys, workers):
     if workers == 1:
         evaluator = Evaluator(root, plan, market)
         for key in keys:
-            params, strategy = plan.expand(candidates[key])
-            yield key, params, evaluator.evaluate(strategy)
-    else:
-        with ProcessPoolExecutor(
-            max_workers=workers,
-            mp_context=get_context("spawn"),
-            initializer=init_worker,
-            initargs=(root, plan, market),
-        ) as pool:
-            for batch in batched(keys, workers * 2):
-                expanded = [plan.expand(candidates[key]) for key in batch]
-                results = pool.map(evaluate_worker, [s for _, s in expanded])
-                for key, (params, _), result in zip(batch, expanded, results, strict=True):
-                    yield key, params, result
+            yield evaluate_one(evaluator, key, candidates[key])
+        return
+    # Transfer only indices. Persistent worker evaluators share masks across batches.
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        mp_context=get_context("spawn"),
+        initializer=init_worker,
+        initargs=(root, plan, market),
+    ) as pool:
+        batches = batched(((k, candidates[k]) for k in keys), 4)
+        yield from scheduled(pool, evaluate_worker, batches, workers)
 
 
-def run(root, plan, workers=1, on_result=None):
+def identity(plan):
+    # Old plans may store defaults as integers (e.g. 2 vs 2.0 bps).
+    canonical = SearchPlan.model_validate(plan.model_dump())
+    return digest(canonical.model_dump(exclude={"budget"}))
+
+
+def same_plan(meta, key):
+    return meta["plan_id"] == key or identity(SearchPlan.model_validate(meta["plan"])) == key
+
+
+def preflight(root, plan):
+    """Check the immutable plan, lock and cumulative budget before queuing."""
+    store = SearchStore(root, plan.study_id)
+    with store.writer():
+        state = store.read(ranked=True, limit=0)
+        if state:
+            meta, _, final = state
+            if final:
+                raise ValueError("Finalized study is read-only")
+            if not same_plan(meta, identity(plan)):
+                raise ValueError("Study plan changed; use a new study_id")
+            if meta["completed"] >= min(plan.budget, meta["unique"]):
+                return report(root, plan.study_id)
+        else:
+            store.candidates(plan, identity(plan))
+
+
+def run(root, plan, workers=1, on_result=None, *, check=None, on_start=None, channel="cli"):
     if not 1 <= workers <= 32 or (plan.method == "tpe" and workers != 1):
         raise ValueError("Choose 1..32 workers, or 1 for adaptive TPE")
-    candidates, higher = plan.candidates()
     store = SearchStore(root, plan.study_id)
-    identity = digest(plan.model_dump(exclude={"budget"}))
+    key_id = identity(plan)
     with store.writer():
         state = store.read(history=True)
         if state:
             meta, records, final = state
-            if meta["plan_id"] != identity:
+            if not same_plan(meta, key_id):
                 raise ValueError("Study plan changed; use a new study_id")
             if final:
                 raise ValueError("Finalized study is read-only")
+            candidates, _ = store.candidates(plan, key_id)
             if plan.budget > meta["plan"]["budget"]:
                 meta["plan"]["budget"] = plan.budget
                 store.save(meta)
         else:
+            candidates, higher = store.candidates(plan, key_id)
             market = pin(root, plan, higher)
             meta = dict(
-                plan_id=identity,
+                plan_id=key_id,
                 plan=plan.model_dump(mode="json"),
                 market=market,
                 unique=len(candidates),
+                created_via=channel,
             )
-            store.save(meta)
+            with registry_lock(root):
+                store.save(meta)
             records = []
+        if check:
+            check()
+        if on_start:
+            on_start(len(records), min(len(candidates), plan.budget))
         count = min(len(candidates), plan.budget) - len(records)
         if count <= 0:
             return
         keys = islice(proposals(plan, candidates, records), count)
-        for key, params, metrics in evaluations(
-            root, plan, meta["market"], candidates, keys, workers
-        ):
-            record = dict(
-                study_id=plan.study_id,
-                trial_id=uuid4().hex,
-                candidate=key,
-                params=params,
-                indices=candidates[key],
-                **metrics,
-            )
-            store.checkpoint(record)
-            records.append(dict(candidate=key, train_score=record["train_score"]))
-            if on_result:
-                on_result({**record, "market": meta["market"], "plan_id": identity})
+        with store.session():
+            for key, params, metrics in evaluations(
+                root, plan, meta["market"], candidates, keys, workers
+            ):
+                if check:
+                    check()
+                record = dict(
+                    study_id=plan.study_id,
+                    trial_id=uuid4().hex,
+                    candidate=key,
+                    params=params,
+                    indices=candidates[key],
+                    **metrics,
+                )
+                store.checkpoint(record)
+                records.append(dict(candidate=key, train_score=record["train_score"]))
+                if on_result:
+                    on_result({**record, "market": meta["market"], "plan_id": meta["plan_id"]})

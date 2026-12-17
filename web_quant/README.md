@@ -14,7 +14,7 @@ npm --prefix web_quant/frontend run build
 uv run --locked python web_quant/start.py
 ```
 
-访问 <http://127.0.0.1:8765>，选择「Agent 研究」。CLI 和 Web 使用同一个 `QUANTLAB_WORKSPACE`，默认是仓库根目录下的 `workspace/`。复制已有搜索并修改规则时使用新的研究 ID。续跑填写累计预算，已封存研究只读。
+访问 <http://127.0.0.1:8765>，选择「Agent 研究」。CLI 和 Web 使用同一个 `QUANTLAB_WORKSPACE`，默认是仓库根目录下的 `workspace/`。复制已有搜索并修改规则时使用新的研究 ID。续跑填写累计预算，已封存研究只读。参阅 [P5 跨端实验与自动验收](../docs/phase5.md) 和 [旧库迁移与回滚](../docs/migration-p5.md)。
 
 ### Windows 快捷启动
 
@@ -42,7 +42,7 @@ uv run --locked python web_quant/start.py
 
 | 网页入口 | 实现 |
 | --- | --- |
-| Agent 研究 | 提交 QuantLab 实验和搜索 JSON，浏览记录、验证排名、复制计划、续跑及查看封存结果 |
+| Agent 研究 | 编辑多周期条件树与 CLI JSON，追溯实验、对比候选、逐根回放、查看热力图、续跑及确认封存 |
 | 策略回测 | MACD、MACD 30＋5、订单流薅羊毛，以及首次突破回踩、顺势微回踩、区间假突破收回；完整参数、费用及实时结果 |
 | 参数探索 | 原有八种算法，搜索范围和固定参数，实时有效候选，应用到回测，选择多组保存 |
 | 独立测试 | 冻结选参参数，从选参结束时间运行到最近已收盘K线，本地复用、缺口下载、实时进度与取消 |
@@ -100,3 +100,7 @@ npm run dev
 frontend/browser-check.mjs 使用本机 Edge 验证页面、实际本地回测、结果标签与响应式布局。启动服务后，在 frontend 内执行 node browser-check.mjs，截图写入 runtime/qa。
 
 界面图表使用 Lightweight Charts，并保留 TradingView 归属链接。
+
+## P6 稳健性与独立市场
+
+研究详情中可设置验证总交易笔数、最差折收益和费率倍数，查看 Pareto 前沿、邻域分数和压力情景。评分只使用开发段。封存前先查看样本重叠提醒。封存后选择不同标的的快照、UTC 起点并输入研究 ID，可验证已固定的胜出者。验证记录在工作区内持久化，重复请求返回同一记录。详见 [P6 规则及实测](../docs/phase6.md)。

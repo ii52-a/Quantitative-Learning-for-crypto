@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pandas as pd
 import pytest
 
@@ -151,7 +153,7 @@ def test_selection_cutoff_and_holdout_do_not_overlap(service, monkeypatch):
     boundary = pd.Timestamp("2026-01-01 00:15", tz="UTC")
     end = pd.Timestamp("2026-01-01 00:45:30", tz="UTC")
     selected = service.get_klines("TEST", "15min", 1, end_time=boundary)
-    assert selected.index[-1] + pd.Timedelta(minutes=15) == boundary
+    assert selected.index[-1] + timedelta(minutes=15) == boundary
 
     def raw_candle(timestamp):
         start = timestamp.value // 1_000_000
@@ -162,7 +164,7 @@ def test_selection_cutoff_and_holdout_do_not_overlap(service, monkeypatch):
     class Client:
         def futures_klines(self, **params):
             calls.append(params)
-            return [raw_candle(boundary + pd.Timedelta(minutes=15)), raw_candle(end.floor("15min"))]
+            return [raw_candle(boundary + timedelta(minutes=15)), raw_candle(end.floor("15min"))]
 
     monkeypatch.setattr(service, "_get_client", Client)
     test = service.get_test_window("TEST", "15min", boundary, end)
@@ -206,7 +208,7 @@ def test_holdout_merges_nearby_gaps_and_waits_for_next_request(service, monkeypa
     service._rate_limiter = RateLimiter(RateLimitConfig(requests_per_second=1, min_request_interval=0))
     monkeypatch.setattr(service, "MAX_API_LIMIT", 4)
     start = pd.Timestamp("2026-01-02 00:00Z")
-    end = start + pd.Timedelta(minutes=8)
+    end = start + timedelta(minutes=8)
     local = minute_bars(8)
     local.index = pd.date_range(start, periods=8, freq="min")
     service.save_to_database(local.iloc[[1, 3, 5]], "TEST", "1min")

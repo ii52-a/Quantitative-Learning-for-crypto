@@ -96,7 +96,7 @@ def signals(hist, confirmations, params, mode):
     return events
 
 
-def execute(spec: MarketScenario, frame, events):
+def execute(spec: MarketScenario, frame, events, *, trace=None):
     from Strategy.PositionContral.PonsitionContral import PositionControl
     from Strategy.StrategyTypes import PositionSignal, StrategyResult
 
@@ -146,6 +146,14 @@ def execute(spec: MarketScenario, frame, events):
         fill(False, closes[-1], frame["close_time"][-1])
         equity[-1] = account.all_usdt
     drawdown = 1 - equity / np.maximum.accumulate(equity)
+    if trace is not None:
+        trace.update(
+            trades=account.trades,
+            equity=equity[1:],
+            drawdown=drawdown[1:] * 100,
+            events=events,
+            frame=frame,
+        )
     return MarketSummary(
         **account.summary(spec.symbol, spec.interval, len(frame)),
         max_drawdown_pct=round(float(drawdown.max()) * 100, 6),
@@ -164,9 +172,14 @@ def prepare_batch(root, request: Experiment):
     main = Indicators(history["close"].to_numpy())
     confirmations = [Confirmation.read(snapshot, tf, first, decisions) for tf in request.confirm]
 
-    def run(spec):
+    def run(spec, *, trace=None):
         events = signals(main.histogram(spec.params), confirmations, spec.params, spec.mode)
-        return execute(spec, frame, events)
+        if trace is not None:
+            trace["conditions"] = {
+                tf: item.bullish(spec.params)
+                for tf, item in zip(request.confirm, confirmations, strict=True)
+            }
+        return execute(spec, frame, events, trace=trace)
 
     return run, dict(
         dataset=snapshot.meta["dataset"],

@@ -1,13 +1,15 @@
 """Cancellation regressions with real spawned workers and blocked event writers."""
+
 import time
 from pathlib import Path
 
 from web_quant.backend.common import read_json
-from web_quant.backend.jobs import JobManager, TERMINAL
+from web_quant.backend.jobs import TERMINAL, JobManager
 
 
 def cancellation_worker(kind, spec, directory, events, stop, commands):
     from backtest import audit
+
     audit.AUDIT_DIR = Path(directory) / "audit"
     with audit.AuditRun("cancellation_test", {}) as run:
         events.put({"type": "audit", "data": str(run.path)})
@@ -22,9 +24,17 @@ def cancellation_worker(kind, spec, directory, events, stop, commands):
         elif mode == "flood":
             index = 0
             while not stop.is_set():
-                events.put({"type": "progress", "data": {
-                    "phase": "ready", "current": index, "total": 1000000, "payload": "x" * 100000,
-                }})
+                events.put(
+                    {
+                        "type": "progress",
+                        "data": {
+                            "phase": "ready",
+                            "current": index,
+                            "total": 1000000,
+                            "payload": "x" * 100000,
+                        },
+                    }
+                )
                 index += 1
             # A late event must not change the cancellation message/status.
             events.put({"type": "log", "data": "late progress message"})
@@ -42,17 +52,20 @@ def await_state(manager, identifier, predicate, timeout=20):
         if predicate(state):
             return state
         assert manager.monitor.is_alive(), "scheduler stopped"
-        time.sleep(.025)
+        time.sleep(0.025)
     raise AssertionError(manager.get(identifier))
 
 
 def ready(manager, identifier):
-    return await_state(manager, identifier, lambda state: state.get("progress", {}).get("phase") == "ready")
+    return await_state(
+        manager, identifier, lambda state: state.get("progress", {}).get("phase") == "ready"
+    )
 
 
 def test_stuck_cancel_has_deadline_releases_slot_and_finalizes_audit(tmp_path):
-    manager = JobManager(tmp_path / "jobs", max_workers=1, cancel_timeout=.3,
-                         worker_target=cancellation_worker)
+    manager = JobManager(
+        tmp_path / "jobs", max_workers=1, cancel_timeout=0.3, worker_target=cancellation_worker
+    )
     try:
         blocked = manager.submit("backtest", {"mode": "hang"})["id"]
         ready(manager, blocked)
@@ -60,7 +73,7 @@ def test_stuck_cancel_has_deadline_releases_slot_and_finalizes_audit(tmp_path):
         started = time.monotonic()
         first = manager.cancel(blocked)
         assert first["status"] == "cancelling"
-        time.sleep(.15)
+        time.sleep(0.15)
         again = manager.cancel(blocked)
         assert again["cancel_requested_at"] == first["cancel_requested_at"]
         state = await_state(manager, blocked, lambda row: row["status"] == "cancelled", timeout=4)
@@ -81,12 +94,14 @@ def test_event_flood_does_not_block_cancel_or_readers(tmp_path):
     try:
         identifier = manager.submit("optimization", {"mode": "flood"})["id"]
         ready(manager, identifier)
-        time.sleep(.2)
+        time.sleep(0.2)
         started = time.monotonic()
         result = manager.cancel(identifier)
         assert result["status"] == "cancelling"
         assert time.monotonic() - started < 1
-        state = await_state(manager, identifier, lambda row: row["status"] == "cancelled", timeout=5)
+        state = await_state(
+            manager, identifier, lambda row: row["status"] == "cancelled", timeout=5
+        )
         assert state["message"] != "late progress message"
         assert manager.monitor.is_alive()
     finally:
@@ -94,8 +109,13 @@ def test_event_flood_does_not_block_cancel_or_readers(tmp_path):
 
 
 def test_worker_final_event_cannot_hold_slot_or_shutdown_forever(tmp_path):
-    manager = JobManager(tmp_path / "jobs", max_workers=1, cancel_timeout=.3,
-                         live_cancel_timeout=.3, worker_target=cancellation_worker)
+    manager = JobManager(
+        tmp_path / "jobs",
+        max_workers=1,
+        cancel_timeout=0.3,
+        live_cancel_timeout=0.3,
+        worker_target=cancellation_worker,
+    )
     try:
         identifier = manager.submit("backtest", {"mode": "terminal_hang"})["id"]
         await_state(manager, identifier, lambda row: row["status"] == "cancelled")
@@ -133,10 +153,18 @@ def test_cancellation_message_survives_late_progress_and_terminal_is_final(tmp_p
 
 def test_api_cancel_responds_then_reaches_terminal_state(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
+
     from web_quant.backend import app as api_module
-    monkeypatch.setattr(api_module, "JobManager", lambda: JobManager(
-        tmp_path / "jobs", cancel_timeout=.3, worker_target=cancellation_worker,
-    ))
+
+    monkeypatch.setattr(
+        api_module,
+        "JobManager",
+        lambda: JobManager(
+            tmp_path / "jobs",
+            cancel_timeout=0.3,
+            worker_target=cancellation_worker,
+        ),
+    )
     with TestClient(api_module.app) as client:
         identifier = client.post("/api/jobs", json={"kind": "backtest", "config": {}}).json()["id"]
         ready(client.app.state.manager, identifier)
@@ -162,16 +190,32 @@ def test_api_cancel_responds_then_reaches_terminal_state(tmp_path, monkeypatch):
 
 def test_restart_preserves_requested_cancellation_and_waiting_work(tmp_path):
     from web_quant.backend.common import atomic_json
+
     directory = tmp_path / "jobs" / "cancelled-before-restart"
-    atomic_json(directory / "job.json", {
-        "id": directory.name, "kind": "backtest", "status": "cancelling", "version": 1,
-        "created_at": "2026-11-13T00:00:00+00:00", "logs": [],
-    })
+    atomic_json(
+        directory / "job.json",
+        {
+            "id": directory.name,
+            "kind": "backtest",
+            "status": "cancelling",
+            "version": 1,
+            "created_at": "2026-11-13T00:00:00+00:00",
+            "logs": [],
+        },
+    )
     waiting = tmp_path / "jobs" / "waiting-before-restart"
-    atomic_json(waiting / "job.json", {
-        "id": waiting.name, "kind": "backtest", "status": "queued", "version": 1,
-        "created_at": "2026-11-13T00:00:00+00:00", "logs": [], "config": {},
-    })
+    atomic_json(
+        waiting / "job.json",
+        {
+            "id": waiting.name,
+            "kind": "backtest",
+            "status": "queued",
+            "version": 1,
+            "created_at": "2026-11-13T00:00:00+00:00",
+            "logs": [],
+            "config": {},
+        },
+    )
     manager = JobManager(tmp_path / "jobs", worker_target=cancellation_worker)
     try:
         assert manager.get(directory.name)["status"] == "cancelled"

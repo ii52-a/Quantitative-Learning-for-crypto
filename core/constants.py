@@ -2,11 +2,12 @@
 常量定义模块
 """
 
-from enum import Enum, auto
+from enum import Enum
 
 
 class Interval(Enum):
     """K线周期"""
+
     MIN_1 = "1min"
     MIN_3 = "3min"
     MIN_5 = "5min"
@@ -25,11 +26,16 @@ class Interval(Enum):
     def from_string(cls, value: str) -> "Interval":
         """从字符串转换"""
         mapping = {
-            "1min": cls.MIN_1, "1m": cls.MIN_1,
-            "3min": cls.MIN_3, "3m": cls.MIN_3,
-            "5min": cls.MIN_5, "5m": cls.MIN_5,
-            "15min": cls.MIN_15, "15m": cls.MIN_15,
-            "30min": cls.MIN_30, "30m": cls.MIN_30,
+            "1min": cls.MIN_1,
+            "1m": cls.MIN_1,
+            "3min": cls.MIN_3,
+            "3m": cls.MIN_3,
+            "5min": cls.MIN_5,
+            "5m": cls.MIN_5,
+            "15min": cls.MIN_15,
+            "15m": cls.MIN_15,
+            "30min": cls.MIN_30,
+            "30m": cls.MIN_30,
             "1h": cls.HOUR_1,
             "2h": cls.HOUR_2,
             "4h": cls.HOUR_4,
@@ -65,6 +71,7 @@ class Interval(Enum):
 
 class OrderSide(Enum):
     """订单方向"""
+
     BUY = "BUY"
     SELL = "SELL"
 
@@ -75,6 +82,7 @@ class OrderSide(Enum):
 
 class OrderType(Enum):
     """订单类型"""
+
     MARKET = "MARKET"
     LIMIT = "LIMIT"
     STOP_MARKET = "STOP_MARKET"
@@ -84,6 +92,7 @@ class OrderType(Enum):
 
 class PositionSide(Enum):
     """持仓方向"""
+
     LONG = "LONG"
     SHORT = "SHORT"
     EMPTY = "EMPTY"
@@ -99,6 +108,7 @@ class PositionSide(Enum):
 
 class SignalType(Enum):
     """信号类型"""
+
     OPEN_LONG = "OPEN_LONG"
     OPEN_SHORT = "OPEN_SHORT"
     CLOSE_LONG = "CLOSE_LONG"
@@ -120,6 +130,7 @@ class SignalType(Enum):
 
 class StrategyType(Enum):
     """策略类型"""
+
     TREND_FOLLOWING = "trend_following"
     MEAN_REVERSION = "mean_reversion"
     ARBITRAGE = "arbitrage"
@@ -129,6 +140,7 @@ class StrategyType(Enum):
 
 class RiskLevel(Enum):
     """风险等级"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"

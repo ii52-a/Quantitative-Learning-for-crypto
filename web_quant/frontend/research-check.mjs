@@ -1,0 +1,157 @@
+// Run after npm ci and npm run build. Uses a private workspace and loopback server.
+import { chromium, expect } from "@playwright/test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+const cwd = fileURLToPath(new URL("../../", import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), "quant-p5-"));
+const env = {
+  ...process.env,
+  QUANTLAB_WORKSPACE: join(tmp, "workspace"),
+  QUANTLAB_WEB_RUNTIME: join(tmp, "runtime"),
+  QUANTLAB_LEGACY_DATA: join(tmp, "legacy"),
+  QUANTLAB_AUDIT_DIR: join(tmp, "audit"),
+};
+const python =
+  process.env.QUANTLAB_PYTHON ||
+  resolve(cwd, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+const cli = (...args) =>
+  JSON.parse(
+    execFileSync(python, ["-m", "quantlab", ...args, "--json"], { cwd, env, encoding: "utf8" }),
+  );
+const socket = createServer().listen(0, "127.0.0.1");
+await once(socket, "listening");
+const port = socket.address().port;
+await new Promise((done) => socket.close(done));
+const url = "http://127.0.0.1:" + port;
+let server, browser, page;
+try {
+  cli("data", "sample");
+  cli("data", "sample", "--dataset", "zbtc", "--symbol", "BTCUSDT");
+  const plan = cli(
+    "search",
+    "plan",
+    "--study",
+    "agent-demo",
+    "--indicator",
+    "ema",
+    "--budget",
+    "2",
+    "--confirm",
+    "5m",
+  );
+  plan.min_trades = 0;
+  const config = join(tmp, "plan.json");
+  writeFileSync(config, JSON.stringify(plan));
+  cli("search", "run", "--config", config);
+  server = spawn(python, ["-m", "web_quant.start", "--port", String(port)], {
+    cwd,
+    env,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  await expect
+    .poll(
+      async () =>
+        fetch(url + "/api/health")
+          .then((r) => r.ok)
+          .catch(() => false),
+      { timeout: 25000 },
+    )
+    .toBe(true);
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
+  const failures = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const label = (name) => page.getByLabel(name, { exact: true });
+  const report = async (name) => (await page.request.get(url + "/api/research/searches/" + name)).json();
+  const waitCount = async (name, n) =>
+    expect.poll(async () => (await report(name)).completed, { timeout: 30000 }).toBe(n);
+  page.setDefaultTimeout(9000);
+  await page.goto(url);
+  await button("Agent 研究").click();
+  await page.getByRole("button", { name: /agent-demo.*CLI/ }).click();
+  await label("累计预算").fill("3");
+  await button("续跑").click();
+  await waitCount("agent-demo", 3);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "agent-demo" })).toBeVisible();
+  await button("回放").first().click();
+  await button("回放").first().click();
+  await expect(label("逐根回放")).toBeVisible({ timeout: 25000 });
+  await button("后一根").click();
+  await label("回放折").selectOption("1");
+  await page.getByText(/参数热力图/).click();
+  await button("复制为新研究").click();
+  await label("研究 ID").fill("browser-copy");
+  await label("条件").first().selectOption("any");
+  await button("CLI JSON").click();
+  const area = label("研究配置 JSON");
+  const copy = JSON.parse(await area.inputValue());
+  expect(copy.strategy.entry.op).toBe("any");
+  await area.fill("{bad");
+  await button("提交后台任务").click();
+  await expect(page.locator("#research-editor [role=alert]")).toBeVisible();
+  await area.fill(JSON.stringify(copy));
+  await label("研究类型").selectOption("experiments");
+  await label("研究类型").selectOption("searches");
+  await label("草稿").selectOption({ index: 1 });
+  await expect(label("研究 ID")).toHaveValue("browser-copy");
+  await button("提交后台任务").click();
+  await waitCount("browser-copy", 3);
+  const ranked = cli("search", "run", "--study", "browser-copy", "--budget", "4");
+  expect(await report("browser-copy")).toEqual(ranked);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("刷新记录").click();
+  await page.getByRole("button", { name: /browser-copy.*WEB/ }).click();
+  await expect(button("验证排名 · 4")).toBeVisible();
+  await page.getByText("稳健性分析与费用冲击").click();
+  await button("计算验证段稳健性").click();
+  await expect(page.getByText(/Pareto 前沿/)).toBeVisible({timeout:15000});
+  await expect(page.getByText(/存在样本复用风险/)).toBeVisible();
+  await button("回放").first().click();
+  await expect(label("逐根回放")).toBeVisible({ timeout: 25000 });
+  await page.getByText(/参数热力图/).click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  await page.getByText("结束探索并封存").click();
+  await page.getByPlaceholder("输入完整研究 ID 确认").fill("browser-copy");
+  await button("确认封存").click();
+  await expect(page.getByText(/测试结果只读/)).toBeVisible({ timeout: 20000 });
+  await page.getByText("跨市场独立验证").click();
+  await label("独立市场").selectOption("zbtc");
+  await label("测试起点 UTC").fill("2025-01-06T00:00");
+  await label("输入研究 ID 确认").fill("browser-copy");
+  await button("验证封存策略").click();
+  await expect(page.getByText(/独立测试 · BTCUSDT/)).toBeVisible({ timeout: 20000 });
+  expect(cli("search", "audit", "--study", "browser-copy").external).toHaveLength(1);
+  await label("研究类型").selectOption("experiments");
+  await button("提交后台任务").click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /收益 .* 笔/ })
+    .first()
+    .click({ timeout: 25000 });
+  await button("实验回放").click();
+  await expect(label("逐根回放")).toHaveCount(2, { timeout: 15000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(failures).toEqual([]);
+  console.log("Research smoke passed, CLI and Web rankings match.");
+} catch (e) {
+  if (page) console.error((await page.locator("body").innerText()).slice(-1600));
+  throw e;
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill();
+    await Promise.race([once(server, "exit"), delay(5000, undefined, { ref: false })]);
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}

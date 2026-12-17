@@ -12,24 +12,21 @@
 - 探索中断与恢复
 """
 
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Callable
-import itertools
-import random
 import math
-import json
-import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import random
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from Strategy.base import BaseStrategy, StrategyParameter
+from app_logger.logger_setup import Logger
 from backtest.engine import BacktestEngine, BacktestResult
 from core.config import BacktestConfig
-from app_logger.logger_setup import Logger
+from Strategy.base import BaseStrategy
 
 logger = Logger(__name__)
 
@@ -52,6 +49,8 @@ class ParameterRange:
         if self.fixed and self.fixed_value is not None:
             return [self.fixed_value]
         if self.values is not None:
+            if not self.values:
+                raise ValueError("Empty discrete parameter range")
             return self.values
         if (
             self.step <= 0
@@ -61,6 +60,9 @@ class ParameterRange:
             raise ValueError("Invalid or oversized parameter range")
         count = int((self.max_value - self.min_value) / self.step + 1e-9) + 1
         return [round(self.min_value + i * self.step, 12) for i in range(count)]
+
+    def nearest(self, value):
+        return min(self.get_values(), key=lambda x: abs(x - value))
 
     def get_random_value(self):
         return random.choice(self.get_values())
@@ -181,7 +183,11 @@ class ParameterOptimizer:
 
         strategy, risk = split_optimization_params(params, self.strategy_class)
         strategy_obj = self.strategy_class()
-        if strategy_obj.set_parameters(strategy):
+        if (
+            not self._validate_params(params)
+            or strategy_obj.set_parameters(strategy)
+            or replace(self.base_config, **risk).validate()
+        ):
             return {"params": params.copy(), "score": float("-inf")}
         engine = BacktestEngine(strategy_obj, replace(self.base_config, **risk))
         result = engine.run(self.data, should_stop=self.is_stopped)
@@ -236,7 +242,7 @@ class ParameterOptimizer:
             if self.is_stopped():
                 break
 
-            params = dict(zip(param_names, combo))
+            params = dict(zip(param_names, combo, strict=True))
 
             result = self._evaluate_params(params)
             self._results.append(result)
@@ -588,11 +594,11 @@ class ParameterOptimizer:
             neighbor_params = {}
             for pr in param_ranges:
                 if pr.values is not None:
-                    neighbor_params[pr.name] = random.choice(pr.values)
+                    neighbor_params[pr.name] = pr.get_random_value()
                 else:
                     mutation = random.gauss(0, (pr.max_value - pr.min_value) * 0.1)
                     new_value = current_params[pr.name] + mutation
-                    neighbor_params[pr.name] = max(pr.min_value, min(pr.max_value, new_value))
+                    neighbor_params[pr.name] = pr.nearest(new_value)
 
             result = self._evaluate_params(neighbor_params)
             self._results.append(result)
@@ -810,9 +816,9 @@ class ParameterOptimizer:
                 return pr.values[bin_idx % len(pr.values)]
             if pr.max_value == pr.min_value:
                 return pr.min_value
-            return pr.min_value + (bin_idx + 0.5) * (pr.max_value - pr.min_value) / n_bins
-
-        current_params = {pr.name: pr.get_random_value() for pr in param_ranges}
+            return pr.nearest(
+                pr.min_value + (bin_idx + 0.5) * (pr.max_value - pr.min_value) / n_bins
+            )
 
         for episode in range(n_episodes):
             if self.is_stopped():
@@ -821,7 +827,7 @@ class ParameterOptimizer:
             action = {}
             for pr in param_ranges:
                 if pr.values is not None:
-                    action[pr.name] = random.choice(pr.values)
+                    action[pr.name] = pr.get_random_value()
                 else:
                     if random.random() < epsilon:
                         action[pr.name] = pr.get_random_value()
@@ -895,7 +901,7 @@ class ParameterOptimizer:
 
         for pr in param_ranges:
             if pr.values is not None:
-                candidates = [v for v in pr.values]
+                candidates = pr.get_values()
                 if acquisition_type == "ei":
                     weights = []
                     for v in candidates:
@@ -930,7 +936,7 @@ class ParameterOptimizer:
                     exploration = random.gauss(0, (pr.max_value - pr.min_value) * 0.1)
 
                 new_value = best_point.get(pr.name, (pr.min_value + pr.max_value) / 2) + exploration
-                next_point[pr.name] = max(pr.min_value, min(pr.max_value, new_value))
+                next_point[pr.name] = pr.nearest(new_value)
 
         return next_point
 
@@ -970,11 +976,11 @@ class ParameterOptimizer:
         pr = random.choice(param_ranges)
 
         if pr.values is not None:
-            mutated[pr.name] = random.choice(pr.values)
+            mutated[pr.name] = pr.get_random_value()
         else:
             mutation = random.gauss(0, (pr.max_value - pr.min_value) * 0.1)
             new_value = mutated[pr.name] + mutation
-            mutated[pr.name] = max(pr.min_value, min(pr.max_value, new_value))
+            mutated[pr.name] = pr.nearest(new_value)
 
         return mutated
 
@@ -1026,26 +1032,18 @@ class ParameterOptimizer:
         if len(self._results) < 10:
             return {}
 
-        df = pd.DataFrame(self._results)
-
-        if "score" not in df.columns:
+        rows = [row for row in self._results if math.isfinite(row["score"])]
+        if not rows:
             return {}
-
-        param_names = list(self._best_params.keys())
+        frame = pd.DataFrame([r["params"] for r in rows])
+        scores = pd.Series([r["score"] for r in rows])
         importance = {}
-
-        for param in param_names:
-            if param not in df.columns:
-                continue
-
-            try:
-                valid_data = df[[param, "score"]].dropna()
-                if len(valid_data) > 5:
-                    correlation = valid_data[param].corr(valid_data["score"])
-                    importance[param] = abs(correlation) if not pd.isna(correlation) else 0
-            except Exception:
-                importance[param] = 0
-
+        for name, values in frame.items():
+            x = pd.to_numeric(values, errors="coerce").dropna()
+            y = scores.loc[x.index]
+            importance[name] = (
+                abs(float(x.corr(y))) if len(x) > 5 and x.nunique() > 1 and y.nunique() > 1 else 0.0
+            )
         return importance
 
 
@@ -1056,18 +1054,22 @@ def get_parameter_ranges_from_strategy(
     ranges = []
 
     for param in strategy.parameters:
-        if param.value_type == int:
+        if param.value_type is int:
             ranges.append(
                 ParameterRange(
                     name=param.name,
-                    min_value=param.min_value or param.default_value - 10,
-                    max_value=param.max_value or param.default_value + 10,
+                    min_value=param.min_value
+                    if param.min_value is not None
+                    else param.default_value - 10,
+                    max_value=param.max_value
+                    if param.max_value is not None
+                    else param.default_value + 10,
                     step=1,
                     category="strategy",
                     display_name=param.display_name,
                 )
             )
-        elif param.value_type == float:
+        elif param.value_type is float:
             min_val = param.min_value if param.min_value is not None else 0
             max_val = param.max_value if param.max_value is not None else param.default_value * 2
             raw_step = (

@@ -1,9 +1,7 @@
 """版本更新记录模块"""
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any
-import json
+
 import os
+from dataclasses import dataclass, field
 
 VERSION = "2.1.0"
 VERSION_FILE = os.path.join(os.path.dirname(__file__), "..", "version.json")
@@ -12,6 +10,7 @@ VERSION_FILE = os.path.join(os.path.dirname(__file__), "..", "version.json")
 @dataclass
 class UpdateItem:
     """单个更新项"""
+
     category: str
     description: str
     details: list[str] = field(default_factory=list)
@@ -20,6 +19,7 @@ class UpdateItem:
 @dataclass
 class VersionInfo:
     """版本信息"""
+
     version: str
     release_date: str
     updates: list[UpdateItem]

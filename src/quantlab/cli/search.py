@@ -163,3 +163,42 @@ def finalize(study: Study, json_output: Compact = False):
     root = workspace()
     configure_logging(root)
     emit(seal(root, study), json_output)
+
+
+@search.command("robustness")
+def robustness(study: Study, config: Path | None = None, json_output: Compact = False):
+    """Rank development folds only and reprice the leaders under fee and risk shocks."""
+    from quantlab.application.robustness import review_study
+    from quantlab.domain.robustness import Review
+
+    review = (
+        Review.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
+        if config
+        else Review()
+    )
+    emit(review_study(workspace(), study, review), json_output)
+
+
+@search.command("audit")
+def audit(study: Study, json_output: Compact = False):
+    """Find overlapping holdouts, including reuse across versions."""
+    from quantlab.application.verification import audit as inspect_exposure
+
+    emit(inspect_exposure(workspace(), study), json_output)
+
+
+@search.command("verify")
+def verify(
+    study: Study,
+    dataset: Annotated[str, typer.Option()],
+    version: Annotated[str, typer.Option()],
+    start: Annotated[str, typer.Option("--from")],
+    json_output: Compact = False,
+):
+    """Test a sealed winner on a pinned independent symbol and record the result."""
+    from quantlab.application.verification import verify as check_market
+    from quantlab.domain.market import timestamp
+    from quantlab.domain.robustness import ExternalMarket
+
+    target = ExternalMarket(dataset=dataset, version=version, start=timestamp(start))
+    emit(check_market(workspace(), study, target), json_output)

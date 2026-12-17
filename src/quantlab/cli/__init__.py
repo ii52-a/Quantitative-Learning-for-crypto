@@ -16,6 +16,7 @@ from typer.exceptions import Abort, TyperException
 from quantlab.application.experiments import TrialFailed, run
 from quantlab.domain.experiments import Experiment, Macd, Scenario, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
+from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.search import SearchPlan, Strategy
 from quantlab.infrastructure.settings import configure_logging, load_request, workspace
 from quantlab.infrastructure.store import TrialStore
@@ -43,6 +44,8 @@ app.add_typer(config, name="config")
 
 MODELS = {
     "search": SearchPlan,
+    "robustness": Review,
+    "external": ExternalMarket,
     "strategy": Strategy,
     "experiment": Experiment,
     "trial": Trial,
@@ -260,6 +263,22 @@ def measure(
     from benchmarks.legacy import benchmark
 
     emit(benchmark(bars, repeat), json_output)
+
+
+@benchmarks.command("search")
+def profile_search(
+    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    workers: int = typer.Option(1, min=1, max=32),
+    repeat: int = typer.Option(3, min=1, max=20),
+    gpu: bool = False,
+    json_output: Compact = False,
+):
+    """Compare the reference ledger, optimized CPU and optional CUDA predicates offline."""
+    from quantlab.application.profiling import benchmark
+
+    from .search import read
+
+    emit(benchmark(workspace(), read(config), workers, repeat, gpu), json_output)
 
 
 def failure(code: str, message: str, status: int) -> None:

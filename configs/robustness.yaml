@@ -1,0 +1,11 @@
+schema_version: quantlab.robustness.v1
+min_total_trades: 5
+worst_fold_floor_pct: -25
+stability_weight: 1
+fee_multipliers: [1.5, 2, 3]
+limit: 5
+stress:
+  margin: {version: isolated.v1, maintenance_rate: 0.005}
+  liquidation: {version: low_trigger.v1, penalty_bps: 50}
+  funding: {version: utc_fixed.v1, rate_bps: 1, interval_hours: 8}
+  liquidity: {version: prior_volume_entry.v1, max_participation: 0.01}

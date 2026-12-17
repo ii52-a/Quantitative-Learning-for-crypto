@@ -1,18 +1,17 @@
 """复合参数优化策略 - 组合多种优化算法寻找最优解"""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
 from datetime import datetime
-import pandas as pd
-import numpy as np
+from typing import Any
 
+import pandas as pd
+
+from core.config import BacktestConfig
 from Strategy.parameter_optimizer import (
     ParameterOptimizer,
     ParameterRange,
-    OptimizationResult,
 )
-from core.config import BacktestConfig
-
 
 MIN_DATA_POINTS = 5000
 
@@ -203,15 +202,13 @@ class CompositeParameterOptimizer:
         best_params = {}
         best_algorithm = ""
 
-        total_algorithms = len(algorithms)
-
-        for algo_idx, algorithm in enumerate(algorithms):
+        for algorithm in algorithms:
             if self._stop_flag:
                 break
 
             algo_name = self.ALGORITHM_NAMES.get(algorithm, algorithm)
 
-            def algo_progress(current, total):
+            def algo_progress(current, total, algo_name=algo_name):
                 if progress_callback:
                     progress_callback(algo_name, current, total)
 

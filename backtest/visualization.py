@@ -12,13 +12,12 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
-import math
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from backtest.engine import BacktestResult, CompletedTrade
-from Strategy.indicators import MACD, RSI, BollingerBands, MovingAverage, ATR
+from Strategy.indicators import MACD, RSI, BollingerBands, MovingAverage
 
 
 @dataclass
@@ -160,8 +159,8 @@ class BacktestVisualizer:
             return indicators_data
 
         prices = ohlcv_data["close"]
-        high = ohlcv_data.get("high", prices)
-        low = ohlcv_data.get("low", prices)
+        ohlcv_data.get("high", prices)
+        ohlcv_data.get("low", prices)
 
         for indicator_name in enabled_indicators:
             if indicator_name == "MACD":
@@ -185,9 +184,13 @@ class BacktestVisualizer:
         ]
 
         return {
-            "macd": [{"time": t, "value": float(v)} for t, v in zip(times, macd_line)],
-            "signal": [{"time": t, "value": float(v)} for t, v in zip(times, signal_line)],
-            "hist": [{"time": t, "value": float(v)} for t, v in zip(times, hist)],
+            "macd": [
+                {"time": t, "value": float(v)} for t, v in zip(times, macd_line, strict=False)
+            ],
+            "signal": [
+                {"time": t, "value": float(v)} for t, v in zip(times, signal_line, strict=False)
+            ],
+            "hist": [{"time": t, "value": float(v)} for t, v in zip(times, hist, strict=False)],
         }
 
     def _calculate_rsi(self, prices: pd.Series) -> dict[str, Any]:
@@ -200,7 +203,9 @@ class BacktestVisualizer:
         ]
 
         return {
-            "rsi": [{"time": t, "value": float(v)} for t, v in zip(times, rsi_values)],
+            "rsi": [
+                {"time": t, "value": float(v)} for t, v in zip(times, rsi_values, strict=False)
+            ],
             "oversold": 30,
             "overbought": 70,
         }
@@ -215,9 +220,9 @@ class BacktestVisualizer:
         ]
 
         return {
-            "upper": [{"time": t, "value": float(v)} for t, v in zip(times, upper)],
-            "middle": [{"time": t, "value": float(v)} for t, v in zip(times, middle)],
-            "lower": [{"time": t, "value": float(v)} for t, v in zip(times, lower)],
+            "upper": [{"time": t, "value": float(v)} for t, v in zip(times, upper, strict=False)],
+            "middle": [{"time": t, "value": float(v)} for t, v in zip(times, middle, strict=False)],
+            "lower": [{"time": t, "value": float(v)} for t, v in zip(times, lower, strict=False)],
         }
 
     def _calculate_ma(self, prices: pd.Series) -> dict[str, Any]:
@@ -233,8 +238,12 @@ class BacktestVisualizer:
         ]
 
         return {
-            "ma_fast": [{"time": t, "value": float(v)} for t, v in zip(times, ma_fast_values)],
-            "ma_slow": [{"time": t, "value": float(v)} for t, v in zip(times, ma_slow_values)],
+            "ma_fast": [
+                {"time": t, "value": float(v)} for t, v in zip(times, ma_fast_values, strict=False)
+            ],
+            "ma_slow": [
+                {"time": t, "value": float(v)} for t, v in zip(times, ma_slow_values, strict=False)
+            ],
         }
 
     def _get_indicator_options(self) -> list[dict[str, Any]]:

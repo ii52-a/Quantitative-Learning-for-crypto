@@ -50,6 +50,7 @@ py-modules = ["Config", "urlibs"]
 
 [tool.setuptools.package-data]
 benchmarks = ["baselines/*.json"]
+web_quant = ["frontend/dist/*", "frontend/dist/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]
@@ -59,7 +60,14 @@ addopts = "-q"
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-include = ["src/**/*.py", "tests/unit/**/*.py", "tests/integration/**/*.py"]
+include = [
+    "src/**/*.py", "tests/unit/**/*.py", "tests/integration/**/*.py",
+    "web_quant/backend/**/*.py", "web_quant/tests/**/*.py",
+    "core/**/*.py", "backtest/**/*.py",
+    "Data/{consolidate_database,data_service,database,kline_aggregator,kline_process,rate_limiter}.py",
+    "Strategy/{base,composite_param_optimizer,indicators,medium_frequency,parameter_optimizer,short_term}.py",
+    "Strategy/templates/**/*.py", "UI/{main_ui,saved_parameters}.py",
+]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

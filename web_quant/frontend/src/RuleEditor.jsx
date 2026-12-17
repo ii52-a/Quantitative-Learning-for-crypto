@@ -1,0 +1,324 @@
+import React, { useState } from "react";
+
+const groups = { all: "全部", any: "任一", vote: "投票", not: "取反" };
+const operators = { gt: ">", ge: "≥", lt: "<", le: "≤", cross_up: "上穿", cross_down: "下穿" };
+const indicators = [
+  "close",
+  "open",
+  "high",
+  "low",
+  "volume",
+  "ema",
+  "rsi",
+  "atr",
+  "bb_lower",
+  "bb_middle",
+  "bb_upper",
+  "macd",
+  "macd_signal",
+  "macd_hist",
+];
+const intervals = [
+  "1m",
+  "3m",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "2h",
+  "4h",
+  "6h",
+  "8h",
+  "12h",
+  "1d",
+  "3d",
+  "1w",
+  "1mo",
+];
+const scalar = (s) => (s.trim() && Number.isFinite(Number(s)) ? Number(s) : s);
+const leaf = () => ({ op: "gt", left: { indicator: "close" }, right: { indicator: "ema", period: 20 } });
+const numericPeriod = (name) =>
+  ["ema", "rsi", "atr", "bb_lower", "bb_middle", "bb_upper"].includes(name);
+
+function Field({ name, value, change, choices }) {
+  return (
+    <label>
+      {name}
+      {choices ? (
+        <select aria-label={name} value={value} onChange={(e) => change(e.target.value)}>
+          {Object.entries(choices).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input aria-label={name} value={value ?? ""} onChange={(e) => change(scalar(e.target.value))} />
+      )}
+    </label>
+  );
+}
+
+function Operand({ side, value, change }) {
+  const obj = typeof value === "object" && value;
+  const name = obj ? String(value.indicator || "") : "constant";
+  const choices = Object.fromEntries(indicators.map((i) => [i, i.toUpperCase()]));
+  if (side === "右值" || !obj) choices.constant = "数值 / $变量";
+  if (!choices[name]) choices[name] = name;
+  return (
+    <div className="rule-line">
+      <Field
+        name={side}
+        choices={choices}
+        value={name}
+        change={(indicator) =>
+          change(
+            indicator === "constant"
+              ? 0
+              : {
+                  indicator,
+                  interval: value?.interval,
+                  period: numericPeriod(indicator) ? 20 : undefined,
+                },
+          )
+        }
+      />
+      {obj ? (
+        <>
+          <Field
+            name="周期"
+            choices={{
+              "": "主周期",
+              ...Object.fromEntries(intervals.map((i) => [i, i])),
+              ...(value.interval ? { [value.interval]: value.interval } : {}),
+            }}
+            value={value.interval || ""}
+            change={(interval) => change({ ...value, interval: interval || undefined })}
+          />
+          {numericPeriod(name) && (
+            <Field name="长度" value={value.period} change={(period) => change({ ...value, period })} />
+          )}
+          {["bb_upper", "bb_lower"].includes(name) && (
+            <Field
+              name="倍数"
+              value={value.deviations ?? 2}
+              change={(deviations) => change({ ...value, deviations })}
+            />
+          )}
+          {name.startsWith("macd") &&
+            (typeof value.macd === "string" ? (
+              <code>{value.macd}</code>
+            ) : (
+              Object.entries({ fast: 12, slow: 26, signal: 9 }).map(([key, def]) => (
+                <Field
+                  key={key}
+                  name={key}
+                  value={value.macd?.[key] ?? def}
+                  change={(v) => change({ ...value, macd: { ...value.macd, [key]: v } })}
+                />
+              ))
+            ))}
+        </>
+      ) : (
+        <Field name="值" value={value} change={change} />
+      )}
+    </div>
+  );
+}
+
+function Rule({ node, change, remove }) {
+  const grouped = Array.isArray(node?.rules);
+  const reference = typeof node === "string";
+  function switchOp(op) {
+    if (op === "ref") return change("$rule");
+    if (groups[op]) {
+      const rules = grouped && op !== "not" && node.op !== "not" ? node.rules : [node];
+      change({ op, rules, minimum: op === "vote" ? 1 : undefined });
+    } else change({ ...(!reference && !grouped ? node : leaf()), op });
+  }
+  return (
+    <div className="rule">
+      <div className="rule-line">
+        <Field
+          name="条件"
+          choices={{ ...operators, ...groups, ref: "参数分支" }}
+          value={reference ? "ref" : node?.op}
+          change={switchOp}
+        />
+        {node?.op === "vote" && (
+          <Field name="至少" value={node.minimum} change={(minimum) => change({ ...node, minimum })} />
+        )}
+        {grouped && node.op !== "not" && (
+          <button onClick={() => change({ ...node, rules: [...node.rules, leaf()] })}>+ 条件</button>
+        )}
+        {grouped && node.rules.length === 1 && (
+          <button onClick={() => change(node.rules[0])}>取消分组</button>
+        )}
+        {remove && <button onClick={remove}>移除</button>}
+      </div>
+      {reference ? (
+        <Field name="分支" value={node} change={change} />
+      ) : grouped ? (
+        node.rules.map((r, i) => (
+          <Rule
+            key={i}
+            node={r}
+            change={(v) => change({ ...node, rules: node.rules.map((x, j) => (i === j ? v : x)) })}
+            remove={
+              node.rules.length > 1
+                ? () =>
+                    change({
+                      ...node,
+                      rules: node.rules.filter((_, j) => i !== j),
+                      minimum:
+                        node.op === "vote" ? Math.min(node.minimum, node.rules.length - 1) : undefined,
+                    })
+                : null
+            }
+          />
+        ))
+      ) : (
+        ["left", "right"].map((key, i) => (
+          <Operand
+            key={key}
+            side={i ? "右值" : "左值"}
+            value={node?.[key]}
+            change={(v) => change({ ...node, [key]: v })}
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+function Axis({ name, values, change, remove, axisValidity }) {
+  const [error, setError] = useState("");
+  return (
+    <div>
+      <div className="rule-line">
+        <code>${name}</code>
+        <input
+          className="grow"
+          aria-label={name + " 取值"}
+          defaultValue={JSON.stringify(values)}
+          onChange={(e) => {
+            try {
+              const list = JSON.parse(e.target.value);
+              if (!Array.isArray(list) || !list.length) throw Error();
+              change(list);
+              setError("");
+              axisValidity(name, false);
+            } catch {
+              axisValidity(name, true);
+              setError("请输入非空 JSON 数组，修正前无法提交");
+            }
+          }}
+        />
+        <button onClick={remove}>删除轴</button>
+      </div>
+      {error && <span className="negative">{error}</span>}
+    </div>
+  );
+}
+
+export function RuleEditor({ plan, change, axisValidity }) {
+  const [axis, setAxis] = useState("");
+  const { strategy, space = {}, costs = {}, split = {} } = plan;
+  if (!strategy?.entry || !strategy?.exit || !plan.market || !space || !costs || !split)
+    return <span>请在 JSON 中补齐策略、行情和搜索设置。</span>;
+  return (
+    <>
+      <div className="rule-line">
+        <label className="grow">
+          研究 ID
+          <input
+            aria-label="研究 ID"
+            value={plan.study_id ?? ""}
+            onChange={(e) => change({ study_id: e.target.value })}
+          />
+        </label>
+        <Field
+          name="主周期"
+          value={plan.market.interval || "1m"}
+          choices={Object.fromEntries(intervals.map((t) => [t, t]))}
+          change={(interval) => change({ market: { ...plan.market, interval } })}
+        />
+      </div>
+      <label>
+        假设
+        <input value={plan.hypothesis ?? ""} onChange={(e) => change({ hypothesis: e.target.value })} />
+      </label>
+      <div className="rule-line">
+        <Field
+          name="方法"
+          choices={{ grid: "网格", random: "随机", tpe: "Optuna TPE" }}
+          value={plan.method ?? "grid"}
+          change={(method) => change({ method })}
+        />
+        <Field name="预算" value={plan.budget ?? 20} change={(budget) => change({ budget })} />
+        <Field name="种子" value={plan.seed ?? 42} change={(seed) => change({ seed })} />
+        <Field
+          name="最低笔数 / 折"
+          value={plan.min_trades ?? 1}
+          change={(min_trades) => change({ min_trades })}
+        />
+      </div>
+      <details>
+        <summary>样本划分与交易成本</summary>
+        <div className="rule-line">
+          {Object.entries({ train: 1000, validation: 500, folds: 2, test: 500 }).map(([key, def]) => (
+            <Field
+              key={key}
+              name={key}
+              value={split[key] ?? def}
+              change={(v) => change({ split: { ...split, [key]: v } })}
+            />
+          ))}
+          {Object.entries({ leverage: 1, fee_rate: 0.0004, slippage_bps: 2 }).map(([key, def]) => (
+            <Field
+              key={key}
+              name={key}
+              value={costs[key] ?? def}
+              change={(v) => change({ costs: { ...costs, [key]: v } })}
+            />
+          ))}
+        </div>
+      </details>
+      {["entry", "exit"].map((key, i) => (
+        <div key={key}>
+          <strong>{i ? "退出" : "入场"}</strong>
+          <Rule node={strategy[key]} change={(v) => change({ strategy: { ...strategy, [key]: v } })} />
+        </div>
+      ))}
+      <strong>参数空间</strong>
+      <span className="muted">在条件中填写 $变量名，取值为 JSON 数组。分支可使用完整条件对象。</span>
+      {Object.entries(space).map(([name, values]) => (
+        <Axis
+          key={name}
+          axisValidity={axisValidity}
+          name={name}
+          values={values}
+          change={(v) => change({ space: { ...space, [name]: v } })}
+          remove={() => {
+            axisValidity(name, false);
+            const next = { ...space };
+            delete next[name];
+            change({ space: next });
+          }}
+        />
+      ))}
+      <div className="rule-line">
+        <input placeholder="变量名" value={axis} onChange={(e) => setAxis(e.target.value)} />
+        <button
+          disabled={!/^[a-zA-Z0-9][\w.-]{0,79}$/.test(axis) || axis in space}
+          onClick={() => {
+            change({ space: { ...space, [axis]: [10, 20] } });
+            setAxis("");
+          }}
+        >
+          添加轴
+        </button>
+      </div>
+    </>
+  );
+}

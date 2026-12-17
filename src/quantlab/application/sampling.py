@@ -4,7 +4,7 @@ import random
 
 
 def proposals(plan, candidates, records):
-    remaining = dict(candidates)
+    remaining = dict.fromkeys(candidates)
     for row in records:
         remaining.pop(row["candidate"])
     if plan.method == "grid":

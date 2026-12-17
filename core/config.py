@@ -2,7 +2,7 @@
 统一配置模块
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -25,6 +25,7 @@ class Config:
     def from_env(cls) -> "Config":
         """从环境变量加载配置"""
         import os
+
         return cls(
             debug=os.getenv("DEBUG", "false").lower() == "true",
             log_level=os.getenv("LOG_LEVEL", "INFO"),

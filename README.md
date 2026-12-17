@@ -1,6 +1,8 @@
 # QuantLab · 加密行情量化研究
 
-P4.1 已接通 CLI 和网页的「Agent 研究」入口。参阅 [Web 启动与使用](web_quant/README.md) 和 [P5 交接清单](docs/phase5.md)。
+[P6 性能与鲁棒性](docs/phase6.md) 支持逐笔性能对照、Pareto 排名、参数邻域与费用冲击、留出区间复用审计和跨市场独立验证。参阅 [基准实测](benchmarks/baselines/p6.cpu.json) 和 [压力情景配置](configs/robustness.yaml)。
+
+P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候选对比、固定版本回放和封存。参阅 [Web 启动与使用](web_quant/README.md)、[P5 跨端实验](docs/phase5.md) 和 [旧库迁移与回滚](docs/migration-p5.md)。
 
 [Phase 4](docs/phase4.md) 支持自定义跨周期规则、网格和随机搜索、Optuna TPE、滚动验证与断点续跑。[配置示例](configs/search.yaml) 展示如何搜索完整的信号分支。
 
@@ -83,4 +85,4 @@ uv run --locked quant benchmark run --bars 10000 --repeat 5 --json
 - [基准测量与已知差异](docs/phase0.md)
 - [原项目学习记录](docs/history/learning.md) · [历史练习](examples/legacy/) · [原审计脚本](audit/)
 - [P4.1 工程整合计划与 P5、P6 展望](docs/phase4.1.md)
-- [P5 统一研究工作台与顺延事项](docs/phase5.md)
+- [P5 统一研究工作台与验收记录](docs/phase5.md)

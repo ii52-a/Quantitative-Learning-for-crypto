@@ -7,9 +7,9 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
-from core.constants import SignalType, PositionSide
+from core.constants import PositionSide, SignalType
 
 
 @dataclass
@@ -272,7 +272,7 @@ class BaseStrategy(ABC):
         订单成交后调用
         用于更新策略内部状态
         """
-        pass
+        return None
 
     def on_stop(self, context: StrategyContext) -> None:
         """策略停止回调（可选实现）
@@ -280,7 +280,7 @@ class BaseStrategy(ABC):
         回测或实盘结束时调用
         用于清理资源、保存状态等
         """
-        pass
+        return None
 
     def get_required_data_count(self) -> int:
         """获取策略所需的最小数据量

@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import timedelta
 
 import pandas as pd
 import pytest
@@ -21,7 +22,7 @@ def make_frame(start: str = "2024-01-01", bars: int = 10, freq: str = "30min") -
         "taker_buy_base_asset_volume": 4.0,
         "taker_buy_quote_asset_volume": 400.0,
     }, index=index)
-    df["close_time"] = index + pd.Timedelta(minutes=30) - pd.Timedelta(milliseconds=1)
+    df["close_time"] = index + timedelta(minutes=30) - timedelta(milliseconds=1)
     return df
 
 

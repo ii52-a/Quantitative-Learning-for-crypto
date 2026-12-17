@@ -82,6 +82,21 @@ def test_identical_experiment_and_records(web):
     assert other["scenario_id"] == row["scenario_id"] and other["summary"] == row["summary"]
     assert web.get("/api/research/experiments/" + other["trial_id"]).json() == other
     assert web.get("/api/research/experiments?study=web-pair").json() == [other, row]
+    url = "/api/research/experiments"
+    child = complete(
+        web,
+        web.post(
+            url, json={**payload, "parent_trial_id": other["trial_id"], "candidates": [{"fast": 8}]}
+        ),
+    )["trials"][0]
+    timeline = web.get(url + "?study=web-pair&lineage=true").json()
+    assert [r["created_via"] for r in timeline] == ["web", "cli", "web"]
+    assert timeline[0]["changes"]["params"] == [
+        other["scenario"]["params"],
+        child["scenario"]["params"],
+    ]
+    trace = web.get(url + "/" + child["trial_id"] + "/replay").json()
+    assert trace["summary"] == child["summary"] and len(trace["conditions"]["5m"]) == 500
 
 
 def test_shared_search_budget_and_seal(web):
@@ -112,3 +127,312 @@ def test_shared_search_budget_and_seal(web):
     assert web.post(url + "/pair/resume", json={"budget": 5}).status_code == 422
     assert web.get(url + "/missing").status_code == 404
     assert web.post(url, json={**plan, "strategy": {}}).status_code == 422
+
+
+def plan_for(study="sample", size=2):
+    def condition(period):
+        return {
+            "op": "cross_up",
+            "left": {"indicator": "close"},
+            "right": {"indicator": "ema", "period": period},
+        }
+
+    return dict(
+        study_id=study,
+        origin="agent",
+        hypothesis="rolling",
+        market={"dataset": "demo", "interval": "1m"},
+        strategy={
+            "entry": {
+                "op": "all",
+                "rules": [
+                    condition("$x"),
+                    {"op": "gt", "left": {"indicator": "close", "interval": "5m"}, "right": 0},
+                ],
+            },
+            "exit": {**condition("$y"), "op": "cross_down"},
+        },
+        method="grid",
+        space={"x": list(range(6, 6 + size)), "y": list(range(8, 8 + size))},
+        budget=50000,
+        min_trades=0,
+    )
+
+
+def test_preflight_progress_replay_and_finalize(web):
+    from quantlab.infrastructure.search_store import SearchStore
+    from quantlab.infrastructure.settings import workspace
+
+    url = "/api/research/searches"
+    study = url + "/sample"
+    plan = plan_for()
+    plan["space"]["x"].append(6)
+    with SearchStore(workspace(), "sample").writer():
+        assert "conflict" in web.post(url, json=plan).text
+    job = web.post(url, json=plan)
+    assert web.post(url, json=plan).status_code == 422
+    report = complete(web, job)
+    assert report["unique"] == report["completed"] == 4
+    assert web.get("/api/jobs/" + job.json()["id"]).json()["progress"]["total"] == 4
+    cached = web.post(url, json=plan)
+    assert cached.json().get("status") == "completed", cached.text
+    assert web.post(url, json={**plan, "seed": 1}).status_code == 422
+    assert web.get(url + "?q=rolling&limit=1").json()[0]["created_via"] == "web"
+    assert not web.get(url + "?q=rolling&offset=1").json()
+    heat = web.get(study + "/heatmap?x=x&y=y").json()
+    assert len(heat) == 4 and max(c["score"] for c in heat) == report["ranking"][0]["score"]
+    winner = report["ranking"][0]
+    replay = study + "/trials/" + winner["trial_id"] + "/replay"
+    trace = web.get(replay + "?fold=1").json()
+    assert trace["summary"] == winner["folds"][1]["validation"]
+    assert trace["times"][-1] < report["market"]["test_start"]
+    assert len(trace["equity"]) == 500 and len(trace["conditions"]) == 3
+    assert len(trace["trades"]) == trace["summary"]["trades"]
+    assert web.get(replay + "?offset=3&limit=7&fold=1").json()["events"] == trace["events"][3:10]
+    for query in ["?segment=test", "?fold=2", "?offset=500"]:
+        assert web.get(replay + query).status_code == 422
+    assert web.post(study + "/finalize", json={"confirm_study": "wrong"}).status_code == 422
+    final = web.post(study + "/finalize", json={"confirm_study": "sample"}).json()
+    assert final == cli("search", "finalize", "--study", "sample")
+    assert web.post(url, json=plan).status_code == 422
+    assert web.post(study + "/resume", json={"budget": 5}).status_code == 422
+    rejected = subprocess.run(
+        [sys.executable, "-m", "quantlab", "search", "run", "--study", "sample", "--budget", "5"],
+        capture_output=True,
+        text=True,
+    )
+    assert rejected.returncode and "read-only" in rejected.stderr
+
+
+def wait_for(condition, timeout=25):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if result := condition():
+            return result
+        time.sleep(0.025)
+    pytest.fail("timeout waiting for worker")
+
+
+def test_real_checkpoint_cancel_resume(web):
+    manager = web.app.state.manager
+    url = "/api/research/searches"
+    manager.max_workers = 0
+    job = web.post(url, json=plan_for("queued")).json()["id"]
+    assert manager.cancel(job)["status"] == "cancelled"
+    manager.max_workers = 1
+    job = web.post(url, json=plan_for("interrupt", 45)).json()["id"]
+    wait_for(lambda: manager.get(job).get("progress", {}).get("current"))
+    assert web.post(url + "/interrupt/resume", json={"budget": 5000}).status_code == 422
+    manager.cancel(job)
+    wait_for(lambda: manager.get(job)["status"] == "cancelled" and job not in manager.active)
+    before = web.get(url + "/interrupt/trials?limit=1000").json()
+    count = web.get(url + "/interrupt").json()["completed"]
+    assert 0 < count < 2025
+    assert (
+        cli("search", "run", "--study", "interrupt", "--budget", str(count + 1))["completed"]
+        == count + 1
+    )
+    assert before == web.get(url + f"/interrupt/trials?limit={len(before)}").json()
+
+
+def hold_trial(kind, spec, directory, events, stop, commands):
+    # Block at the real transaction boundary so cancellation is deterministic.
+    from quantlab.infrastructure.store import TrialStore
+    from web_quant.backend.tasks import task_entry
+
+    original = TrialStore.start
+
+    def start(self, trial):
+        original(self, trial)
+        stop.wait(30)
+
+    TrialStore.start = start
+    task_entry(kind, spec, directory, events, stop, commands)
+
+
+@pytest.mark.parametrize("kill", [False, True])
+def test_real_experiment_interruption(web, kill):
+    from quantlab.infrastructure.settings import workspace
+    from quantlab.infrastructure.store import TrialStore
+
+    manager = web.app.state.manager
+    manager.worker_target = hold_trial
+    spec = dict(study_id="stop", origin="user", hypothesis="cancel", market={"dataset": "demo"})
+    job = web.post("/api/research/experiments", json=spec).json()["id"]
+    store = TrialStore(workspace())
+    running = wait_for(lambda: store.recent("stop", 1))[0]
+    other = running.model_copy(update={"trial_id": "1" * 32})
+    store.start(other)
+    if kill:
+        with manager.lock:
+            manager.active[job]["process"].kill()
+    else:
+        manager.cancel(job)
+    wait_for(lambda: job not in manager.active)
+    assert manager.get(job)["status"] == ("interrupted" if kill else "cancelled")
+    assert store.get(running.trial_id).status == "failed"
+    assert store.get(other.trial_id).status == "running"
+    with pytest.raises(InterruptedError):
+        TrialStore(workspace(), job).start(running.model_copy(update={"trial_id": "2" * 32}))
+
+
+def test_restart_closes_lost_trial(tmp_path):
+    from quantlab.application.experiments import run
+    from quantlab.domain.experiments import Experiment
+    from quantlab.infrastructure.settings import workspace
+    from quantlab.infrastructure.store import TrialStore
+    from web_quant.backend.common import atomic_json
+
+    root = tmp_path / "restart" / "jobs"
+    job = "a" * 32
+    store = TrialStore(workspace())
+    complete_trial = next(
+        run(Experiment(study_id="restart", origin="agent", hypothesis="test", bars=300), store)
+    )
+    lost = complete_trial.model_copy(
+        update=dict(status="running", completed_at=None, summary=None, trial_id="3" * 32)
+    )
+    TrialStore(workspace(), job).start(lost)
+    atomic_json(
+        root / job / "job.json",
+        dict(id=job, kind="experiment", status="running", config={"study_id": "restart"}),
+    )
+    manager = JobManager(root)
+    try:
+        assert manager.get(job)["status"] == "interrupted"
+        assert store.get(lost.trial_id).status == "failed"
+        assert store.get(complete_trial.trial_id) == complete_trial
+    finally:
+        manager.shutdown()
+
+
+def offline_worker(*args):
+    from quantlab.data import sources
+    from web_quant.backend.tasks import task_entry
+
+    def offline(*args, **kwargs):
+        raise RuntimeError("No exchange available")
+
+    sources.download = offline
+    task_entry(*args)
+
+
+def test_fixed_versions_never_fallback(web):
+    from quantlab.data.catalog import Snapshot, ingest
+    from quantlab.infrastructure.settings import workspace
+
+    root = workspace()
+    snap = Snapshot(root, "demo")
+    data = snap.read("1m")
+    ingest(
+        root,
+        "gap",
+        "ETHUSDT",
+        "sample",
+        data[[i for i in range(len(data)) if i != len(data) - 40]],
+        synthetic=True,
+    )
+    gap = Snapshot(root, "gap")
+    web.app.state.manager.worker_target = offline_worker
+    for dataset, version, error in [
+        ("demo", "0" * 64, "No such file"),
+        ("gap", gap.version, "consecutive"),
+        ("unavailable", None, "No exchange"),
+        ("demo", snap.version, "Checksum mismatch"),
+    ]:
+        if version == snap.version:
+            with open(snap.files("1m")[-1], "ab") as handle:
+                handle.write(b"bad")
+        plan = plan_for("failure")
+        plan.update(market=dict(dataset=dataset, symbol="ETHUSDT", version=version))
+        plan["strategy"]["entry"] = plan["strategy"]["entry"]["rules"][0]
+        job = web.post("/api/research/searches", json=plan).json()["id"]
+        manager = web.app.state.manager
+        wait_for(lambda manager=manager, job=job: manager.get(job)["status"] == "failed")
+        assert error in manager.get(job)["message"]
+        assert web.get("/api/research/searches/failure").status_code == 404
+
+
+def serve_until_killed(root, channel):
+    manager = JobManager(root, max_workers=1, worker_target=hold_trial)
+    spec = dict(study_id="lost", origin="agent", hypothesis="restart", market={"dataset": "demo"})
+    running = manager.submit("experiment", spec)
+    queued = manager.submit("search", dict(plan_for("retry"), budget=1))
+    channel.send((running["id"], queued["id"]))
+    channel.close()
+    time.sleep(60)
+
+
+def test_restart_after_service_process_loss(tmp_path):
+    import multiprocessing
+
+    from quantlab.infrastructure.settings import workspace
+    from quantlab.infrastructure.store import TrialStore
+
+    cli("data", "sample")
+    root = tmp_path / "server" / "jobs"
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe(duplex=False)
+    server = ctx.Process(target=serve_until_killed, args=(root, child))
+    server.start()
+    child.close()
+    store = TrialStore(workspace())
+    try:
+        assert parent.poll(20)
+        running, queued = parent.recv()
+        attempt = wait_for(lambda: store.recent("lost", 1))[0]
+        assert attempt.status == "running"
+    finally:
+        parent.close()
+        server.kill()
+        server.join(10)
+    manager = JobManager(root)
+    try:
+        assert manager.get(running)["status"] == "interrupted"
+        assert store.get(attempt.trial_id).status == "failed"
+        wait_for(lambda: manager.get(queued)["status"] == "completed")
+        assert cli("search", "rank", "--study", "retry")["completed"] == 1
+    finally:
+        manager.shutdown()
+
+
+def test_p6_development_and_sealed_market(web):
+    from quantlab.data.catalog import Snapshot, ingest
+    from quantlab.infrastructure.settings import workspace
+
+    root = workspace()
+    raw = Snapshot(root, "demo").read("1m")
+    ingest(root, "btc", "BTCUSDT", "sample", raw, periods=["5m"], synthetic=True)
+    url = "/api/research/searches"
+    base = url + "/sample"
+    result = complete(web, web.post(url, json=plan_for()))
+    assert web.post(base + "/robustness", json={}).json() == cli(
+        "search", "robustness", "--study", "sample"
+    )
+    payload = dict(
+        confirm_study="sample",
+        market=dict(
+            dataset="btc", version=Snapshot(root, "btc").version, start=raw["open_time"][-500]
+        ),
+    )
+    assert web.post(base + "/verify", json=payload).status_code == 422
+    sealed = cli("search", "finalize", "--study", "sample")
+    assert web.post(base + "/verify", json={**payload, "confirm_study": "other"}).status_code == 422
+    receipt = web.post(base + "/verify", json=payload).json()
+    assert receipt["trial_id"] == sealed["trial_id"] == result["ranking"][0]["trial_id"]
+    assert web.get(base + "/audit").json() == cli("search", "audit", "--study", "sample")
+    assert (
+        cli(
+            "search",
+            "verify",
+            "--study",
+            "sample",
+            "--dataset",
+            "btc",
+            "--version",
+            payload["market"]["version"],
+            "--from",
+            str(payload["market"]["start"]),
+        )
+        == receipt
+    )

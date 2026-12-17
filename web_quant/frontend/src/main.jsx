@@ -63,7 +63,8 @@ const BASE = {
 function App() {
   const [meta, setMeta] = useState(null);
   const [connected, setConnected] = useState(false);
-  const [view, setView] = useState("backtest");
+  const [view, setView] = useState(() => localStorage.getItem("quant.research.open") === "1" ? "research" : "backtest");
+  useEffect(() => { localStorage.setItem("quant.research.open",view==="research"?"1":"0"); },[view]);
   const [form, setForm] = useState(BASE);
   const [liveForm, setLiveForm] = useState(BASE);
   const [jobs, setJobs] = useState([]);

@@ -2,12 +2,14 @@
 
 import json
 import sqlite3
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
+from hashlib import sha256
 
-from filelock import FileLock
+from filelock import FileLock, Timeout
 from pydantic import TypeAdapter
 
 from quantlab.domain.experiments import StudyId
+from quantlab.domain.search import CandidateIndex
 
 
 def encode(data):
@@ -17,12 +19,15 @@ def encode(data):
 class SearchStore:
     def __init__(self, root, study):
         name = TypeAdapter(StudyId).validate_python(study)
+        self._session = None
         self.path = root / "search" / f"{name}.sqlite3"
 
     @staticmethod
     def studies(root):
         for path in sorted((root / "search").glob("*.sqlite3")):
             with closing(sqlite3.connect(path)) as db:
+                if not SearchStore.ready(db):
+                    continue
                 row = db.execute(
                     "SELECT metadata, final IS NOT NULL, (SELECT count(*) FROM results) FROM study"
                 ).fetchone()
@@ -33,20 +38,41 @@ class SearchStore:
                         study_id=plan["study_id"],
                         market=meta["market"],
                         method=plan["method"],
+                        hypothesis=plan["hypothesis"],
+                        origin=plan["origin"],
+                        created_via=meta.get("created_via", "unknown"),
                         budget=plan["budget"],
                         unique=meta["unique"],
                         completed=row[2],
                         finalized=bool(row[1]),
                     )
 
+    @staticmethod
+    def ready(db):
+        # Concurrent readers may see an empty file before the first schema commit.
+        return (
+            db.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('study','results')"
+            ).fetchone()[0]
+            == 2
+        )
+
     @contextmanager
     def writer(self):
         self.path.parent.mkdir(exist_ok=True, parents=True)
-        with FileLock(str(self.path) + ".lock", timeout=0):
+        lock = FileLock(str(self.path) + ".lock", timeout=0)
+        try:
+            lease = lock.acquire()
+        except Timeout as exc:
+            raise ValueError(f"Search writer conflict: {self.path.stem} 正在写入") from exc
+        with lease:
             with closing(sqlite3.connect(self.path)) as db:
                 db.executescript("""
                     CREATE TABLE IF NOT EXISTS study (
                         id INTEGER PRIMARY KEY CHECK (id=1), metadata TEXT NOT NULL, final TEXT
+                    );
+                    CREATE TABLE IF NOT EXISTS candidate_index (
+                        id INTEGER PRIMARY KEY CHECK(id=1), signature TEXT, checksum TEXT, payload BLOB
                     );
                     CREATE TABLE IF NOT EXISTS results (
                         trial_id TEXT PRIMARY KEY, candidate TEXT UNIQUE NOT NULL,
@@ -55,6 +81,24 @@ class SearchStore:
                 """)
             yield
 
+    def candidates(self, plan, plan_id):
+        """Reuse only the validated strategy index, never prices, test data or scores."""
+        signature = "quantlab.index.v1:" + plan_id
+        with closing(sqlite3.connect(self.path)) as db, db:
+            row = db.execute(
+                "SELECT checksum,payload FROM candidate_index WHERE signature=?", (signature,)
+            ).fetchone()
+            if row and sha256(row[1]).hexdigest() == row[0]:
+                higher, rows = json.loads(row[1])
+                return CandidateIndex(sorted(plan.space), rows), higher
+            candidates, higher = plan.candidates()
+            payload = encode([higher, candidates.rows]).encode()
+            db.execute(
+                "INSERT OR REPLACE INTO candidate_index VALUES (1,?,?,?)",
+                (signature, sha256(payload).hexdigest(), payload),
+            )
+            return candidates, higher
+
     def save(self, metadata):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
@@ -62,8 +106,23 @@ class SearchStore:
                 (encode(metadata),),
             )
 
+    @contextmanager
+    def session(self):
+        # One connection per writer, still one durable commit per candidate.
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            self._session = db
+            try:
+                yield
+            finally:
+                self._session = None
+
     def checkpoint(self, record):
-        with closing(sqlite3.connect(self.path)) as db, db:
+        connection = (
+            nullcontext(self._session) if self._session else closing(sqlite3.connect(self.path))
+        )
+        with connection as db, db:
             db.execute(
                 "INSERT INTO results VALUES (?,?,?)",
                 (record["trial_id"], record["candidate"], encode(record)),
@@ -84,6 +143,8 @@ class SearchStore:
             return None
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("BEGIN")
+            if not self.ready(db):
+                return None
             row = db.execute("SELECT metadata,final FROM study").fetchone()
             if not row:
                 return None
@@ -109,3 +170,18 @@ class SearchStore:
                     args = (trial_id,)
                 records = [json.loads(r[0]) for r in db.execute(sql, args)]
             return meta, records, json.loads(row[1]) if row[1] else None
+
+    def heatmap(self, x, y):
+        """Best eligible validation score at each pair of active axis values."""
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute(
+                """
+                SELECT json_extract(payload,?),json_extract(payload,?),
+                    max(json_extract(payload,'$.score')),count(*)
+                FROM results WHERE json_extract(payload,'$.eligible')
+                    AND json_type(payload,?) IS NOT NULL AND json_type(payload,?) IS NOT NULL
+                GROUP BY 1,2 ORDER BY 1,2
+            """,
+                (f'$.indices."{x}"', f'$.indices."{y}"', f'$.params."{x}"', f'$.params."{y}"'),
+            )
+            return [dict(x=i, y=j, score=score, count=count) for i, j, score, count in rows]

@@ -1,12 +1,13 @@
 """Local paper playback. Never initializes an exchange client or reads credentials."""
 
 import queue
+
 import pandas as pd
 
-from benchmarks.market import synthetic_bars
-from Strategy.templates import get_strategy
-from core.config import BacktestConfig
 from backtest.engine import BacktestEngine
+from benchmarks.market import synthetic_bars
+from core.config import BacktestConfig
+from Strategy.templates import get_strategy
 
 
 def simulate(spec, emit, stop, commands):

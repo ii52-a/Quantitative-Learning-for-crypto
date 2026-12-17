@@ -10,7 +10,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def main():
-    os.chdir(PROJECT_ROOT)
+    if (PROJECT_ROOT / "pyproject.toml").exists():
+        os.chdir(PROJECT_ROOT)
     import uvicorn
     parser = argparse.ArgumentParser(description="量化研究台 Web")
     parser.add_argument("--port", type=int, default=8765)

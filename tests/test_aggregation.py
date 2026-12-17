@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing
+from datetime import timedelta
 
 import pandas as pd
 import pytest
@@ -17,7 +18,7 @@ def build_base_db(path, bars: int, start: str = "2024-01-01 00:00"):
         "volume": 1.0, "quote_asset_volume": 100.0, "number_of_trades": 1.0,
         "taker_buy_base_asset_volume": 0.5, "taker_buy_quote_asset_volume": 50.0,
     }, index=index)
-    df["close_time"] = index + pd.Timedelta(minutes=1) - pd.Timedelta(milliseconds=1)
+    df["close_time"] = index + timedelta(minutes=1) - timedelta(milliseconds=1)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as conn:

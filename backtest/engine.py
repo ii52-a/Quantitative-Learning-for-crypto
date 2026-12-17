@@ -11,9 +11,8 @@ from typing import Any
 
 import pandas as pd
 
-from core.config import BacktestConfig, RiskConfig
-from core.constants import SignalType, PositionSide
-from Strategy.base import BaseStrategy, Bar, Signal, Position, StrategyContext
+from core.constants import PositionSide, SignalType
+from Strategy.base import Bar, Position, Signal, StrategyContext
 
 
 @dataclass
@@ -272,8 +271,9 @@ class BacktestEngine:
             setattr(self.result, key, getattr(self.result, key) + 1)
 
     def run(self, data, should_stop=None, progress_callback=None):
-        from backtest.audit import AuditRun
         import numpy as np
+
+        from backtest.audit import AuditRun
 
         self._reset()
         c, r = self.config, self.result

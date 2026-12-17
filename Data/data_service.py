@@ -17,7 +17,10 @@ SECOND_INTERVAL_TO_SECONDS = {}
 
 
 def kline_duration(interval):
-    return pd.Timedelta(interval)
+    # Legacy intervals use fixed-duration weeks, not calendar offsets.
+    if interval.endswith("w"):
+        interval = f"{int(interval[:-1]) * 7}d"
+    return pd.Timedelta(pd.tseries.frequencies.to_offset(interval).nanos, unit="ns")
 
 
 @dataclass
@@ -104,7 +107,7 @@ class UnifiedDataService:
         )
 
     def _get_base_data_for_aggregation(self, symbol, interval, count, end):
-        size = kline_duration(interval) // pd.Timedelta(minutes=1)
+        size = kline_duration(interval) // kline_duration("1min")
         return self.get_klines_from_database(symbol, "1min", (count + 1) * size, end)
 
     def get_klines_via_aggregation(self, symbol, interval, count, end=None):
@@ -157,6 +160,12 @@ class UnifiedDataService:
             first += n * step
         return merge(*pages)
 
+    def _sqlite_source(self, symbol, interval):
+        path, table = self.db_manager.location(symbol, interval)
+        return dict(
+            kind="sqlite", path=str(path.resolve()), table=table, symbol=symbol, interval=interval
+        )
+
     def get_klines(
         self, symbol, interval, count, prefer_database=True, end_time=None, should_stop=None
     ):
@@ -166,6 +175,7 @@ class UnifiedDataService:
                 self.get_klines_via_aggregation(symbol, interval, count, end_time), local
             ).tail(count)
         if len(local) >= count and prefer_database:
+            local.attrs["selection_source"] = self._sqlite_source(symbol, interval)
             return local
         if local.empty and symbol.endswith("USDT") and interval in INTERVAL_MAP:
             from quantlab.data.service import resolve
@@ -181,7 +191,18 @@ class UnifiedDataService:
             result = pd.DataFrame(frame.to_dicts())
             if not result.empty:
                 result.index = pd.to_datetime(result.pop("open_time"), unit="ms", utc=True)
-                result.attrs.update(source=snap.meta["source"], version=snap.version)
+                result.attrs.update(
+                    source=snap.meta["source"],
+                    version=snap.version,
+                    selection_source=dict(
+                        kind="snapshot",
+                        dataset=snap.meta["dataset"],
+                        source=snap.meta["source"],
+                        version=snap.version,
+                        symbol=symbol,
+                        interval=interval,
+                    ),
+                )
             return result
         try:
             remote = self.get_klines_from_api_batch(symbol, interval, count, end_time, should_stop)
@@ -194,6 +215,7 @@ class UnifiedDataService:
                 raise
         if len(local) < count:
             local.attrs["data_warning"] = f"请求 {count} 根，仅有 {len(local)} 根"
+        local.attrs["selection_source"] = self._sqlite_source(symbol, interval)
         return local
 
     def get_backtest_data(self, symbol, interval, count, should_stop=None):
@@ -208,12 +230,43 @@ class UnifiedDataService:
         should_stop=None,
         status_callback=None,
         progress_callback=None,
+        selection_source=None,
     ):
         step = kline_duration(interval)
         end = min(end, pd.Timestamp.now(tz="UTC")).floor(step)
         expected = pd.date_range(start, end, freq=step, inclusive="left")
         if not len(expected) or start.floor(step) != start:
             raise DataSourceError("无完整测试区间")
+        if selection_source is not None:
+            if selection_source.get("kind") == "snapshot":
+                from quantlab.data.catalog import Snapshot
+                from quantlab.infrastructure.settings import workspace
+
+                snap = Snapshot(
+                    workspace(), selection_source["dataset"], selection_source["version"]
+                )
+                if (
+                    selection_source["source"] != snap.meta["source"]
+                    or selection_source["symbol"] != symbol
+                    or snap.meta["symbol"] != symbol
+                    or selection_source["interval"] != interval
+                ):
+                    raise DataSourceError("选参与留出行情来源不一致")
+                rows = snap.read(
+                    INTERVAL_MAP[interval], start.value // 1000000, end.value // 1000000
+                )
+                if rows.is_empty() or (rows["available_at"] > rows["close_time"] + 1).any():
+                    raise DataSourceError("选参快照缺少及时可用的留出行情")
+                result = pd.DataFrame(rows.to_dicts())
+                result.index = pd.to_datetime(result.pop("open_time"), unit="ms", utc=True)
+            else:
+                if selection_source != self._sqlite_source(symbol, interval):
+                    raise DataSourceError("选参与留出行情来源不一致")
+                result = self.get_klines_from_database(symbol, interval, len(expected), end)
+            if not expected.equals(result.index):
+                raise DataSourceError("选参来源未覆盖完整留出区间，请更新行情并重新选参")
+            result.attrs["selection_source"] = selection_source
+            return result
         self.get_klines_via_aggregation(symbol, interval, len(expected), end)
         local = self.get_klines_from_database(symbol, interval, len(expected), end)
         missing = expected.difference(local.index)
