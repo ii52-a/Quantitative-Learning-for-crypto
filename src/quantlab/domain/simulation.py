@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from quantlab.domain.market import DatasetName, Version, timestamp
+from quantlab.domain.relay import Inquiry, Relay
 
 Actor = Literal["human", "model", "script"]
 Price = Annotated[float, Field(gt=0, le=1e12)]
@@ -45,6 +46,7 @@ class Simulation(Contract):
     max_loss: Fraction = 0.5
     owner: Actor = "human"
     disclosure: Text = "External data access not excluded"
+    relay: Relay | None = Field(None, exclude_if=lambda value: value is None)
     budget: int = Field(1000, ge=1, le=1000000)
 
     @field_validator("start", "end", mode="before")
@@ -56,6 +58,8 @@ class Simulation(Contract):
     def valid(self):
         if self.start % 60000 or self.end % 60000 or not 0 < self.start < self.end:
             raise ValueError("UTC minute boundaries required, start < end")
+        if self.relay and self.warmup < 61:
+            raise ValueError("Relay requires at least 61 warmup minutes")
         if self.window > self.warmup:
             raise ValueError("Window exceeds warmup")
         return self
@@ -129,10 +133,17 @@ class Request(Contract):
 
 
 class Step(Request):
-    minutes: int = Field(gt=0, le=525600, strict=True)
+    inquiry: Inquiry | None = Field(None, exclude_if=lambda value: value is None)
+    minutes: int = Field(ge=0, le=525600, strict=True)
     actions: list[Action] = Field(default_factory=list, max_length=32)
     window: int | None = Field(None, ge=2, le=500)
     interval: Literal[1, 3, 5, 15, 30, 60, 240] = 1
+
+    @model_validator(mode="after")
+    def observation_only(self):
+        if self.minutes == 0 and (not self.inquiry or self.actions):
+            raise ValueError("Zero minutes requires a read-only inquiry")
+        return self
 
 
 class Control(Request):

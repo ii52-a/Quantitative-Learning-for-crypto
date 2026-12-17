@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P8.1–P8.4 · 模型接力与经验验证](docs/phase8.md)**　模拟中按需查看长周期事实、相似历史与经验证的条件统计。模型可独立决定是否参考。支持登记研究、逐轮复盘和会话对照。查看[示例配置](configs/p8-relay.yaml)。
+
 **[P7 · 历史行情动态模拟](docs/p7-practice.md)**　在「交易模拟」手动推进或交给 Agent 逐轮决策。支持事件提前唤醒、固定快照复算和报告归档。查看 [工作台截图](docs/screenshots/simulation.png) 与 [原始要求](docs/phase7.md)。
 
 **[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。

@@ -119,6 +119,7 @@ def capabilities(json_output: Compact = False):
             "offline_by_default": True,
             "synthetic_only": False,
             "network_commands": [
+                "simulation drive",
                 "data download",
                 "data update",
                 "data repair",

@@ -1,10 +1,12 @@
 """Shared clock and decision service. Neither UI nor model performs matching."""
 
 import json
+from copy import deepcopy
 from uuid import uuid4
 
 import polars as pl
 
+from quantlab.application import relay
 from quantlab.application.paper import account, advance, finish, opening, submit
 from quantlab.data.bars import MINUTE, aggregate
 from quantlab.data.catalog import Snapshot
@@ -55,8 +57,15 @@ def create(root, c: Simulation, channel="cli"):
     with registry_lock(root):
         conflicts = list(overlaps(root, market))
         meta = dict(
-            id=sid, market=market, config=c.model_dump(), channel=channel, overlaps=conflicts
+            id=sid,
+            market=market,
+            config=c.model_dump(mode="json"),
+            channel=channel,
+            overlaps=conflicts,
         )
+        if c.relay:
+            meta["seed"] = relay.seed(root, c)
+            relay.attach(snap, c, s, deepcopy(meta["seed"]), False)
         with journal(root, sid, create=True) as db:
             db.execute("INSERT INTO manifest VALUES(?)", (encode(meta),))
             append(db, None, s)
@@ -74,7 +83,7 @@ def view(meta, state):
         config={
             k: v for k, v in meta["config"].items() if k not in ("dataset", "version", "disclosure")
         },
-        **state,
+        **{k: v for k, v in state.items() if k != "_ledger"},
     )
 
 
@@ -83,11 +92,12 @@ def inspect(root, sid):
         return view(manifest(db), latest(db))
 
 
-def transition(snap, c, s, req):
+def transition(snap, c, s, req, *, blocked=None):
     if req.round != s["round"]:
         raise ValueError("Stale round, inspect again")
     if s["status"] not in ("active", "paused"):
         raise ValueError("Terminal session")
+    ledger = relay.detach(c, s, req)
     s.pop("bars")
     s.update(events=[], round=s["round"] + 1)
     if isinstance(req, Control):
@@ -114,7 +124,7 @@ def transition(snap, c, s, req):
             steps=s["steps"] + 1,
             window=req.window or s["window"],
             interval=req.interval,
-            wake="timer",
+            wake="timer" if req.minutes else "consult",
         )
         # An invalid batch cannot partially replace or cancel a resting order.
         candidate = json.loads(encode(s))
@@ -129,8 +139,8 @@ def transition(snap, c, s, req):
         else:
             s = candidate
             until = min(c.end, s["clock"] + req.minutes * MINUTE)
-            frame = snap.read("1m", s["clock"], until)
-            for row in frame.iter_rows(named=True):
+            rows = snap.read("1m", s["clock"], until).iter_rows(named=True) if req.minutes else ()
+            for row in rows:
                 s = advance(c, s, row)
                 if s["status"] != "active":
                     break
@@ -141,7 +151,10 @@ def transition(snap, c, s, req):
                     break
         if s["steps"] >= c.budget and s["status"] == "active":
             s.update(status="paused", wake="budget")
-    return observe(snap, c, s)
+    observe(snap, c, s)
+    if ledger is not None:
+        relay.attach(snap, c, s, ledger, blocked(s["clock"]) if blocked else False)
+    return s
 
 
 def apply(root, sid, req):
@@ -153,7 +166,13 @@ def apply(root, sid, req):
                 raise ValueError("Idempotency key conflict")
             return view(meta, json.loads(row["state"]))
         c = Simulation.model_validate(meta["config"])
-        s = transition(Snapshot(root, c.dataset, c.version), c, latest(db), req)
+        s = transition(
+            Snapshot(root, c.dataset, c.version),
+            c,
+            latest(db),
+            req,
+            blocked=lambda now: relay.contaminated(root, meta, now),
+        )
         append(db, req, s)
         return view(meta, s)
 
@@ -163,7 +182,10 @@ def history(root, sid, limit=25, before=None):
         raise ValueError("Expected limit 1..100")
     with journal(root, sid) as db:
         return [
-            dict(request=json.loads(row["request"]), state=json.loads(row["state"]))
+            dict(
+                request=json.loads(row["request"]),
+                state={k: v for k, v in json.loads(row["state"]).items() if k != "_ledger"},
+            )
             for row in db.execute(
                 "SELECT request,state FROM turns WHERE seq < ? ORDER BY seq DESC LIMIT ?",
                 (before if before is not None else 2**62, limit),
@@ -178,12 +200,20 @@ def replay(root, sid):
         snap = Snapshot(root, c.dataset, c.version)
         initial = candles(snap, c, c.start, 1, 1)[0]["close"]
         s = observe(snap, c, opening(c, initial))
+        if c.relay:
+            relay.attach(snap, c, s, deepcopy(meta["seed"]), False)
         previous = meta
         for row in db.execute("SELECT * FROM turns ORDER BY seq"):
             req = json.loads(row["request"])
             if req:
                 model = Step if "minutes" in req else Control
-                s = transition(snap, c, s, model.model_validate(req))
+                s = transition(
+                    snap,
+                    c,
+                    s,
+                    model.model_validate(req),
+                    blocked=lambda _now, row=row: json.loads(row["state"])["_ledger"]["blocked"],
+                )
             checksum = digest([previous, req, s])
             if checksum != row["checksum"] or encode(s) != row["state"] or row["seq"] != s["round"]:
                 raise ValueError(f"Replay mismatch at round {row['seq']}")
@@ -217,6 +247,7 @@ def report(root, sid):
         for row in db.execute("SELECT * FROM turns ORDER BY seq"):
             state = json.loads(row["state"])
             state.pop("bars")
+            state.pop("_ledger", None)
             timeline.append(
                 dict(request=json.loads(row["request"]), state=state, checksum=row["checksum"])
             )

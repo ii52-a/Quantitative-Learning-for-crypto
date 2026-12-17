@@ -85,6 +85,8 @@ def interact(
     state = service.inspect(root, session)
     if state["owner"] != "model" or state["status"] != "active":
         raise ValueError("Active model session required")
+    if state["config"].get("relay") and model not in state["config"]["relay"]["models"]:
+        raise ValueError("Unregistered model")
     lines = queue.Queue(maxsize=1)
 
     def reader():
@@ -136,3 +138,49 @@ def interact(
                 ),
             )
         emit(state, True)
+
+
+@simulation.command("research")
+def research(session: str, json_output: Compact = False):
+    """Audit preregistrations and validation results outside the model channel."""
+    from quantlab.application.relay import audit
+
+    emit(audit(workspace(), session), json_output)
+
+
+@simulation.command("review")
+def review(session: str, offset: int = 0, limit: int = 25, json_output: Compact = False):
+    """Compare mature local decisions against fixed alternatives."""
+    from quantlab.application.decision_review import review as compare
+
+    emit(compare(workspace(), session, offset, limit), json_output)
+
+
+@simulation.command("drive")
+def drive(
+    session: str,
+    model: str = typer.Option(...),
+    rounds: int = typer.Option(1, min=1, max=100000),
+    timeout: int = typer.Option(60, min=1, max=600),
+    json_output: Compact = False,
+):
+    """Opt in to sending the observation to QUANTLAB_MODEL_URL (chat completions)."""
+    from quantlab.application.operator_loop import run
+
+    endpoint = os.getenv("QUANTLAB_MODEL_URL")
+    if not endpoint:
+        raise ValueError("Set QUANTLAB_MODEL_URL explicitly")
+    emit(
+        run(
+            workspace(), session, model, endpoint, timeout, rounds, os.getenv("QUANTLAB_MODEL_KEY")
+        ),
+        json_output,
+    )
+
+
+@simulation.command("compare")
+def compare(baseline: str, variant: str, json_output: Compact = False):
+    """Compare two completed runs with different reference permissions."""
+    from quantlab.application.decision_review import compare as paired
+
+    emit(paired(workspace(), baseline, variant), json_output)

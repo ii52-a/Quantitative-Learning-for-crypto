@@ -1,0 +1,21 @@
+# Same public ETH snapshot as configs/p7-eth.yaml. Previously observed, for integration only.
+dataset: p7-okx
+version: 03bd598dbc373343b2dcd2d28ab7db3cb46ae77fef88490c1461d26fbf75a6f4
+start: "2026-10-01T00:00:00Z"
+end: "2026-12-11T00:00:00Z"
+window: 12
+warmup: 300
+initial: 1000
+owner: model
+budget: 500
+disclosure: "P7 使用过的 ETH 区间。只用于流程检查。"
+relay:
+  models: [Codex-GPT6, local-trader]
+  access: research
+  primary_minutes: 60
+  token_budget: 512000
+  max_output_tokens: 1024
+  max_requests: 16
+  max_candidates: 8
+  min_edge_bps: 2
+  max_adverse_bps: 500
