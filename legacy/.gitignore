@@ -1,0 +1,6 @@
+# Outputs created by the historical desktop and trading tools
+/add-demo/.coverage*
+/add-demo/LocalData/
+/add-demo/saved_params/
+/add-demo/*report*.html
+/add-demo/checkpoints/
