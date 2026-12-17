@@ -2,7 +2,6 @@
 
 import json
 from datetime import UTC, datetime
-from html import escape
 
 from quantlab.domain.experiments import Trial
 from quantlab.infrastructure.exposure import external_results
@@ -149,6 +148,10 @@ def freeze(root, kind, identifier, *, channel, manager=None):
         data = report(root, identifier, limit=10)
         if not data["completed"]:
             raise ValueError("尚无完成的候选")
+        # An excluded first row is immutable. Never promote it to the ranking.
+        if not data["ranking"]:
+            _, rows, _ = SearchStore(root, identifier).read(limit=1)
+            data["unranked"] = rows[0]
         # Keep the metadata and ranking from the same SQLite read transaction.
         plan = data["plan"]
         source = dict(
@@ -229,93 +232,6 @@ def render_html(document):
 
         return render(document)
 
-    header = document["record"]
-    source = document["source"]
-    data = document["data"]
+    from quantlab.application.report_html import render
 
-    def safe(v):
-        return escape(str(v))
-
-    label = {True: "合成行情", False: "历史行情", None: "来源未标注"}.get(source.get("synthetic"))
-    title = safe(header["title"])
-    summary = (
-        data.get("summary")
-        or data.get("test")
-        or data.get("metrics")
-        or (data.get("final") or {}).get("test")
-    )
-    fields = [
-        ("报告时间", header["time"]),
-        ("记录类型", source.get("job_kind") or source["type"]),
-        ("来源 ID", source["id"]),
-        ("行情", label),
-        ("标的", source.get("symbol") or "—"),
-        ("周期", source.get("interval") or "—"),
-    ]
-    market = data.get("market") or data.get("scenario") or data.get("snapshot") or {}
-    if market.get("dataset"):
-        fields.extend(
-            [
-                ("数据集", market["dataset"]),
-                ("快照版本", market.get("version") or market.get("dataset_version") or "—"),
-            ]
-        )
-    if data.get("fees") is not None:
-        fields.append(("费用 USDT", data["fees"]))
-    if "ranking" in data:
-        fields.extend(
-            [
-                ("完成候选", data["completed"]),
-                ("入榜", data["eligible"]),
-                ("测试段", "已封存" if data.get("final") else "未启用"),
-            ]
-        )
-    if summary:
-        for key, name in (
-            ("return_pct", "收益率 %"),
-            ("total_return_pct", "收益率 %"),
-            ("max_drawdown_pct", "最大回撤 %"),
-            ("trades", "交易次数"),
-            ("total_trades", "交易次数"),
-            ("fees", "费用 USDT"),
-        ):
-            if key in summary:
-                fields.append((name, summary[key]))
-        isolated = summary.get("isolated") or {}
-        for key, name in (
-            ("direction", "交易方向"),
-            ("status", "结算状态"),
-            ("long_trades", "多头交易"),
-            ("short_trades", "空头交易"),
-            ("long_net", "多头净损益 USDT"),
-            ("short_net", "空头净损益 USDT"),
-            ("funding_paid", "净支付资金费 USDT"),
-            ("liquidations", "强平次数"),
-            ("liquidation_penalties", "强平罚金 USDT"),
-        ):
-            if key in isolated:
-                fields.append((name, isolated[key]))
-    rows = "".join(f"<tr><th>{k}</th><td>{safe(v)}</td></tr>" for k, v in fields)
-    ranking = ""
-    candidates = data.get("ranking") or data.get("top_results")
-    if candidates:
-        heading = "验证段排名" if "ranking" in data else "选参排名"
-        ranked = "".join(
-            f"<tr><td>{i}</td><td>{safe(row.get('score'))}</td>"
-            f"<td>{safe(json.dumps(row.get('params'), ensure_ascii=False))}</td></tr>"
-            for i, row in enumerate(candidates, 1)
-        )
-        ranking = f"<h2>{heading}</h2><table><tr><th>名次</th><th>得分</th><th>参数</th></tr>{ranked}</table>"
-    details = safe(json.dumps(document, ensure_ascii=False, indent=2))
-    return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QuantLab · {title}</title><style>
-body{{background:#fff;max-width:920px;margin:3rem auto;padding:0 1rem;color:#162339;font:15px/1.7 system-ui;overflow-wrap:anywhere}}
-b{{color:#435ec6}}table{{width:100%;border-collapse:collapse}}th,td{{padding:8px;text-align:left;border-bottom:1px solid #dee4ef}}
-summary{{cursor:pointer;margin-top:2rem}}th{{width:28%}}pre{{white-space:pre-wrap;background:#f3f6fc;padding:1rem}}
-@media (prefers-color-scheme:dark) {{
-body{{color:#e6edff;background:#131a27}}b{{color:#99afff}}pre{{background:#0b0f18}}th,td{{border-color:#253044}}
-}}
-</style><body><b>QuantLab / 研究报告</b><h1>{title}</h1><table>{rows}</table>
-<p>仅用于研究复盘。合成数据不能用于评价真实交易表现。</p>
-{ranking}<details><summary>归档明细</summary><pre>{details}</pre></details></body></html>"""
+    return render(document)

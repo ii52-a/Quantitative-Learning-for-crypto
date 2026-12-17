@@ -14,7 +14,7 @@
 
 ## P6F04 运行跟踪
 
-Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括按用户参数执行和续跑。配置中的 `origin` 仍表示提案来源。使用 `quant runs list --study NAME --json` 查运行 ID，`quant runs watch RUN_ID --after SEQ --jsonl` 读取增量事件。共享工作区可在网页「研究记录 → Agent 运行」查看假设、参数、历史尝试和开发段结果。详情见 [F04](docs/p6f04.md)。
+Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括按用户参数执行和续跑。配置中的 `origin` 仍表示提案来源。使用 `quant runs list --study NAME --json` 查运行 ID，`quant runs watch RUN_ID --after SEQ --jsonl` 读取增量事件。共享工作区可在网页「更多工具 → Agent 运行」查看假设、参数、历史尝试和开发段结果。详情见 [F04](docs/p6f04.md)。
 
 ## P6F04 映射库
 
@@ -24,7 +24,7 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 用 `quant mapping scopes --json` 和 `quant mapping list --json` 查找范围与任务。用 `mapping gaps`、`mapping estimate`、`mapping suggest` 加 `--scope SAVED_ID --json` 查看候选和成本。建议不会领取任务。用 `mapping watch RUN_ID --after SEQ --jsonl` 跟随事件，保存最后处理的序号。`mapping pause RUN_ID` 可续跑，`mapping cancel RUN_ID` 终止该任务。用 `mapping recover` 接管当前工作区失去协调进程的运行，`--follow` 会持续检查。运行前核实工作区和范围。预算耗尽或主动停止的任务不会被自动续跑。
 
-网页「映射库 → 补全任务」和 CLI 使用同一工作区账本。用 `mapping status RUN_ID --json` 核对累计新增和在途数量，`channel` 指最初发起端。网页的全库覆盖还包含其他任务的新增。交接时提供 `run_id` 和 `saved_id`，避免重复启动。详见 [F04.6 验收](docs/p6f04-acceptance.md)。
+网页「更多工具 → 补全任务」和 CLI 使用同一工作区账本。用 `mapping status RUN_ID --json` 核对累计新增和在途数量，`channel` 指最初发起端。网页的全库覆盖还包含其他任务的新增。交接时提供 `run_id` 和 `saved_id`，避免重复启动。详见 [F04.6 验收](docs/p6f04-acceptance.md)。
 
 ## Phase 2.1 行情
 

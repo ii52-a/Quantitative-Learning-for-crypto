@@ -96,10 +96,9 @@ function RecordRow({ row, open, archive, cancel, inspect, saving }) {
         </span>
         <div>
           <strong title={row.id}>
-            {row.study_id || row.symbol || name} {row.interval}{" "}
-            <small>{row.id !== row.study_id && row.id.slice(0, 8)}</small>
+            {row.type==="report" ? [row.symbol, row.interval, row.title || row.study_id].filter(Boolean).join(" · ") : <>{row.study_id || row.symbol || name} {row.interval}</>}
           </strong>
-          <span title={caption}>{caption}</span>
+          <span title={caption}>{row.type==="report"? row.study_id||name :caption}</span>
         </div>
       </div>
       <div className="record-meta">
@@ -159,7 +158,7 @@ function RecordRow({ row, open, archive, cancel, inspect, saving }) {
   );
 }
 
-export function Records({ initialScope, view, go, notify, cancel, detail }) {
+export function Records({ initialReport, initialScope, view, go, notify, cancel, detail }) {
   const [scope, setScope] = useState(initialScope || { jobs: "job", reports: "report" }[view] || "all");
   const [channel, setChannel] = useState("");
   const [status, setStatus] = useState("");
@@ -169,7 +168,7 @@ export function Records({ initialScope, view, go, notify, cancel, detail }) {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [report, setReport] = useState(null);
+  const [report, setReport] = useState(initialReport || null);
   const preview = useRef(null);
   useEffect(() => {
     if (report) preview.current?.scrollIntoView({ block: "nearest" });
@@ -279,7 +278,7 @@ export function Records({ initialScope, view, go, notify, cancel, detail }) {
           />
         </section>
       )}
-      <section className="panel record-list">
+      {!report && <section className="panel record-list">
         <div className="panel-heading wrap">
           <div className="line">
             <History size={18} />
@@ -378,7 +377,7 @@ export function Records({ initialScope, view, go, notify, cancel, detail }) {
             </button>
           </footer>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

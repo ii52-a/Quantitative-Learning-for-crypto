@@ -154,7 +154,7 @@
 .trading-grid {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr) clamp(226px, 19vw, 320px) clamp(264px, 21vw, 350px);
+  grid-template-columns: minmax(0, 1fr) clamp(226px, 19vw, 320px);
   min-height: clamp(490px, 58vh, 780px);
 }
 .desk-heading {
@@ -247,64 +247,6 @@
 .ticks .tape-line:hover {
   background: var(--raised);
 }
-.order-fields {
-  display: grid;
-  padding: 16px;
-  gap: 11px;
-}
-.order-fields label {
-  font-size: 12px;
-  color: #adb6c3;
-}
-.order-fields select {
-  margin-top: 7px;
-  width: 100%;
-}
-.method-switch,
-.inline-value {
-  display: flex;
-  align-items: center;
-  border-radius: 4px;
-  background: var(--raised);
-}
-.method-switch {
-  padding: 3px;
-}
-.method-switch button {
-  flex: 1;
-  background: none;
-  min-height: 27px;
-  border: 0;
-  color: var(--muted);
-}
-.method-switch button[aria-pressed="true"] {
-  background: #383e47;
-  color: #fff;
-}
-.inline-value {
-  padding: 0 10px;
-  gap: 6px;
-}
-.inline-value input {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  background: transparent;
-  padding: 0;
-  border: 0;
-  text-align: right;
-}
-.inline-value:focus-within {
-  outline: 1px solid var(--accent);
-}
-.inline-value input:focus {
-  box-shadow: none;
-}
-.order-fields .primary {
-  min-height: 40px;
-  font-weight: 600;
-  font-size: 14px;
-}
 .order-log .desk-heading {
   padding-block: 0;
   gap: 20px;
@@ -335,19 +277,6 @@
 .order-log .note {
   text-align: center;
   padding-block: 35px;
-}
-@media (max-width: 1050px) {
-  .trading-grid {
-    grid-template-columns: minmax(0, 1fr) 265px;
-  }
-  .ticket {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .tape {
-    grid-column: 1/-1;
-    height: 240px;
-  }
 }
 @media (max-width: 760px) {
   .trading-grid {
@@ -380,25 +309,5 @@
   .desk-heading {
     padding-inline: 10px;
   }
-  .ticket {
-    order: 1;
-  }
-  .tape {
-    order: 2;
-  }
-  .order-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 10px;
-    gap: 8px;
-  }
-  .order-fields > :not(.inline-value, button) {
-    grid-column: 1/-1;
-  }
-  .inline-value {
-    gap: 2px;
-    padding: 0 6px;
-  }
-  .order-fields .primary {
-    font-size: 12px;
-  }
+  .tape {height: 240px;}
 }

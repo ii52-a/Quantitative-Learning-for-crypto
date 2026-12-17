@@ -103,128 +103,6 @@ function Tape({ bars, interval }) {
   );
 }
 
-function Ticket({ state, templates, planFor, openConfig, go }) {
-  const { market, interval, pending } = state;
-  const [preset, choose] = useState(0);
-  const [method, setMethod] = useState("tpe");
-  const [budget, setBudget] = useState(6);
-  const count = preset === 2 ? 3 : 9;
-  const rows = market.intervals[interval]?.rows;
-  const enough = rows >= 2800;
-  async function launch(event) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const single = event.nativeEvent.submitter?.value === "single";
-    const snapshot = market.dataset ? market : await state.create();
-    if (!snapshot) return;
-    const plan = planFor(preset, { ...snapshot, base: interval });
-    openConfig({
-      ...plan,
-      method,
-      budget: Math.min(budget, count),
-      costs: {
-        leverage: Number(values.get("leverage")),
-        fee_rate: Number(values.get("fee")) / 10000,
-        slippage_bps: Number(values.get("slippage")),
-      },
-    }, single);
-  }
-  return (
-    <form className="ticket" onSubmit={launch}>
-      <div className="desk-heading">
-        策略探索
-        <button className="bare push" type="button" onClick={() => go("strategies")}>
-          策略库 <ArrowRight size={14} />
-        </button>
-      </div>
-      <div className="order-fields">
-        <label>
-          策略模板
-          <select value={preset} onChange={(e) => choose(Number(e.target.value))}>
-            {templates.map(([name], i) => (
-              <option key={i} value={i}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="method-switch">
-          {[
-            ["grid", "网格"],
-            ["random", "随机"],
-            ["tpe", "TPE"],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={method === key}
-              onClick={() => setMethod(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <label className="inline-value">
-          候选预算
-          <input
-            type="number"
-            min="1"
-            max={count}
-            required
-            value={budget === "" ? "" : Math.min(budget, count)}
-            onChange={(e) => setBudget(e.target.value)}
-          />{" "}
-          / {count}
-        </label>
-        <label className="inline-value">
-          杠杆
-          <input type="number" name="leverage" min="1" max="125" required defaultValue="1" />×
-        </label>
-        <label className="inline-value">
-          单边手续费
-          <input type="number" name="fee" step="any" min="0" max="9999" required defaultValue="4" />
-          bps
-        </label>
-        <label className="inline-value">
-          滑点
-          <input
-            type="number"
-            name="slippage"
-            step="any"
-            min="0"
-            max="9999"
-            required
-            defaultValue="2"
-          />
-          bps
-        </label>
-        <div className="line">
-          <small>
-            {market.symbol} · {interval}
-          </small>
-          <small className="push">{rows == null ? "离线预览" : numberText(rows, 0) + " 根"}</small>
-        </div>
-        {market.dataset && !enough && (
-          <small>默认窗口需 2,800 根，请在编辑器缩短样本或切换周期。</small>
-        )}
-        <button
-          disabled={pending || !interval || !state.catalog || !!state.failure}
-          className="primary"
-        >
-          {market.dataset ? "打开规则编辑器" : "创建合成快照并编辑"}
-        </button>
-        <button
-          type="submit"
-          value="single"
-          disabled={pending || !interval || !state.catalog || !!state.failure}
-        >
-          载入单组回测
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function Activity({ jobs, go, openStudy }) {
   const [tab, setTab] = useState("search");
   const [rows, setRows] = useState([]);
@@ -331,6 +209,7 @@ export function Exchange(props) {
         <div className={"price-chart" + (wide ? " fullscreen-chart" : "")}>
           <div className="desk-heading">
             <strong>K 线</strong>
+            <button onClick={()=>go("home")}>用此行情回测</button>
             <div className="periods">
               {state.intervals.map((k) => (
                 <button key={k} aria-pressed={state.interval === k} onClick={() => state.change(k)}>
@@ -357,7 +236,7 @@ export function Exchange(props) {
           )}
         </div>
         <Tape bars={bars} interval={state.interval} />
-        <Ticket {...props} />
+
       </div>
       <Activity {...props} />
     </div>

@@ -78,6 +78,8 @@ try {
     expect.poll(async () => (await report(name)).completed, { timeout: 30000 }).toBe(n);
   page.setDefaultTimeout(9000);
   await page.goto(url);
+  await button("行情中心").click();
+  await button("行情看板").click();
   await expect(page.locator(".candle-area canvas").first()).toBeVisible();
   await expect(page.locator(".ticks time")).toHaveCount(40);
   await label("切换合约数据集").selectOption("zbtc");
@@ -117,7 +119,8 @@ try {
   await button("运行详情").click();
   await expect(page.locator(".run-inspector")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 980 });
-  await button("QuantLab 首页").click();
+  await button("行情中心").click();
+  await button("行情看板").click();
   await button("展开图表").click();
   await page.keyboard.press("Escape");
   await expect(button("展开图表")).toBeVisible();
@@ -128,7 +131,11 @@ try {
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "terminal-mobile.png") });
   await page.setViewportSize({ width: 1440, height: 980 });
-  await page.locator(".ticket input[name=leverage]").fill("3");
+  await button("用此行情回测").click();
+  await button("机器学习调参").click();
+  await label("策略").selectOption("1");
+  await page.getByText("杠杆、费用与样本").click();
+  await label("杠杆倍数").fill("3");
   await button("打开规则编辑器").click();
   await button("CLI JSON").click();
   const draftPlan = JSON.parse(await label("研究配置 JSON").inputValue());
@@ -271,14 +278,14 @@ try {
   await label("记录类型").selectOption("verification");
   await expect(page.locator(".record-item")).toContainText("跨市场验证");
   await button("归档").first().click();
-  await expect(preview.getByText("BTCUSDT", { exact: true })).toBeVisible();
+  await expect(preview.locator("header").getByText(/BTCUSDT/)).toBeVisible();
   await button("关闭报告").click();
   await label("记录类型").selectOption("search");
   await label("搜索记录").fill("browser-copy");
   await label("记录状态").selectOption("sealed");
   await expect(page.locator(".record-item")).toHaveCount(1);
   await button("归档").first().click();
-  await expect(preview.getByText("已封存", { exact: true })).toBeVisible();
+  await expect(preview.getByRole("heading",{name:"最终测试 · 已封存"})).toBeVisible();
   await button("关闭报告").click();
   await button("研究报告").click();
   await expect(page.locator(".record-item")).toHaveCount(3);
@@ -343,6 +350,7 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   expect((await report("live-check")).completed).toBe(48);
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({ path: join(process.env.QUANTLAB_SCREENSHOTS, "timeline.png") });
+  await button("更多工具").click();
   await button("映射库").click();
   await expect(page.locator(".map-metrics")).toContainText("唯一评估");
   await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
@@ -425,10 +433,62 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   await button("复制范围并预览").click();
   await expect(page.locator(".scope-result .map-metrics")).toContainText("100.00%",{timeout:20000});
   await expect(button("设置补全任务")).toBeDisabled();
-  await button("评估目录").click();
+  await button("映射库").click();
   await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect((await report("live-check")).completed).toBe(48);
+  await page.setViewportSize({width:1440,height:940})
+  await page.goto(url + "/#home");
+  await button("单组回测").click()
+  await label("策略").selectOption("0")
+  await label("交易对").selectOption("demo")
+  await label("杠杆倍数").fill("1")
+  await label("K 线周期").selectOption("1m")
+  await label("快线").fill("26")
+  await expect(page.locator(".quick-form [role=alert]")).toContainText("快线须小于慢线")
+  await label("快线").fill("12")
+  const runQuick=async(name)=>{
+    const response=page.waitForResponse(res=>res.url()===url+"/api/research/searches"&&res.request().method()==="POST")
+    await button(name).click()
+    const result=await response
+    expect(result.status()).toBe(202)
+    const {config}=await result.json()
+    await expect(page.locator(".quick-output .outcome")).toBeVisible({timeout:45000})
+    await expect(page.locator(".quick-recent button[aria-pressed=true]")).toHaveAttribute("title",config.study_id)
+    const data=await report(config.study_id)
+    expect(data.plan.method).toBe(config.method)
+    expect(data.completed).toBe(config.budget)
+    const best=data.ranking[0]
+    const pnl=best.folds[0].validation.net_pnl.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})
+    await expect(page.locator(".quick-output dd").first()).toHaveText(pnl)
+    const ranked=cli("search","rank","--study",config.study_id)
+    expect(ranked.ranking[0].trial_id).toBe(best.trial_id)
+    return data
+  }
+  const fixed=await runQuick("开始回测")
+  expect(fixed.unique).toBe(1)
+  expect(fixed.ranking[0].params).toEqual({fast:12,slow:26,signal:9})
+  if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-single.png")})
+  await button("机器学习调参").click()
+  await label("尝试组数").fill("5")
+  await expect(page.locator(".quick-form .warning")).toContainText("仅采样")
+  await label("尝试组数").fill("8")
+  const tuned=await runQuick("开始调参")
+  expect(tuned.plan.method).toBe("tpe")
+  expect(tuned.unique).toBe(24)
+  await page.locator(".quick-table tbody tr").nth(1).click()
+  await expect(page.locator(".quick-output dd").first()).toHaveText(tuned.ranking[1].folds[0].validation.net_pnl.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}))
+  await page.locator(".quick-table tbody tr").first().click()
+  if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-tune.png")})
+  await page.setViewportSize({width:390,height:844})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-mobile.png")})
+  await page.setViewportSize({width:1440,height:940})
+  await button("保存并查看报告").click()
+  const quickFrame=page.frameLocator('iframe[title="报告内容"]')
+  await expect(quickFrame.getByText("净盈亏 USDT")).toBeVisible()
+  await expect(quickFrame.getByText("验证段排名")).toBeVisible()
+  if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-report.png")})
   expect(failures).toEqual([]);
   console.log("Research smoke passed, CLI and Web rankings match.");
 } catch (e) {

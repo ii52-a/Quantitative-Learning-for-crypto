@@ -1,12 +1,14 @@
 # QuantLab · 加密行情量化研究
 
+**[P8F01 · 回测与调参](docs/p8f01.md)**　首页选择交易对和策略即可[运行回测](docs/screenshots/p8f01-single.png)或[机器学习调参](docs/screenshots/p8f01-tune.png)。[简版报告](docs/screenshots/p8f01-report.png)优先展示盈亏、收益率、回撤和交易次数。查看[启动方法](web_quant/README.md)。
+
 **[P8.4.1–6 · 多空回测和逐仓风控](docs/p8-directional.md)**　研究台与 Agent 可分别配置开多、平多、开空、平空，在同一份行情中比较仅多、仅空、双向和反手。支持按方向预览缺口、补全、复用和回放。[四方向搜索示例](configs/p8-directional.yaml)
 
 **[P8.1–P8.4 · 模型接力与经验验证](docs/phase8.md)**　模拟中按需查看长周期事实、相似历史与经验证的条件统计。模型可独立决定是否参考。支持登记研究、逐轮复盘和会话对照。查看[示例配置](configs/p8-relay.yaml)。
 
 **[P7 · 历史行情动态模拟](docs/p7-practice.md)**　在「交易模拟」手动推进或交给 Agent 逐轮决策。支持事件提前唤醒、固定快照复算和报告归档。查看 [工作台截图](docs/screenshots/simulation.png) 与 [原始要求](docs/phase7.md)。
 
-**[P6F04.5.5 · 网页补全任务](docs/p6f04-fill.md#网页补全)**　在「映射库 → 补全预览」核对缺口，设置预算后提交。在[补全任务](docs/screenshots/fills.png)查看 CLI 和网页进度、下钻参数、暂停、续跑或取消。查看 [F04.6 验收记录](docs/p6f04-acceptance.md)。
+**[P6F04.5.5 · 网页补全任务](docs/p6f04-fill.md#网页补全)**　在「更多工具 → 补全预览」核对缺口，设置预算后提交。在[补全任务](docs/screenshots/fills.png)查看 CLI 和网页进度、下钻参数、暂停、续跑或取消。查看 [F04.6 验收记录](docs/p6f04-acceptance.md)。
 
 **[P6F04.5.3–.4 · Agent 补全控制与恢复](docs/p6f04-fill.md#agent-操作流程)**　用 `quant mapping list --json` 发现任务，按序号跟踪事件、暂停或取消。支持缺口建议、空间和耗时估算、资源压力降并发及显式启动的故障接管。
 
@@ -15,7 +17,7 @@
 **[P6F04.3–.4 · 映射库与缺口预览](docs/p6f04-mapping.md)**　在「映射库」按时间和策略家族浏览开发段评估，或按两个参数查看[覆盖热力图](docs/screenshots/coverage.png)。Agent 可用 `quant mapping plan --study NAME --json` 核对全局缺口。预览不会下载数据、回测或封存研究。
 
 
-**[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
+**[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「更多工具 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
 
 [F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。
 
@@ -23,7 +25,7 @@
 
 [P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持 F01 映射库迁移、跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
 
-[P6F01 交易所式研究台](docs/p6f01.md) 将 K 线、近期行情、策略配置与研究记录放在同一屏。Agent 可用 `search coverage`、`search next` 和 `search lookup` 查覆盖率、预览提案和追溯已复用的计算。[桌面截图](docs/screenshots/terminal.png) · [手机截图](docs/screenshots/terminal-mobile.png)
+[P6F01 交易所式研究台](docs/p6f01.md) 的 K 线与近期行情已移至「行情中心 → 行情看板」。Agent 可用 `search coverage`、`search next` 和 `search lookup` 查覆盖率、预览提案和追溯已复用的计算。[桌面截图](docs/screenshots/terminal.png) · [手机截图](docs/screenshots/terminal-mobile.png)
 
 [P6.5 研究工作台](docs/phase6.5.md) 支持网页导入行情、检查缺口、创建策略版本、固定快照回测与候选对比。CLI 和网页可以共同检索[研究记录](docs/screenshots/records.png)，按当时的结果归档和下载报告。查看 [界面截图](docs/screenshots/overview.png) 和 [启动方法](web_quant/README.md)。
 

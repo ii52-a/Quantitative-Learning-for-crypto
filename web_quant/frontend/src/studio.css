@@ -1110,7 +1110,7 @@ button.preset:hover:not(:disabled) {
 .record-preview iframe {
   width: 100%;
   display: block;
-  height: min(60vh, 580px);
+  height: max(480px, calc(100dvh - 206px));
   border: 0;
 }
 @container (max-width: 875px) {

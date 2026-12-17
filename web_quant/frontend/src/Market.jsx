@@ -49,7 +49,7 @@ const green = "#16bd91",
 export function useMarkets(notify) {
   const [catalog, setCatalog] = useState(null);
   const [choice, setChoice] = useState(() => localStorage.getItem("ql.dataset"));
-  const [period, setPeriod] = useState(() => localStorage.getItem("ql.period") || "15m");
+  const [period, setPeriod] = useState(() => localStorage.getItem("ql.period"));
   const [failure, setFailure] = useState("");
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -72,7 +72,8 @@ export function useMarkets(notify) {
     catalog?.[0] ||
     preview;
   const intervals = periods.filter((k) => market.intervals[k] && market.intervals[k].rows !== 0);
-  const interval = intervals.includes(period) ? period : intervals[0];
+  const interval = intervals.includes(period) ? period :
+    (!market.dataset || market.intervals["15m"]?.rows >= 2800 ? "15m" : intervals[0]);
   function select(dataset) {
     setChoice(dataset);
     localStorage.setItem("ql.dataset", dataset);

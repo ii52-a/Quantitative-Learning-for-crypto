@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Check, RefreshCw, X } from "lucide-react";
 import { api, active, kindNames, timeText } from "./api";
 import { Badge, Empty } from "./components";
+import { QuickDesk } from "./QuickDesk";
+import { Exchange } from "./Exchange";
 import { Mapping } from "./Mapping";
 import { Runs } from "./Runs";
 import { Simulation } from "./Simulation";
@@ -12,7 +14,6 @@ import { Research } from "./research";
 import { MarketCenter, useMarkets } from "./Market";
 import {
   Shell,
-  Overview,
   StrategyCenter,
   Versions,
   views,
@@ -25,6 +26,7 @@ import "./exchange.css";
 import "./runs.css";
 import "./mapping.css";
 import "./fills.css";
+import "./quick.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -151,7 +153,11 @@ function App() {
       <Shell view={view} go={setView} connected={connected} running={running}
              clock={clock} start={start}>
         {view === "home" && (
-          <Overview state={markets} go={setView} openConfig={openConfig}
+          <QuickDesk state={markets} go={setView} openConfig={openConfig} jobs={jobs} cancel={cancel}
+            submitted={(job)=>setJobs((rows)=>[job,...rows.filter(r=>r.id!==job.id)])}/>
+        )}
+        {view === "desk" && (
+          <Exchange state={markets} go={setView}
             jobs={jobs} openStudy={openStudy} />
         )}
         {view === "simulation" && <Simulation intent={intent} markets={markets} go={setView} notify={notify} />}
@@ -181,7 +187,7 @@ function App() {
         )}
         {view === "runs" && <Runs intent={intent} go={setView} jobs={jobs} cancel={cancel} />}
         {["records", "jobs", "reports"].includes(view) && (
-          <Records initialScope={intent?.scope}
+          <Records initialScope={intent?.scope} initialReport={intent?.report}
             key={view}
             view={view}
             go={setView}

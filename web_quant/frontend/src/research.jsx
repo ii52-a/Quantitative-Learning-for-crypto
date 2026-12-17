@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { Outcome, describeParams } from "./Results";
 import { planFor } from "./Workbench";
-import { ExecutionPanel, SideStats } from "./Direction";
+import { ExecutionPanel } from "./Direction";
 import { RuleEditor } from "./RuleEditor";
 import { Pager, Replay, SearchDetail } from "./ResearchDetail";
 import { active, api, numberText } from "./api";
@@ -54,8 +55,8 @@ function ExperimentRow({ trial, follow, copy }) {
         <strong>{t.hypothesis}</strong>
         <code>{t.trial_id}</code>
         <Source market={t.scenario} />
-        <SideStats data={t.summary?.isolated} />
-        <code>{JSON.stringify(t.scenario.params)}</code>
+        {t.summary&&<Outcome data={t.summary}/>}
+        <span>{describeParams(t.scenario.params)}</span>
         {Object.entries(t.changes || {}).map(([k, [a, b]]) => (
           <code key={k}>
             {k} · {JSON.stringify(a)} → {JSON.stringify(b)}
@@ -314,7 +315,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
               ? "MACD 批量实验 · 按研究 ID 查看交易与父实验"
               : validating
                 ? "选择研究，检查费用敏感性、样本复用和跨市场表现"
-                : "QuantLab · 自定义规则与 CLI 研究共享排名和行情快照"}
+                : "选择一项研究查看结果或续跑"}
           </span>
           <button className="push" onClick={update}>
             刷新记录
@@ -688,7 +689,7 @@ function SingleRun({ plan, disabled, run, single }) {
     <details open={single || undefined}>
       <summary>单组回测</summary>
       <p className="muted">
-        固定每个参数，使用相同的训练与验证区间。在自动探索中单独记为一项研究，不查看测试段。
+        固定每个参数，使用相同的训练与验证区间。在调参结果中单独记为一项研究，不查看测试段。
       </p>
       <div className="rule-line">
         {axes.map(([key, values]) => (

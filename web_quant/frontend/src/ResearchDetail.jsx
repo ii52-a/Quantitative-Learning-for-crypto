@@ -1,4 +1,5 @@
 import { SideStats, modes } from "./Direction";
+import { Outcome, Validation, describeParams, methodName } from "./Results";
 import { Robustness } from "./Robustness";
 import React, { useEffect, useState } from "react";
 import { api, numberText as num } from "./api";
@@ -411,23 +412,26 @@ export function SearchDetail({
         <h2>{plan.study_id}</h2>
         <button onClick={copy}>复制为新研究</button>
       </div>
-      <strong>
-        {report.created_via === "cli" ? "CLI" : report.created_via === "web" ? "Web" : "历史记录"} ·{" "}
-        {plan.origin} · {plan.hypothesis}
-      </strong>
+      <strong>{plan.hypothesis}</strong>
+      {!validating && page===0 && !history && rows.length>0 && (
+        <div><small>{unique===1?"回测结果":"验证排名第一"}</small>
+        <Validation key={rows[0].trial_id} row={rows[0]}/></div>
+      )}
+      {!eligible && completed>0 && !history && !validating && <p>没有符合条件的组合。切换到「全部候选」查看交易次数和风险状态。</p>}
       <div className="study-facts">
         <span>
           {market.source} · {market.synthetic ? "合成" : "历史"} · {market.symbol} ·{" "}
           {[market.interval, ...market.higher].join(" / ")}
         </span>
         <span>
-          {plan.method} · {completed} / {Math.min(plan.budget, unique)} 个候选 ·{" "}
+          {methodName[plan.method]} · {completed} / {Math.min(plan.budget, unique)} 个候选 ·{" "}
           {final ? "已封存" : "未封存"}
         </span>
         <progress value={completed} max={Math.min(plan.budget, unique)} />
         <details>
           <summary>样本、版本与交易成本</summary>
           <div className="study-section">
+            <span>来源 {report.created_via} · {plan.origin}</span>
             <code>
               {market.dataset} · {market.version}
             </code>
@@ -525,11 +529,8 @@ export function SearchDetail({
                     {r.folds[0]?.validation.isolated && <span className="param-value">{modes[r.folds[0].validation.isolated.direction]}</span>}
                     <span className="score">得分 {num(r.score, 4)}</span>
                     {r.evaluation_id && <span className="muted">{r.reused ? "已复用" : "新计算"}</span>}
-                    {Object.entries(r.params).map(([k, v]) => (
-                      <span key={k} className="param-value">
-                        {k} = {JSON.stringify(v)}
-                      </span>
-                    ))}
+                    <span className="param-value">{describeParams(r.params)}</span>
+                    <span>验证收益 {r.folds.map(f=>num(f.validation.return_pct)+"%").join(" / ")}</span>
                   </summary>
                   <div className="research-scroll">
                     <table>
@@ -565,7 +566,7 @@ export function SearchDetail({
                     <summary>原始记录</summary>
                     <code>{r.trial_id}</code>
                     {r.evaluation_id && <pre>quant search lookup {r.evaluation_id} --json</pre>}
-                    <pre>{format(r.folds)}</pre>
+                    <pre>{format({params:r.params,folds:r.folds})}</pre>
                   </details>
                 </details>
                 {!r.eligible && (
@@ -642,7 +643,8 @@ export function SearchDetail({
           {final ? (
             <details>
               <summary>已封存 · 测试结果只读</summary>
-              <pre>{format(final)}</pre>
+              <Outcome data={final.test}/>
+              <details><summary>原始记录</summary><pre>{format(final)}</pre></details>
             </details>
           ) : (
             <details>

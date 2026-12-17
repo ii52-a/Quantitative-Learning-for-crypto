@@ -89,6 +89,7 @@ def render(document):
         f"{10 + i * 880 / max(len(values) - 1, 1):.2f},{y(v):.2f}" for i, v in enumerate(values)
     )
     stats = [
+        ("净盈亏 USDT", m["net_pnl"]),
         ("期末权益 USDT", values[-1]),
         ("净收益率 %", m["return_pct"]),
         ("最大回撤 %", m["max_drawdown_pct"]),
@@ -97,7 +98,6 @@ def render(document):
         ("成交笔数", m["fills"]),
         ("多头已实现毛利", m["long"]),
         ("空头已实现毛利", m["short"]),
-        ("净盈亏 USDT", m["net_pnl"]),
         ("Maker 费用", m["maker"]),
         ("Taker 费用", m["taker"]),
         ("滑点成本", m["slippage"]),
@@ -105,12 +105,12 @@ def render(document):
         ("拒单次数", m["rejections"]),
         ("歧义分钟数", m["ambiguous"]),
     ]
-    cells = "".join(
+    cells = [
         f"<div>{k}<strong>{v:,.4f}</strong></div>"
         if isinstance(v, float)
         else f"<div>{k}<strong>{v}</strong></div>"
         for k, v in stats
-    )
+    ]
     timeline = "".join(
         decision(turn, prev) for turn, prev in zip(turns[1:], states[:-1], strict=True)
     )
@@ -127,16 +127,17 @@ summary:after{{content:'';display:block;clear:both}}pre{{white-space:pre-wrap;co
 </style><body><b>QuantLab / 历史模拟 · {label(m["status"])}</b>
 <h1>{symbol} · {m["steps"]} 轮决策</h1>
 <p>{at(config["start"])} → {at(states[-1]["clock"])} UTC · {escape(market["source"])} · {"合成行情" if market["synthetic"] else "历史行情"} · 1m</p>
-<section>{cells}</section>
+<section>{"".join(cells[:4])}</section>
+<details><summary>成交、费用与风险</summary><section>{"".join(cells[4:])}</section></details>
 <article><b>决策点权益 · USDT</b>
 <svg viewBox="0 0 900 150" role="img" aria-label="每个决策点的权益">
 <path d="M10 {y(values[0])} H890" stroke="#798699" stroke-dasharray="5 5"/>
 <polyline points="{points}" fill="none" stroke="#36cba2" stroke-width="3"/></svg>
 第 0 轮 {values[0]:,.2f} · 最低 {lo:,.2f} · 最高 {hi:,.2f} · 最后 {values[-1]:,.2f}
 <p>横轴按轮次排列。最大回撤另按每分钟模拟价格路径计算。滑点已计入成交价。金额单位为 USDT。</p></article>
-<h2>实验条件</h2><p>{escape(config["disclosure"])}</p>
+<details><summary>实验条件和数据版本</summary><p>{escape(config["disclosure"])}</p>
 <p>使用成交价近似标记价格，固定维持保证金率 {config["maintenance"]:.3%}，每 8 小时资金费率 {config["funding_rate"]:.4%}。限价成交为模拟假设。工作区已有 {len(data["overlaps"])} 个重叠记录。仅供研究。</p>
-<p>快照 {escape(market["version"])}<br>账本 {escape(turns[-1]["checksum"])}</p>
+<p>快照 {escape(market["version"])}<br>账本 {escape(turns[-1]["checksum"])}</p></details>
 <h2>逐轮复盘</h2><p>展开查看当时的决策依据、风险判断、委托和回执。</p>
 {timeline}<details><summary>完整归档 JSON</summary><pre>{escape(dumps(document, ensure_ascii=False, indent=2))}</pre></details>
 </body></html>"""

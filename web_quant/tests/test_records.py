@@ -53,6 +53,10 @@ def test_search_archives_survive_resume_and_seal(web):
     assert web.get(url + "?download=json").json() == first
     html = web.get(url + "?download=html")
     assert "attachment" in html.headers["content-disposition"]
+    assert html.text.index("净盈亏 USDT") < html.text.index("快照版本")
+    assert "测试段未启用" in html.text
+    sealed = web.get(REPORTS + "/" + second["id"] + "?preview=true").text
+    assert "最终测试 · 已封存" in sealed and "最终测试 · 已封存" not in html.text
     assert "验证段排名" in html.text and "未启用" in html.text
     preview = web.get(url + "?preview=true")
     assert preview.text == html.text and "sandbox" in preview.headers["content-security-policy"]
@@ -141,3 +145,23 @@ def test_paginate_legacy_jobs_across_restart(tmp_path, monkeypatch):
             assert page["total"] == 205 and len(page["items"]) == 5
             assert page["items"][-1]["id"] == "0" * 32
             assert page == cli("records", "list", "--scope", "job", "--offset", "200")
+
+
+def test_unranked_single_still_has_a_readable_report(web):
+    plan = cli("search", "plan", "--study", "quiet", "--indicator", "ema", "--budget", "1")
+    plan.update(
+        space={},
+        strategy={
+            "entry": {"op": "lt", "left": {"indicator": "close"}, "right": 0},
+            "exit": {"op": "gt", "left": {"indicator": "close"}, "right": 1},
+        },
+    )
+    complete(web, web.post("/api/research/searches", json=plan))
+    info = web.post(REPORTS, json=dict(kind="search", identifier="quiet")).json()
+    url = REPORTS + "/" + info["id"]
+    data = web.get(url).json()["data"]
+    assert not data["ranking"] and not data["final"]
+    assert data["unranked"]["folds"][0]["validation"]["trades"] == 0
+    html = web.get(url + "?preview=true").text
+    assert "没有符合排名条件" in html and "胜率 —" in html
+    assert "验证排名第一" not in html and "净盈亏 USDT" in html

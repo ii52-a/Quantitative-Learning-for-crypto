@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from "react";
 import {
-  Database,
   LayoutDashboard,
   CandlestickChart,
   Layers3,
-  FlaskConical,
   History,
   Settings2,
   Timer,
@@ -16,33 +14,15 @@ import {
   Clock3,
   ArrowUpRight,
 } from "lucide-react";
-import { Exchange } from "./Exchange";
 import { timeText } from "./api";
 
 const sections = [
-  ["研究总览", LayoutDashboard, { home: "研究总览" }],
-  ["行情中心", CandlestickChart, { markets: "行情中心" }],
-  [
-    "策略中心",
-    Layers3,
-    { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" },
-  ],
-  [
-    "研究实验室",
-    FlaskConical,
-    {
-      research: "自动探索",
-      robust: "稳健性验证",
-    },
-  ],
-  [
-    "研究记录",
-    History,
-    { records: "全部记录", runs: "Agent 运行", jobs: "运行任务", reports: "研究报告", experiments: "批量实验" },
-  ],
+  ["回测与调参", LayoutDashboard, { home: "回测与调参" }],
+  ["行情中心", CandlestickChart, { markets: "行情数据", desk: "行情看板" }],
+  ["策略中心", Layers3, { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" }],
+  ["研究记录", History, { records: "全部记录", reports: "研究报告", research: "调参结果", jobs: "运行任务", experiments: "批量实验", robust: "稳健性验证" }],
   ["交易模拟", Timer, {simulation: "历史行情模拟"}],
-  ["映射库", Database, {mapping:"评估目录", coverage:"补全预览", fills:"补全任务"}],
-  ["系统管理", Settings2, { audits: "审核日志" }],
+  ["更多工具", Settings2, {mapping:"映射库", coverage:"补全预览", fills:"补全任务", runs: "Agent 运行", audits: "审核日志"}],
 ];
 export const views = Object.assign({}, ...sections.map((s) => s[2]));
 export const researchViews = ["research", "robust", "editor", "experiments"];
@@ -118,8 +98,8 @@ export function Shell({ view, go, running, connected, clock, children, controls,
             </button>
           </div>
         </header>
-        <div className={view === "home" ? "page trading-page" : "page"}>
-          {view !== "home" && (
+        <div className={view === "desk" ? "page trading-page" : "page"}>
+          {(primary || view === "experiments") && (
             <div className="page-heading">
               <h1>{views[view]}</h1>
               <div className="toolbar">
@@ -144,7 +124,6 @@ export function Shell({ view, go, running, connected, clock, children, controls,
             <div className="section-tabs">
               {Object.entries(tabs).map(([key, title]) => (
                 <React.Fragment key={key}>
-                  {key === "research" && <span>自定义规则</span>}
                   <button aria-pressed={key === view} onClick={() => go(key)}>
                     {title}
                   </button>
@@ -271,8 +250,4 @@ export function Versions({ versions, open, go }) {
       ))}
     </section>
   );
-}
-
-export function Overview(props) {
-  return <Exchange {...props} templates={templates} planFor={planFor} />;
 }
