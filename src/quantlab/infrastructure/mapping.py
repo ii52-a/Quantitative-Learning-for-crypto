@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from hashlib import sha256
 from itertools import batched
+from time import monotonic
 from uuid import uuid4
 
 from filelock import FileLock
@@ -12,6 +13,7 @@ from filelock import FileLock
 from quantlab.domain.search import digest
 
 from . import maintenance
+from .fill_resources import database_bytes
 from .mapping_schema import (
     VERSION,
     create,
@@ -94,9 +96,14 @@ class MappingStore:
                 tmp.unlink(missing_ok=True)
             return {**result, "restored": str(self.path)}
 
-    def resolve(self, db, mapping, calculate, *, signature=None):
+    def key_lock(self, key):
+        return FileLock(self.locks / (key[:2] + ".lock"), timeout=300)
+
+    def resolve(
+        self, db, mapping, calculate, *, signature=None, receipt=None, lock=None, resources=None
+    ):
         key = mapping.evaluation_id
-        with FileLock(self.locks / (key[:2] + ".lock"), timeout=300):
+        with lock or self.key_lock(key):
             saved = load_evaluation(db, key)
             if saved:
                 return saved["folds"], saved["report_id"], True
@@ -104,12 +111,28 @@ class MappingStore:
             report_id = digest(folds)
             bits = signature() if signature else None
             with db:
+                if resources:
+                    started = monotonic()
                 db.execute("BEGIN IMMEDIATE")
+                if resources:
+                    resources.wait_ms += (monotonic() - started) * 1000
+                before = database_bytes(db) if resources else None
                 eid = store_evaluation(db, mapping, folds, report_id)
                 if bits is not None:
                     db.execute(
                         "INSERT INTO signals VALUES(?,?,?)", (eid, bits, sha256(bits).digest())
                     )
+                if receipt is not None:
+                    db.execute("""CREATE TABLE IF NOT EXISTS evaluation_receipts(
+                        evaluation_id INTEGER PRIMARY KEY REFERENCES evaluations,
+                        run_id TEXT NOT NULL, token INTEGER NOT NULL, written_ms INTEGER NOT NULL
+                    )""")
+                    db.execute(
+                        "CREATE INDEX IF NOT EXISTS receipt_owner ON evaluation_receipts(run_id)"
+                    )
+                    db.execute("INSERT INTO evaluation_receipts VALUES(?,?,?,?)", (eid, *receipt))
+                if resources:
+                    resources.charge(db, before, folds, bits)
             return folds, report_id, False
 
     def known(self, keys):

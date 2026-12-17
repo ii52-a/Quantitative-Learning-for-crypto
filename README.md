@@ -4,6 +4,13 @@
 
 **[P7 · 历史行情动态模拟](docs/p7-practice.md)**　在「交易模拟」手动推进或交给 Agent 逐轮决策。支持事件提前唤醒、固定快照复算和报告归档。查看 [工作台截图](docs/screenshots/simulation.png) 与 [原始要求](docs/phase7.md)。
 
+**[P6F04.5.3–.4 · Agent 补全控制与恢复](docs/p6f04-fill.md#agent-操作流程)**　用 `quant mapping list --json` 发现任务，按序号跟踪事件、暂停或取消。支持缺口建议、空间和耗时估算、资源压力降并发及显式启动的故障接管。
+
+**[P6F04.5.1–.2 · 范围保存与自动补全](docs/p6f04-fill.md)**　用 `quant mapping plan --study NAME --save --json` 保存范围，再用 `quant mapping fill --scope SAVED_ID --max-new 100 --jsonl` 按新增评估预算补缺。支持网格、轮转和低覆盖优先，可按运行 ID 查询和续跑。
+
+**[P6F04.3–.4 · 映射库与缺口预览](docs/p6f04-mapping.md)**　在「映射库」按时间和策略家族浏览开发段评估，或按两个参数查看[覆盖热力图](docs/screenshots/coverage.png)。Agent 可用 `quant mapping plan --study NAME --json` 核对全局缺口。预览不会下载数据、回测或封存研究。
+
+
 **[P6F04.1–.2 · Agent 运行](docs/p6f04.md)**　在「研究记录 → Agent 运行」查看 CLI 和网页搜索、批量实验与续跑。Agent 执行时加 `--actor agent`，用 `quant runs list --json` 获取运行 ID。可查看[桌面时间线](docs/screenshots/runs.png)和[手机页面](docs/screenshots/runs-mobile.png)。
 
 [F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。
@@ -28,7 +35,10 @@ CLI 可导入 SQLite、CSV，生成离线示例，或按需获取合约分钟线
 
 ## 下一阶段
 
-[F04.3–.6](docs/p6f04.md) 规划映射库浏览、覆盖率与预算补全。
+[F04.5.5 与 F04.6](docs/p6f04.md) 计划接入网页补全任务控制并完成并发与跨平台验收。P7/P8 在独立分支推进。
+
+[P7 · Agent 历史行情动态模拟需求](docs/phase7.md)（独立分支）由大模型逐轮选择交易动作和下一次观察时间，订单或风险事件触发时提前交还决策权，并支持跨端接续和逐笔复盘。
+
 
 ## 快速开始
 

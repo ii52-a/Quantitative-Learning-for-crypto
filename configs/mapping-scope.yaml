@@ -1,0 +1,7 @@
+# Run configs/benchmark-p6.yaml first to create the pinned study.
+study: p6-bench
+axes: [entry, exit]
+ranges:
+  entry: {start: 6, stop: 20, step: 2}
+  exit: {start: 6, stop: 20, step: 2}
+max_new: 100

@@ -29,7 +29,37 @@ def save_external(root, receipt):
     atomic(path, encode(receipt).encode())
 
 
-def history(root):
+def check_fill_overlap(root, market):
+    """Call under registry_lock before reserving a new research holdout."""
+    path = root / "fills.sqlite3"
+    if not path.is_file():
+        return
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='claims'").fetchone():
+            return
+        owner = db.execute(
+            """SELECT run_id FROM claims WHERE symbol=? AND begin_ms<? AND end_ms>? LIMIT 1""",
+            (market["symbol"], market["end_exclusive"], market["test_start"]),
+        ).fetchone()
+        if owner:
+            raise ValueError(f"Holdout overlaps an active fill. Finish or resume {owner[0]}")
+
+
+def protected_ranges(root, symbol):
+    for _, phase, market, start, end in history(root, include_fills=False):
+        if phase in {"reserved", "external", "sealed"} and market["symbol"] == symbol:
+            yield start, end
+
+
+def history(root, *, include_fills=True):
+    fills = root / "fills.sqlite3"
+    if include_fills and fills.is_file():
+        with closing(sqlite3.connect(fills.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='fill_exposures'").fetchone():
+                for owner, raw, start, end in db.execute(
+                    "SELECT run_id,market,begin_ms,end_ms FROM fill_exposures"
+                ):
+                    yield owner, "fill", json.loads(raw), start, end
     from quantlab.infrastructure.simulation import entries
 
     for session in entries(root):

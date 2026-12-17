@@ -56,3 +56,21 @@ flowchart TD
 `infrastructure/activity.py` 管理工作区 `activity.sqlite3` 和每次调用的独立运行锁。搜索、实验服务写入开始、快照和结束事件。搜索检查点与实验状态在各自原库的事务中追加 `run_outbox`，定期投递，结束前同步排空。活动库的事件、评估引用和运行计数在同一事务中更新，再确认删除来源队列项。恢复时通过事件键去重。运行锁只判定调用是否仍然存活，研究写权限仍由 `SearchStore.writer` 管理。
 
 CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究台通过增量轮询获取事件，评估抽屉使用已有映射查询。详见 [F04](docs/p6f04.md)。
+
+## P6F04.3–.4 映射浏览和范围预览
+
+`infrastructure/atlas.py` 从同一 SQLite 读事务增量导出窗口、策略、执行配置和评估。原子发布的 Parquet 清单供 `application/atlas.py` 用 DuckDB 查询。明细和别名仍查 SQLite。浏览缓存可重建，搜索和补全预览均不据此跳过候选。
+
+`domain/scope.py` 定义有限范围。`application/coverage.py` 固定本地行情、因子和计划，复用策略身份与评估上下文，检查预热和留出区间，按精确评估 ID 分批查询主库。CLI 可流式输出，Web 由 JobManager 启动可取消的进程，将逐条结果保存在任务目录。行为和限制见 [映射库指南](docs/p6f04-mapping.md)。
+
+## P6F04.5.1–.2 有限范围补全
+
+`application/fill.py` 与预览共用规范化范围，在一次运行中按窗口、家族、策略位置分片。普通搜索与补全通过 `application/search.py` 的 `development_report` 共用开发段信号和分折计算。补全协调进程按顺序取得 `MappingStore` 的锁，在区间登记锁内复核留出、预占预算和登记占用。计算在事务外进行，子进程无写入权。
+
+`infrastructure/fills.py` 管理工作区的 `fills.sqlite3`。主库在第一次补全写入时增加可选的 `evaluation_receipts` 表，沿用 v2 评估身份和普通搜索读写契约。每次首次写入与凭据原子提交，账本按领取令牌结算。恢复时先在评估锁内对账，再重新检查全局缺口。备份和恢复要求见[补全指南](docs/p6f04-fill.md)。
+
+## P6F04.5.3–.4 控制与恢复
+
+`cli/fills.py` 通过 `application/fill.py` 控制任务，`application/fill_planning.py` 与执行器复用相同的规范化、缺口清单和调度顺序。控制请求与领取共用账本短事务，暂停、取消不向 PID 发信号。任务使用本机进程锁验证唯一协调者。恢复命令仅接管持久状态仍在运行或等待控制、且无法发现持锁者的任务。主动中断须显式恢复。
+
+`infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加，普通搜索和既有 v2 映射仍可使用。指标口径见[补全指南](docs/p6f04-fill.md)。
