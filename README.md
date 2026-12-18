@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P9 · 用户工作台与 Agent 自主研究规划](docs/p9.md)**　进入 P10 前，所有改动统一归入 P9。P9 之前所有阶段的遗留事项统一登记在 [P9.1F 遗留台账](docs/p9.1f.md)。下文保留已发布功能和当前运行方式，规划中的新功能按阶段验收。
+
 **[P8.5F · 统一研究标准](docs/p85f.md)**　项目遵循“非必要不兼容”原则。
 
 **当前版本有破坏性变更。** 实验、搜索、回放统一用 1m 逐仓撮合。使用新的空工作区，例如 `export QUANTLAB_WORKSPACE="$PWD/../quantlab-workspace-current"`。实验库、搜索库、补全库和报告库使用格式 2，映射库使用格式 3。旧库不升级、不合并，保持原目录不动。用 `uv run --locked python -m benchmarks.current` 可离线生成并验证[合成基线](benchmarks/baselines/isolated-macd.json)。
