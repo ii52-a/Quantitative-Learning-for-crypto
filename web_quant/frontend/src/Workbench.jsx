@@ -18,9 +18,9 @@ import { AgentMonitor } from "./Runs";
 import { api, timeText } from "./api";
 
 const sections = [
-  ["回测与调参", LayoutDashboard, { home: "回测与调参" }],
+  ["回测工作台", LayoutDashboard, { home: "回测工作台" }],
   ["行情中心", CandlestickChart, { markets: "行情数据", desk: "行情看板" }],
-  ["策略中心", Layers3, { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" }],
+  ["我的策略", Layers3, { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" }],
   ["研究记录", History, { records: "全部记录", reports: "研究报告", research: "调参结果", jobs: "运行任务", experiments: "批量实验", robust: "稳健性验证" }],
   ["交易模拟", Timer, {simulation: "历史行情模拟"}],
   ["更多工具", Settings2, {mapping:"映射库", coverage:"补全预览", fills:"补全任务", runs: "Agent 运行", audits: "审核日志"}],
@@ -68,7 +68,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
         key={title}
         aria-label={title}
         title={title}
-        aria-current={section === title ? "page" : undefined}
+        aria-current={section === title || (tabs.records && links.mapping) ? "page" : undefined}
         onClick={() => nav(Object.keys(links)[0])}
       >
         <Icon size={19} strokeWidth={1.8} />
@@ -87,7 +87,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
           </svg>
           <span>QuantLab</span>
         </button>
-        <nav aria-label="主导航">{sections.map((_, i) => group(i))}</nav>
+        <nav aria-label="主导航">{[0,2,1,4,5].map(group)}</nav>
       </aside>
       <main inert={mobile ? true : undefined}>
         <header className="topbar">
@@ -134,6 +134,10 @@ export function Shell({ view, go, running, connected, clock, children, controls,
               </div>
             </div>
           )}
+          {(tabs.records||tabs.mapping)&&<div className="section-tabs">
+          <button aria-pressed={!!tabs.mapping} onClick={()=>go("mapping")}>研究工具</button>
+          <button aria-pressed={!!tabs.records} onClick={()=>go("records")}><History size={15}/>研究记录</button>
+          </div>}
           {Object.keys(tabs).length > 1 && (
             <div className="section-tabs">
               {Object.entries(tabs).map(([key, title]) => (

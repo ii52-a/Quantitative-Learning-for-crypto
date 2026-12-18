@@ -252,7 +252,7 @@ export function Replay({ paths, folds = 0 }) {
   );
 }
 
-function Heatmap({ report }) {
+export function Heatmap({ report }) {
   const space = report.plan.space;
   const keys = Object.keys(space);
   const [x, setX] = useState(keys[0]);
@@ -646,7 +646,7 @@ export function SearchDetail({
               <Outcome data={final.test}/>
               <details><summary>原始记录</summary><pre>{format(final)}</pre></details>
             </details>
-          ) : (
+          ) : !test ? <p>本次学习未预留测试段，无法封存。</p> : (
             <details>
               <summary>结束探索并封存</summary>
               <p>

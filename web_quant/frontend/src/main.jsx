@@ -90,8 +90,8 @@ function App() {
       if (
         !config?.study_id ||
         !config.market?.dataset ||
-        !config.strategy?.entry ||
-        !config.strategy?.exit
+        ((!config.strategy?.entry || !config.strategy?.exit) &&
+        !(config.strategy?.direction==="short"&&config.strategy.short_entry&&config.strategy.short_exit))
       )
         throw Error("请先补全策略和行情配置");
       const updated = [{ at: Date.now(), config }, ...versionsLocal];

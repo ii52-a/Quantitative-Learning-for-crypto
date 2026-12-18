@@ -171,6 +171,7 @@ try {
   await expect(button("全部候选 · 1")).toBeVisible({ timeout: 25000 });
   await button("回放").first().click();
   await expect(label("逐根回放")).toBeVisible({ timeout: 25000 });
+  await button("更多工具").click();
   await button("研究记录").click();
   await label("记录类型").selectOption("search");
   await button("归档").first().click();
@@ -184,7 +185,7 @@ try {
   await button("运行任务").click();
   await button("查看").first().click();
   await expect(button("全部候选 · 1")).toBeVisible();
-  await button("策略中心").click();
+  await button("我的策略").click();
   await page.getByText("RSI 超卖反弹", { exact: true }).click();
   await expect(label("研究 ID")).toHaveValue(/^web-/);
   await expect(page.locator(".rule-summary").first()).toContainText("相对强弱");
@@ -261,6 +262,7 @@ try {
   await expect(page.getByText(/独立测试 · BTCUSDT/)).toBeVisible({ timeout: 20000 });
   expect(cli("search", "audit", "--study", "browser-copy").external).toHaveLength(1);
   await button("切换导航").click();
+  await button("更多工具").click();
   await button("研究记录").click();
   await button("批量实验").click();
   await button("新建批量实验").click();
@@ -489,6 +491,10 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   expect(tuned.unique).toBe(24)
   await page.locator(".quick-table tbody tr").nth(1).click()
   await expect(page.locator(".quick-output dd").first()).toHaveText(tuned.ranking[1].folds[0].validation.net_pnl.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}))
+  await expect(page.locator(".quick-output .outcome")).toHaveCount(1)
+  await expect(page.locator(".quick-output [data-trial]")).toHaveAttribute("data-trial",tuned.ranking[1].trial_id)
+  await expect(page.getByRole("img",{name:"净权益"})).toBeVisible({timeout:20000})
+  await expect(page.getByRole("img",{name:"参数迭代"})).toBeVisible()
   await page.locator(".quick-table tbody tr").first().click()
   if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-tune.png")})
   await page.setViewportSize({width:390,height:844})

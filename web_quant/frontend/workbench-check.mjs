@@ -1,0 +1,132 @@
+// Run after npm ci and npm run build. Uses a private workspace and loopback server.
+import { chromium, expect } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+const cwd = fileURLToPath(new URL("../../", import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), "quant-workbench-"));
+const env = {
+  ...process.env,
+  QUANTLAB_WORKSPACE: join(tmp, "workspace"),
+  QUANTLAB_WEB_RUNTIME: join(tmp, "runtime"),
+  QUANTLAB_AUDIT_DIR: join(tmp, "audit"),
+};
+const python =
+  process.env.QUANTLAB_PYTHON ||
+  resolve(
+    cwd,
+    ".venv",
+    process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+  );
+const socket = createServer().listen(0, "127.0.0.1");
+await once(socket, "listening");
+const port = socket.address().port;
+await new Promise((done) => socket.close(done));
+const url = "http://127.0.0.1:" + port;
+let server, browser, page;
+try {
+  server = spawn(python, ["-m", "web_quant.start", "--port", String(port)], {
+    cwd,
+    env,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  await expect
+    .poll(
+      async () =>
+        fetch(url + "/api/health")
+          .then((r) => r.ok)
+          .catch(() => false),
+      { timeout: 25000 },
+    )
+    .toBe(true);
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+  });
+  page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
+  const failures = [];
+  page.on("pageerror", (e) => {
+    console.error(e);
+    failures.push(e.message);
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const label = (name) => page.getByLabel(name, { exact: true });
+  page.setDefaultTimeout(9000);
+  await page.goto(url);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(button("创建示例并开始回测")).toBeEnabled();
+  await label("学习起日").fill("2025-01-10");
+  await label("学习止日（含）").fill("2025-01-19");
+  await label("学习时区").selectOption("480");
+  await button("创建示例并开始回测").click();
+  await expect(page.getByRole("img", { name: "净权益" })).toBeVisible({
+    timeout: 60000,
+  });
+  await expect(page.locator(".quick-form")).toContainText("学习 960 根");
+  await expect(page.locator(".quick-form")).toContainText("2025-01-09 16:00");
+  await button("返回修改参数 ↑").click();
+  await button("机器学习调参").click();
+  await label("信号线输入方式").selectOption("fixed");
+  await label("快线").fill("9,12,12,25");
+  await label("慢线").fill("20,26");
+  await label("止损输入方式").selectOption("range");
+  await label("止损最小").fill("0.5");
+  await label("止损最大").fill("1");
+  await label("止损步长").fill("0.5");
+  await label("尝试组数").fill("3");
+  await expect(page.locator(".desk-estimate")).toContainText(
+    "10 组有效 · 重复 4 组",
+  );
+  await expect(page.locator(".desk-estimate")).toContainText("剔除 2 组");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await button("开始调参").click();
+  await expect(page.getByRole("img", { name: "参数迭代" })).toBeVisible({
+    timeout: 60000,
+  });
+  await expect(page.getByRole("img", { name: "净权益" })).toBeVisible({
+    timeout: 60000,
+  });
+  await page.locator(".quick-table tbody tr").nth(1).click();
+  await expect(page.locator(".quick-output .outcome")).toHaveCount(1);
+  await label("曲线样本").selectOption("train");
+  await expect(page.locator(".desk-analysis").first()).toContainText("672 根", {
+    timeout: 30000,
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({
+      path: join(process.env.QUANTLAB_SCREENSHOTS, "p91-mobile.png"),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 1440, height: 980 });
+  if (process.env.QUANTLAB_SCREENSHOTS)
+    await page.screenshot({
+      path: join(process.env.QUANTLAB_SCREENSHOTS, "p91-desktop.png"),
+      fullPage: true,
+    });
+  expect(failures).toEqual([]);
+  console.log("Workbench smoke passed.");
+} catch (e) {
+  if (page)
+    console.error((await page.locator("body").innerText()).slice(-1600));
+  throw e;
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill();
+    await Promise.race([
+      once(server, "exit"),
+      delay(5000, undefined, { ref: false }),
+    ]);
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}

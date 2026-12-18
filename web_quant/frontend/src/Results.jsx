@@ -2,8 +2,25 @@ import React, { useState } from "react";
 import { numberText as num } from "./api";
 import { modes, SideStats } from "./Direction";
 
-export const methodName = { grid: "网格", random: "随机", tpe: "机器学习 · TPE" };
+export const methodName = {
+  grid: "网格",
+  random: "随机",
+  tpe: "机器学习 · TPE",
+};
 export const labels = {
+  volatility: "ATR 周期",
+  width: "通道倍数",
+  stop: "止损",
+  take: "止盈",
+  trail: "移动止损 %",
+  breakeven: "保本 %",
+  hold: "最长持仓",
+  cooldown: "冷却",
+  atr_period: "ATR 周期",
+  up: "上轨倍数",
+  down: "下轨倍数",
+  short_low: "空头平仓",
+  short_high: "空头入场",
   fast: "快线",
   slow: "慢线",
   signal: "信号线",
@@ -26,20 +43,32 @@ export function describeParams(values) {
             ? [
                 line.indicator.toUpperCase(),
                 line.period,
-                line.macd && ["fast", "slow", "signal"].map((k) => line.macd[k]).join("/"),
+                line.macd &&
+                  ["fast", "slow", "signal"].map((k) => line.macd[k]).join("/"),
               ]
                 .filter(Boolean)
                 .join(" ")
             : "组合条件";
         }
-        return (labels[k] || k) + " " + (k === "direction" ? modes[value] || value : value);
+        const unit = ["stop", "take"].includes(k)
+          ? values.atr_period
+            ? " × ATR"
+            : "%"
+          : "";
+        return (
+          (labels[k] || k) +
+          " " +
+          (k === "direction" ? modes[value] || value : value) +
+          unit
+        );
       })
       .join(" · ") || "固定参数"
   );
 }
 
 export function Outcome({ data }) {
-  const tone = data.net_pnl > 0 ? "positive" : data.net_pnl < 0 ? "negative" : "";
+  const tone =
+    data.net_pnl > 0 ? "positive" : data.net_pnl < 0 ? "negative" : "";
   return (
     <div className="outcome">
       <dl>
@@ -69,7 +98,10 @@ export function Outcome({ data }) {
         <span>胜率 {data.trades ? num(data.win_rate) + "%" : "—"}</span>
         {data.forced_exit && <span>期末平仓</span>}
       </div>
-      <details className="side-info" open={data.isolated.status !== "completed" || undefined}>
+      <details
+        className="side-info"
+        open={data.isolated.status !== "completed" || undefined}
+      >
         <summary>
           多空损益与风控
           {data.isolated.status !== "completed" && (
@@ -93,7 +125,11 @@ export function Validation({ row }) {
       <div className="quick-line">
         <b>{describeParams(row.params)}</b>
         {row.folds.length > 1 ? (
-          <select aria-label="验证段" value={part} onChange={(e) => change(Number(e.target.value))}>
+          <select
+            aria-label="验证段"
+            value={part}
+            onChange={(e) => change(Number(e.target.value))}
+          >
             {row.folds.map((f, i) => (
               <option key={i} value={i}>
                 验证段 {i + 1} / {row.folds.length}
