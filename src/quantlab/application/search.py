@@ -4,11 +4,10 @@ from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from itertools import batched, islice
 from multiprocessing import get_context
-from statistics import mean
 from uuid import uuid4
 
 from quantlab.data.catalog import Snapshot
-from quantlab.data.service import resolve, window
+from quantlab.data.service import resolve, shift, window
 from quantlab.domain.mapping import describe
 from quantlab.domain.search import Costs, SearchPlan, digest
 from quantlab.infrastructure.activity import Run
@@ -19,7 +18,8 @@ from quantlab.infrastructure.search_store import SearchStore
 from .backtest import WARMUP, aligned_history
 from .directional import execute
 from .rules import Signals
-from .sampling import proposals
+from .sampling import proposals, selection, transition
+from .scoring import formula, score_folds, weights
 
 
 class Execution(Costs):
@@ -81,6 +81,7 @@ class Evaluator:
             self.spec,
             self.frame[left:right],
             events[left:right],
+            with_metrics=True,
             tape=self.tape,
             protection=protection,
         ).model_dump()
@@ -102,22 +103,7 @@ class Evaluator:
         ]
 
     def score_folds(self, folds):
-        def score(summary):
-            return summary["return_pct"] - self.plan.drawdown_weight * summary["max_drawdown_pct"]
-
-        # Later rolling training windows overlap prior validation bars.
-        # Adaptive proposals must only observe the initial training prefix.
-        eligible = all(
-            f["validation"]["trades"] >= self.plan.min_trades
-            and all(m["isolated"]["status"] == "completed" for m in f.values())
-            for f in folds
-        )
-        return dict(
-            folds=folds,
-            train_score=score(folds[0]["train"]),
-            score=mean(score(f["validation"]) for f in folds),
-            eligible=eligible,
-        )
+        return score_folds(self.plan, folds)
 
     def test(self, strategy):
         events = self.signals.events(strategy)
@@ -135,7 +121,64 @@ def load(store, **filters):
 
 def report(root, study, limit=10, offset=0):
     meta, ranked, final = load(SearchStore(root, study), ranked=True, limit=limit, offset=offset)
-    return {**meta, "final": final, "ranking": ranked}
+    return {
+        **meta,
+        "final": final,
+        "ranking": ranked,
+        "remaining": meta["unique"] - meta["completed"],
+        "exhausted": meta["unique"] == meta["completed"],
+    }
+
+
+def rerank(root, study, scoring, limit=10):
+    """Reorder the frozen sample only. Never alter selection, resume state or holdout."""
+    from heapq import nsmallest
+
+    store = SearchStore(root, study)
+    meta, _, _ = load(store, limit=0)
+    plan = SearchPlan.model_validate(meta["plan"]).model_copy(update={"scoring": scoring})
+    counts = dict(completed=0, eligible=0)
+    closest = []
+
+    def eligible():
+        for row in store.scan():
+            counts["completed"] += 1
+            folds = row["folds"]
+            if "analytics" not in folds[0]["validation"]:
+                if not row.get("validation_scores") and (
+                    set(scoring.limits) | set(weights(plan))
+                ) & {"sharpe", "payoff", "profit_factor"}:
+                    raise ValueError("旧记录缺少权益或交易统计，请另建研究复算")
+                for f, g in zip(folds, row.get("validation_scores", []), strict=False):
+                    f["validation"]["analytics"] = {**g["metrics"], "missing": g["missing"]}
+            updated = score_folds(plan, folds)
+            result = dict(
+                trial_id=row["trial_id"],
+                candidate=row["candidate"],
+                params=row["params"],
+                score=updated["score"],
+                validation_scores=updated["validation_scores"],
+                distance=updated["distance"],
+                exclusions=updated["exclusions"],
+            )
+            if updated["eligible"]:
+                counts["eligible"] += 1
+                yield result
+            elif not counts["eligible"]:
+                closest.append(result)
+                closest.sort(key=lambda r: (r["distance"], r["candidate"]))
+                del closest[3:]
+
+    ranking = nsmallest(limit, eligible(), key=lambda r: (-r["score"], r["candidate"]))
+    return dict(
+        **counts,
+        study_id=study,
+        ranking=ranking,
+        closest=[] if ranking else closest,
+        scoring=scoring.model_dump(),
+        formula=formula(plan),
+        read_only=True,
+    )
 
 
 def finalize(root, study):
@@ -202,11 +245,26 @@ def evaluate_one(evaluator, key, indices, db):
     folds, report_id, reused = evaluator.mapping.resolve(
         db, mapping, compute, signature=lambda: bits
     )
+    # Legacy mappings predate close-to-close moments. Verify the old summaries
+    # before deriving additional metrics without overwriting the original report.
+    replayed = "analytics" not in folds[0]["train"]
+    enriched = folds
+    if replayed:
+        enriched = evaluator.fold_results(evaluator.signals.events(strategy), strategy.protection)
+        prior = [
+            {name: {k: v for k, v in m.items() if k != "analytics"} for name, m in fold.items()}
+            for fold in enriched
+        ]
+        if prior != folds:
+            raise ValueError("历史评估复算不一致")
+    metrics = evaluator.score_folds(enriched)
+    metrics["folds"] = folds
     return (
         key,
         params,
         dict(
-            **evaluator.score_folds(folds),
+            **metrics,
+            metrics_replayed=replayed,
             strategy_id=mapping.strategy_id,
             family_id=mapping.family_id,
             evaluation_id=mapping.evaluation_id,
@@ -284,8 +342,8 @@ def run(
     actor="unknown",
     job_id=None,
 ):
-    if not 1 <= workers <= 32 or (plan.method == "tpe" and workers != 1):
-        raise ValueError("Choose 1..32 workers, or 1 for adaptive TPE")
+    if not 1 <= workers <= 32 or (plan.method in ("tpe", "anneal", "auto") and workers != 1):
+        raise ValueError("Choose 1..32 workers, or 1 for TPE, annealing or auto")
     store = SearchStore(root, plan.study_id)
     key_id = identity(plan)
     run = Run(
@@ -299,7 +357,8 @@ def run(
         plan_id=key_id,
         method=plan.method,
         seed=plan.seed,
-        score_version="net-return-minus-drawdown/v1",
+        score_version=plan.scoring.version if plan.scoring else "net-return-minus-drawdown/v1",
+        scoring=plan.scoring.model_dump() if plan.scoring else None,
         budget=plan.budget,
         workers=workers,
         costs=plan.costs.model_dump(),
@@ -324,6 +383,16 @@ def run(
             market = pin(root, plan, higher)
             meta = dict(
                 plan_id=key_id,
+                validation_windows=[
+                    dict(
+                        start=shift(market["start"], market["interval"], b),
+                        end=shift(market["start"], market["interval"], c),
+                    )
+                    for _, b, c in plan.split.windows()
+                ],
+                expansion=candidates.expansion,
+                sampler=selection(plan, len(candidates)),
+                formula=formula(plan),
                 plan=plan.model_dump(mode="json"),
                 market=market,
                 unique=len(candidates),
@@ -333,7 +402,11 @@ def run(
                 check_fill_overlap(root, market)
                 store.save(meta)
             records = []
+        sampler = meta.get("sampler") or selection(plan, len(candidates))
+        effective = plan.model_copy(update={"method": sampler["method"]})
         run.pin(
+            sampler=sampler,
+            expansion=candidates.expansion,
             market=meta["market"],
             previous=len(records),
             unique=len(candidates),
@@ -349,9 +422,12 @@ def run(
             return
 
         sources = {}
+        states = {}
 
         def keys():
-            for key in islice(proposals(plan, candidates, records, sources=sources), count):
+            for key in islice(
+                proposals(effective, candidates, records, sources=sources, states=states), count
+            ):
                 store.propose(run.id, key, candidates[key])
                 yield key
 
@@ -365,11 +441,13 @@ def run(
                     study_id=plan.study_id,
                     trial_id=uuid4().hex,
                     candidate=key,
-                    proposal=sources.pop(key, plan.method),
+                    proposal=sources.pop(key, effective.method),
                     params=params,
                     indices=candidates[key],
                     **metrics,
                 )
+                if key in states:
+                    record["annealing"] = transition(states.pop(key), key, record["train_score"])
                 store.checkpoint(record, run_id=run.id)
                 records.append(dict(candidate=key, train_score=record["train_score"]))
                 if on_result:

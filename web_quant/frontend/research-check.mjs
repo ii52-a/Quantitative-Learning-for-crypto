@@ -139,7 +139,7 @@ try {
   await button("打开规则编辑器").click();
   await button("CLI JSON").click();
   const draftPlan = JSON.parse(await label("研究配置 JSON").inputValue());
-  expect(draftPlan.method).toBe("tpe");
+  expect(draftPlan.method).toBe("auto");
   expect(draftPlan.costs.leverage).toBe(3);
   expect(draftPlan.market.interval).toBe("1m");
   await button("CLI JSON").click();
@@ -484,6 +484,7 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   expect(fixed.ranking[0].params).toEqual({fast:12,slow:26,signal:9})
   if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-single.png")})
   await button("机器学习调参").click()
+  await label("搜索方式").selectOption("tpe")
   await label("尝试组数").fill("5")
   await expect(page.locator(".quick-form .warning")).toContainText("仅采样")
   await label("尝试组数").fill("8")

@@ -4,21 +4,26 @@ import { active, api, numberText as num, statusNames, timeText } from "./api";
 import { Settings } from "./DeskSettings";
 import { Heatmap } from "./ResearchDetail";
 import { Equity, Trajectory } from "./DeskCharts";
-import { Validation, methodName, describeParams } from "./Results";
+import { Ranking, Compare, Breakdown } from "./Scoring";
+import { Validation, methodName } from "./Results";
 
 function QuickResult({ report, go }) {
   const [index, focus] = useState(0),
     [saving, save] = useState(false),
     [error, fail] = useState("");
   const { market, plan, ranking, completed, eligible, unique } = report;
-  const [expanded, expand] = useState(false);
-  const row = ranking[index] || ranking[0] || report.unranked;
+  const row =
+    ranking[index] || ranking[0] || report.closest?.[index] || report.unranked;
   async function archive(selected) {
     save(true);
     try {
       const header = await api("/records/reports", {
         method: "POST",
-        body: { kind: "search", identifier: plan.study_id, trial_id: selected ? row.trial_id : undefined },
+        body: {
+          kind: "search",
+          identifier: plan.study_id,
+          trial_id: selected ? row.trial_id : undefined,
+        },
       });
       go("reports", { report: header });
     } catch (e) {
@@ -38,12 +43,16 @@ function QuickResult({ report, go }) {
       <p className="result-caption">
         {plan.hypothesis} ·{" "}
         {unique > 1 &&
-          methodName[plan.method] +
+          methodName[report.sampler?.method || plan.method] +
             " · 已算 " +
             completed +
             " 组，入榜 " +
             eligible +
-            " 组 · "}
+            " 组 · " +
+            (report.exhausted
+              ? "已穷尽"
+              : "剩余 " + (unique - completed) + " 组") +
+            " · "}
         {report.final
           ? "已封存，仅展示验证结果"
           : plan.split.test
@@ -51,72 +60,9 @@ function QuickResult({ report, go }) {
             : "未预留测试段"}
       </p>
       {row && <Validation key={row.trial_id} row={row} />}
-      {!eligible && (
-        <p className="warning">
-          没有组合入榜。每个验证段至少需 {plan.min_trades}{" "}
-          笔交易，强平或风控终止的组合不参与排名。
-          {row && "上方展示第一组实际结果。"}
-        </p>
-      )}
-      {ranking.length > 1 && (
-        <>
-          <div className="quick-line">
-            <h3>验证排名</h3>
-            <small>得分越高越好 · 点击切换组合</small>
-          </div>
-          <div className="quick-table table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>排名</th>
-                  <th>参数</th>
-                  <th>各段净收益率</th>
-                  <th>得分</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ranking.slice(0, expanded ? 10 : 5).map((item, i) => (
-                  <tr
-                    key={item.trial_id}
-                    data-selected={i === index}
-                    onClick={() => focus(i)}
-                  >
-                    <td>{i + 1}</td>
-                    <td>
-                      <button className="bare" aria-pressed={i === index}>
-                        {describeParams(item.params)}
-                      </button>
-                    </td>
-                    <td>
-                      {item.folds
-                        .map((f) => num(f.validation.return_pct) + "%")
-                        .join(" / ")}
-                    </td>
-                    <td>{num(item.score, 4)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="quick-line">
-            <small>
-              得分 = 净收益率 − {plan.drawdown_weight} × 最大回撤
-              {plan.split.folds > 1 ? "，多段取平均" : ""}
-            </small>
-            {ranking.length > 5 && (
-              <button
-                className="bare"
-                onClick={() => {
-                  if (expanded && index >= 5) focus(0);
-                  expand(!expanded);
-                }}
-              >
-                {expanded ? "收起排名" : "查看前 " + ranking.length + " 名"}
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      <Ranking {...{ report, index, focus }} />
+      <Breakdown row={row} />
+      {unique > 1 && <Compare report={report} />}
       {row && (
         <Equity
           key={"equity-" + row.trial_id}
@@ -138,7 +84,11 @@ function QuickResult({ report, go }) {
             保存当前候选报告
           </button>
         )}
-        <button onClick={() => archive(false)} title="保存整项研究，默认展示验证第一名" disabled={saving || !completed}>
+        <button
+          onClick={() => archive(false)}
+          title="保存整项研究，默认展示验证第一名"
+          disabled={saving || !completed}
+        >
           <FileText size={14} />
           {unique > 1 ? "保存整项研究报告" : "保存并查看报告"}
         </button>
@@ -184,7 +134,11 @@ export function QuickDesk({ state, jobs, cancel, go, submitted, openConfig }) {
     async function load() {
       try {
         const report = await get("");
-        if (!report.ranking.length && report.completed)
+        if (
+          !report.ranking.length &&
+          !report.closest?.length &&
+          report.completed
+        )
           report.unranked = (await get("/trials?limit=1"))[0];
         if (!ctrl.signal.aborted) {
           show(report);

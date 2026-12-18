@@ -162,8 +162,23 @@ def search_summary(data):
     body = ""
     if not ranking:
         body = "<p>没有符合排名条件的组合。请检查每段交易次数、强平和风控状态。</p>"
+    if data.get("closest"):
+        body = "<h2>没有符合排名条件的组合 · 最接近的候选</h2>" + "".join(
+            f"<p>{params(r['params'])} · {safe('，'.join(r['exclusions']))}</p>"
+            for r in data["closest"]
+        )
     if leader:
-        heading = "回测参数" if fixed else ("验证排名第一" if ranking else "首组结果 · 未入榜")
+        heading = (
+            "回测参数"
+            if fixed
+            else (
+                "验证排名第一"
+                if ranking
+                else "最接近 · 未入榜"
+                if data.get("closest")
+                else "首组结果 · 未入榜"
+            )
+        )
         if data.get("selected"):
             heading = f"所选候选 · {safe(leader['trial_id'])}"
         body += f"<h2>{heading}　{params(leader['params'])}</h2>"
@@ -197,15 +212,39 @@ def search_summary(data):
             returns = " / ".join(
                 number(f["validation"]["return_pct"], "%") for f in candidate["folds"]
             )
+
+            def column(key, candidate=candidate):
+                return (
+                    " / ".join(
+                        number(g["metrics"].get(key), digits=3)
+                        for g in candidate.get("validation_scores", [])
+                    )
+                    or "—"
+                )
+
+            finals = " / ".join(number(f["validation"]["final"]) for f in candidate["folds"])
             rows.append(
                 f'<tr><td>{i}</td><td class="params">{params(candidate["params"])}</td>'
-                f"<td>{returns}</td><td>{number(candidate['score'], digits=4)}</td></tr>"
+                f"<td>{returns}</td><td>{finals}</td><td>{column('max_drawdown_pct')}</td>"
+                f"<td>{column('payoff')}</td><td>{column('sharpe')}</td><td>{column('trades')}</td><td>{number(candidate['score'], digits=4)}</td></tr>"
             )
-        body += "<h2>验证段排名</h2>" + table(["名次", "参数", "各段净收益率", "得分"], rows)
-        weight = data["plan"].get("drawdown_weight", 1)
-        body += (
-            f"<p>每段得分为净收益率减去 {safe(weight)} 倍最大回撤，多段取平均。各段独立计算。</p>"
+        body += "<h2>验证段排名</h2>" + table(
+            [
+                "名次",
+                "参数",
+                "各段净收益率",
+                "期末权益",
+                "回撤 %",
+                "盈亏比",
+                "夏普",
+                "交易数",
+                "得分",
+            ],
+            rows,
         )
+        weight = data["plan"].get("drawdown_weight", 1)
+        rule = data.get("formula") or f"净收益率减去 {weight} 倍最大回撤"
+        body += f"<p>每段得分为 {safe(rule)}，多段取平均。各段独立计算。</p>"
     return body
 
 
@@ -225,9 +264,21 @@ def render(document):
     ]
     caption = KINDS[kind]
     if kind == "search":
-        method = {"grid": "网格", "random": "随机", "tpe": "TPE 调参"}.get(
-            data["plan"].get("method"), "参数搜索"
-        )
+        from datetime import UTC, datetime
+
+        for i, region in enumerate(data.get("validation_windows", []), 1):
+            dates = [
+                datetime.fromtimestamp(region[k] / 1000, UTC).strftime("%Y-%m-%d %H:%M")
+                for k in ("start", "end")
+            ]
+            facts.append((f"验证段 {i} UTC（不含结束）", " 至 ".join(dates)))
+        method = {
+            "grid": "网格",
+            "random": "随机",
+            "tpe": "TPE 调参",
+            "anneal": "模拟退火",
+            "auto": "自动",
+        }.get(data.get("sampler", {}).get("method", data["plan"].get("method")), "参数搜索")
         caption = (
             "单组回测"
             if data.get("unique") == 1

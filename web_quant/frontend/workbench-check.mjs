@@ -79,6 +79,9 @@ try {
   await label("止损最大").fill("1");
   await label("止损步长").fill("0.5");
   await label("尝试组数").fill("3");
+  await expect(page.locator(".auto-choice")).toContainText("随机");
+  await label("搜索方式").selectOption("anneal");
+  await label("评分标准").selectOption("return_pct");
   await expect(page.locator(".desk-estimate")).toContainText(
     "10 组有效 · 重复 4 组",
   );
@@ -93,6 +96,12 @@ try {
   await expect(page.getByRole("img", { name: "净权益" })).toBeVisible({
     timeout: 60000,
   });
+  await expect(page.locator(".quick-table tbody tr")).toHaveCount(3);
+  await expect(page.locator(".quick-output")).toContainText("接受概率");
+  await page.getByText("用其他标准重排 · 不重新回测").click();
+  await label("重排标准").selectOption("sharpe");
+  await button("比较前十名").click();
+  await expect(page.locator(".score-details").last()).toContainText("样本标准差");
   await page.locator(".quick-table tbody tr").nth(1).click();
   await expect(page.locator(".quick-output .outcome")).toHaveCount(1);
   await label("曲线样本").selectOption("train");
@@ -113,6 +122,16 @@ try {
       path: join(process.env.QUANTLAB_SCREENSHOTS, "p91-desktop.png"),
       fullPage: true,
     });
+  await label("评分标准").selectOption("custom");
+  await label("最大回撤 %权重").fill("-2");
+  await page.getByText(/收益与风险限制/).click();
+  await label("净收益率 %下限").fill("9999");
+  await expect(page.locator(".quick-form")).toContainText("2 × 最大回撤");
+  await button("开始调参").click();
+  await expect(page.locator(".near-results")).toContainText("无合格组合", {timeout:30000});
+  await expect(page.locator(".near-results")).toContainText("9999");
+  await expect(page.locator(".quick-table")).toHaveCount(0);
+  await expect(page.locator(".near-results button")).toHaveCount(3);
   expect(failures).toEqual([]);
   console.log("Workbench smoke passed.");
 } catch (e) {

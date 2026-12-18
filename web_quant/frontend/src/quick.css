@@ -386,3 +386,64 @@
     height: 105px;
   }
 }
+.quick-form .auto-choice {
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+}
+.score-range {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 0;
+  color: #c3ccd8;
+  font-size: 13px;
+}
+.score-fields,
+.score-details,
+.near-results {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.score-fields small,
+.validation-date {
+  display: block;
+  margin-top: 6px;
+}
+.score-details {
+  font-size: 13px;
+  color: #b8c1cc;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.score-details summary {
+  cursor: pointer;
+}
+.score-details .quick-line {
+  margin-top: 8px;
+}
+.near-results button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  margin: 5px 0;
+}
+.near-results button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.quick-table table {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.quick-table th,
+.quick-table td:not(:nth-child(2)) {
+  white-space: nowrap;
+}
+.quick-table td:nth-child(2) {
+  min-width: 130px;
+}
+.quick-table tr[data-selected="true"] b {
+  color: var(--accent);
+}

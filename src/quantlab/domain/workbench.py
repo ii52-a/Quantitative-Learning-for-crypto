@@ -11,6 +11,7 @@ from pydantic import Field
 from .experiments import Direction, IsolatedRisk, Model, Origin, StudyId
 from .market import MarketInput
 from .scope import Range
+from .scoring import Method, Scoring
 from .search import Relation
 
 
@@ -111,7 +112,10 @@ class Desk(Model):
     preset: Literal["macd", "ema", "rsi", "boll", "sma", "dual", "atr"] = "macd"
     direction: Direction = "long"
     axes: dict[str, list[Decimal] | Range] = Field(default_factory=dict, max_length=32)
-    method: Literal["grid", "random", "tpe"] = "grid"
+    method: Method = "grid"
+    scoring: Scoring | None = Field(None, exclude_if=lambda v: v is None)
+    min_trades: int = Field(1, ge=0, le=1000000)
+    drawdown_weight: float = Field(1, ge=0, le=10000)
     budget: int = Field(1, ge=1, le=50000)
     seed: int = Field(42, ge=0, le=2**32 - 1)
     start_day: date | None = None

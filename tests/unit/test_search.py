@@ -133,7 +133,7 @@ def test_validation_and_grid():
     assert len(plan(strategy=dict(entry=UP, exit=DOWN), space={}).candidates()[0]) == 1
 
 
-@pytest.mark.parametrize("method", ["tpe", "random", "grid"])
+@pytest.mark.parametrize("method", ["tpe", "random", "grid", "anneal", "auto"])
 def test_resume_identical_to_uninterrupted(method):
     p = generate("test", "demo", None, "1m", ["5m"], ["ema", "rsi"], [5, 10, 15], method, 20, 42)
     candidates, higher = p.candidates()
@@ -351,3 +351,151 @@ def test_concurrent_mapping_and_failed_attempt(tmp_path):
         results = [pool.submit(worker) for _ in range(2)]
         assert sorted(f.result() for f in results) == [False, True]
     assert len(calls) == 1
+
+
+def test_validation_metrics_and_limits():
+    from math import sqrt
+
+    from quantlab.application.scoring import analytics, score_folds
+
+    a = analytics(100, [110, 99, 99], [10, -2, 6], "1d")
+    assert a["payoff"] == 4 and a["profit_factor"] == 8
+    assert a["sharpe"] == pytest.approx(0, abs=1e-10)
+    assert analytics(100, [110, 110], [10], "1d")["sharpe"] == pytest.approx(sqrt(365 / 2))
+    assert analytics(100, [110, 110], [10], "1d")["missing"]["payoff"] == "无亏损交易"
+    assert analytics(100, [100, 100], [], "1m")["missing"]["sharpe"] == "零波动"
+    assert analytics(100, [100], [], "1m")["missing"]["sharpe"] == "数据不足"
+    m = dict(
+        return_pct=6,
+        max_drawdown_pct=2,
+        win_rate=50,
+        trades=3,
+        isolated=dict(status="completed"),
+        analytics=a,
+    )
+    folds = [
+        dict(train=m, validation=m),
+        dict(train={**m, "return_pct": 999}, validation={**m, "return_pct": 2}),
+    ]
+    for objective, value in [
+        ("return_pct", 4),
+        ("composite", 2),
+        ("risk_return", 2),
+        ("payoff", 4),
+        ("sharpe", 0),
+    ]:
+        result = score_folds(plan(scoring=dict(objective=objective)), folds)
+        assert result["eligible"] and result["score"] == pytest.approx(value, abs=1e-10)
+    cfg = dict(
+        objective="custom",
+        weights=dict(return_pct=2, max_drawdown_pct=-1),
+        limits=dict(return_pct=dict(low=3), trades=dict(high=3)),
+    )
+    result = score_folds(plan(scoring=cfg), folds)
+    assert result["train_score"] == 10 and result["score"] == 6
+    assert not result["eligible"] and len(result["exclusions"]) == 1
+    assert result["validation_scores"][0]["contributions"] == dict(
+        return_pct=12, max_drawdown_pct=-2
+    )
+    folds[0]["validation"] = {**m, "max_drawdown_pct": 0}
+    result = score_folds(plan(scoring=dict(objective="risk_return")), folds)
+    assert (
+        result["score"] is None and not result["eligible"] and "零回撤" in str(result["exclusions"])
+    )
+    for bad in (
+        dict(objective="custom"),
+        dict(limits={"trades": {"low": 10, "high": 1}}),
+        dict(objective="custom", weights={"payoff": 0}),
+    ):
+        with pytest.raises(ValueError):
+            plan(scoring=bad)
+
+
+@pytest.mark.parametrize("method", ["auto", "anneal", "tpe"])
+def test_adaptive_history_and_rerank(tmp_path, method, monkeypatch):
+    from quantlab.application.exploration import next_candidate
+    from quantlab.application.search import rerank
+    from quantlab.domain.scoring import Scoring
+
+    publish(tmp_path)
+    p = plan(method=method, budget=2, scoring=dict(objective="return_pct"))
+    run(tmp_path, p)
+    run(tmp_path, p.model_copy(update={"budget": 3}))
+    expected = next_candidate(tmp_path, None, "case")["proposal"]["candidate"]
+    run(tmp_path, p.model_copy(update={"budget": 10}))
+    store = SearchStore(tmp_path, "case")
+    rows = store.read()[1]
+    assert len(rows) == 5 and rows[3]["candidate"] == expected
+    saved = report(tmp_path, "case")
+    assert saved["exhausted"] and saved["remaining"] == 0 and saved["expansion"]["duplicates"] == 1
+    assert len(saved["validation_windows"]) == 2
+    if method == "auto":
+        assert saved["sampler"]["method"] == "random"
+    if method == "anneal":
+        assert rows[0]["annealing"]["accepted"]
+        assert rows[-1]["annealing"]["best_score"] == max(r["train_score"] for r in rows)
+        assert rows[-1]["annealing"]["temperature"] == pytest.approx(0.97**4)
+        assert store.trajectory()["annealing"] == rows[-1]["annealing"]
+    monkeypatch.setattr(Signals, "events", lambda *_: pytest.fail("unexpected matching"))
+    compare = rerank(tmp_path, "case", Scoring(limits={"trades": {"low": 10000}}))
+    assert compare["ranking"] == [] and len(compare["closest"]) == 3
+    assert report(tmp_path, "case") == saved
+    run(
+        tmp_path,
+        p.model_copy(
+            update={
+                "study_id": "other",
+                "budget": 10,
+                "scoring": Scoring(limits={"trades": {"low": 10000}}),
+            }
+        ),
+    )
+    other = report(tmp_path, "other")
+    assert other["eligible"] == 0 and len(other["closest"]) == 3
+    assert all(r["reused"] and r["exclusions"] for r in other["closest"])
+
+
+def test_null_training_feedback():
+    p = plan(method="tpe", space={"threshold": list(range(90, 102))})
+    candidates, _ = p.candidates()
+    records = []
+    sources = {}
+    for key in proposals(p, candidates, records, sources=sources):
+        records.append(dict(candidate=key, train_score=None))
+    assert len(records) == 12 and "adaptive" not in sources.values()
+
+
+def test_auto_month_and_pinned_feedback():
+    from quantlab.application.sampling import selection
+
+    p = plan(market={"dataset": "demo", "interval": "1mo"}, method="auto", budget=6)
+    assert selection(p, 6)["method"] == "grid"
+    assert selection(p, 7)["method"] == "tpe"
+    assert selection(p, 7)["minutes_per_trial"] == 43200 * 500
+
+
+def test_original_fold_reuse_requires_checked_replay(tmp_path, monkeypatch):
+    from quantlab.application.search import rerank
+    from quantlab.domain.scoring import Scoring
+    from quantlab.infrastructure.mapping import MappingStore
+
+    publish(tmp_path)
+    original = Evaluator.segment
+
+    def legacy(*args, **kwargs):
+        result = original(*args, **kwargs)
+        result.pop("analytics")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Evaluator, "segment", legacy)
+        run(tmp_path, plan(budget=1))
+    old = SearchStore(tmp_path, "case").read()[1][0]
+    mapping = MappingStore(tmp_path)
+    before = mapping.lookup(old["evaluation_id"])
+    run(tmp_path, plan(study_id="new", budget=1, scoring={"objective": "sharpe"}))
+    new = SearchStore(tmp_path, "new").read()[1][0]
+    assert new["metrics_replayed"] and new["reused"]
+    assert new["folds"] == old["folds"] and mapping.lookup(old["evaluation_id"]) == before
+    result = rerank(tmp_path, "new", Scoring(objective="sharpe"))
+    assert result["eligible"] == int(new["eligible"])

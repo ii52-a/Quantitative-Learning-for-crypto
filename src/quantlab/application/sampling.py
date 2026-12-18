@@ -3,18 +3,22 @@
 import random
 
 
-def proposals(plan, candidates, records, *, sources=None):
+def proposals(plan, candidates, records, *, sources=None, states=None):
+    method = selection(plan, len(candidates))["method"]
+    if method == "anneal":
+        yield from annealing(plan, candidates, records, sources, states)
+        return
     remaining = dict.fromkeys(candidates)
     for row in records:
         remaining.pop(row["candidate"])
-    if plan.method == "grid":
+    if method == "grid":
         yield from remaining
         return
 
     order = list(candidates)
     random.Random(plan.seed).shuffle(order)
     fallback = (key for key in order if key in remaining)
-    if plan.method == "random":
+    if method == "random":
         yield from fallback
         return
 
@@ -31,12 +35,18 @@ def proposals(plan, candidates, records, *, sources=None):
     def observe(row):
         study.add_trial(
             optuna.trial.create_trial(
-                params=candidates[row["candidate"]], distributions=axes, value=row["train_score"]
+                params=candidates[row["candidate"]],
+                distributions=axes,
+                value=row["train_score"],
+                state=optuna.trial.TrialState.FAIL
+                if row["train_score"] is None
+                else optuna.trial.TrialState.COMPLETE,
             )
         )
 
     for row in records:
         observe(row)
+    observed = sum(row["train_score"] is not None for row in records)
     while remaining:
         # Independent seed by step makes resumed proposals identical to uninterrupted runs.
         study.sampler = optuna.samplers.TPESampler(
@@ -44,7 +54,7 @@ def proposals(plan, candidates, records, *, sources=None):
         )
         trial = study.ask(axes)
         key = by_indices.get(tuple(trial.params[name] for name in axes))
-        origin = "startup" if len(records) < 5 else "adaptive"
+        origin = "startup" if observed < 5 else "adaptive"
         if key not in remaining:
             origin = "invalid_fallback" if key is None else "duplicate_fallback"
             study.tell(trial, state=optuna.trial.TrialState.FAIL)
@@ -54,7 +64,108 @@ def proposals(plan, candidates, records, *, sources=None):
         if sources is not None:
             sources[key] = origin
         yield key
+        observed += int(records[-1]["train_score"] is not None)
         if trial is None:
             observe(records[-1])
         else:
-            study.tell(trial, records[-1]["train_score"])
+            score = records[-1]["train_score"]
+            if score is None:
+                study.tell(trial, state=optuna.trial.TrialState.FAIL)
+            else:
+                study.tell(trial, score)
+
+
+def selection(plan, size):
+    """Freeze the decision at the first budget, including on later extensions."""
+    tf = plan.market.interval
+    minutes = 43200 if tf == "1mo" else int(tf[:-1]) * dict(m=1, h=60, d=1440, w=10080)[tf[-1]]
+    cost = minutes * (plan.split.train + plan.split.validation) * plan.split.folds
+    method = plan.method
+    reason = "手动选择"
+    if method == "auto":
+        if plan.budget >= size:
+            method, reason = "grid", "预算足够，按顺序遍历所有有效组合"
+        elif plan.budget <= 5:
+            method, reason = "random", "前 5 组仅采样，采用无放回随机"
+        elif cost >= 1000 or plan.budget >= 20:
+            method, reason = "tpe", "单组成本较高或反馈充足，先采样 5 组再自适应"
+        else:
+            method, reason = "random", "单组成本低且预算有限，优先随机覆盖"
+    return dict(
+        method=method, reason=reason, initial_budget=plan.budget, minutes_per_trial=cost, space=size
+    )
+
+
+def transition(state, key, score):
+    """Metropolis update. No validation scores or eligibility enter the chain."""
+    from math import exp
+
+    old = state["current_score"]
+    probability = (
+        0.0
+        if score is None
+        else 1.0
+        if old is None or score >= old
+        else exp((score - old) / state["temperature"])
+    )
+    accepted = state["draw"] < probability
+    best = state["best_score"]
+    improved = score is not None and (best is None or score > best)
+    return {
+        **state,
+        "accepted": accepted,
+        "probability": probability,
+        "current": key if accepted else state["current"],
+        "current_score": score if accepted else old,
+        "best": key if improved else state["best"],
+        "best_score": score if improved else best,
+    }
+
+
+def annealing(plan, candidates, records, sources, states):
+    rng = random.Random(plan.seed)
+    order = list(candidates)
+    rng.shuffle(order)
+    unseen = set(order)
+    fallback = iter(order)
+    names = sorted(plan.space)
+    by_point = {tuple(candidates[k][name] for name in names): k for k in order}
+    current = best = current_score = best_score = None
+    step = 0
+    while unseen:
+        neighbors = []
+        if current is not None:
+            indices = candidates[current]
+            point = tuple(indices[name] for name in names)
+            for i in range(len(point)):
+                for delta in (-1, 1):
+                    other = by_point.get((*point[:i], point[i] + delta, *point[i + 1 :]))
+                    if other in unseen:
+                        neighbors.append(other)
+        kind = "neighbor" if neighbors else ("restart" if step else "initial")
+        key = rng.choice(neighbors) if neighbors else next(k for k in fallback if k in unseen)
+        unseen.remove(key)
+        state = dict(
+            temperature=max(1e-6, 0.97**step),
+            cooling=0.97,
+            draw=rng.random(),
+            current=current,
+            current_score=current_score,
+            best=best,
+            best_score=best_score,
+            initial=order[0],
+            neighbors=len(neighbors),
+        )
+        if step == len(records):
+            if sources is not None:
+                sources[key] = kind
+            if states is not None:
+                states[key] = state
+            yield key
+        row = records[step]
+        if row["candidate"] != key:
+            raise ValueError("退火历史与种子不一致，无法续跑")
+        result = transition(state, key, row["train_score"])
+        current, current_score = result["current"], result["current_score"]
+        best, best_score = result["best"], result["best_score"]
+        step += 1

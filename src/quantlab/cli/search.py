@@ -109,11 +109,17 @@ def plan(
 @search.command()
 def validate(path: Path, json_output: Compact = False):
     """Validate every expanded rule without accessing markets."""
+    from quantlab.application.sampling import selection
+    from quantlab.application.scoring import formula
+
     plan = read(path)
     candidates, higher = plan.candidates()
     emit(
         dict(
             unique=len(candidates),
+            expansion=candidates.expansion,
+            sampler=selection(plan, len(candidates)),
+            formula=formula(plan),
             higher=higher,
             windows=list(plan.split.windows()),
             test=[plan.split.development, plan.split.development + plan.split.test],
@@ -171,6 +177,31 @@ def rank(
     from quantlab.application.search import report
 
     emit(report(workspace(), study, limit, offset), json_output)
+
+
+@search.command()
+def trajectory(study: Study, training: bool = False, json_output: Compact = False):
+    """Inspect proposal counts, reuse, best scores and sampled parameters."""
+    from quantlab.application.search import load
+
+    store = SearchStore(workspace(), study)
+    load(store, limit=0)
+    emit(store.trajectory(training=training), json_output)
+
+
+@search.command()
+def rerank(
+    study: Study,
+    scoring: Annotated[Path, typer.Option(help="Scoring YAML or JSON")],
+    limit: int = typer.Option(10, min=1, max=1000),
+    json_output: Compact = False,
+):
+    """Compare a different objective on existing validation folds, without rerunning."""
+    from quantlab.application.search import rerank as compare
+    from quantlab.domain.scoring import Scoring
+
+    cfg = Scoring.model_validate(yaml.safe_load(scoring.read_text(encoding="utf8")))
+    emit(compare(workspace(), study, cfg, limit), json_output)
 
 
 @search.command()

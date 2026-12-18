@@ -133,6 +133,7 @@ class Ledger:
         self.count = {"long": 0, "short": 0}
         self.net = {"long": 0.0, "short": 0.0}
         self.limited = 0
+        self.pnls = []
 
     def record(self, e):
         if e["event"] == "funding":
@@ -158,6 +159,7 @@ class Ledger:
         self.qty += e["qty"]
         if abs(self.qty) >= paper.EPS:
             return
+        self.pnls.append(self.pnl)
         a = self.account
         a.all_usdt += self.pnl
         a.total += 1
@@ -204,7 +206,9 @@ def tighten(c, s, rule):
             s["stop"] = level
 
 
-def execute(spec, frame, events, *, tape=None, trace=None, fast=True, protection=None):
+def execute(
+    spec, frame, events, *, tape=None, trace=None, fast=True, protection=None, with_metrics=False
+):
     """No intra-candle decisions. Submit once at the previous completed close."""
     c = settings(spec, frame)
     if tape is None:
@@ -328,6 +332,10 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True, protection
         trace.update(
             trades=a.trades, fills=fills, equity=equity, drawdown=dd, events=orders, frame=frame
         )
+    if with_metrics:
+        from .scoring import analytics
+
+        base["analytics"] = analytics(c.initial, equity, ledger.pnls, spec.interval)
     return MarketSummary(
         **base,
         max_drawdown_pct=round(m["max_drawdown_pct"], 6),

@@ -201,7 +201,13 @@ export function Trajectory({ study, completed, job }) {
   useEffect(() => {
     if (!completed) return;
     const ctrl = new AbortController();
-    api("/research/searches/" + study + "/trajectory", { signal: ctrl.signal })
+    api(
+      "/research/searches/" +
+        study +
+        "/trajectory" +
+        (job ? "?training=true" : ""),
+      { signal: ctrl.signal },
+    )
       .then((d) => {
         if (!ctrl.signal.aborted) show(d);
       })
@@ -209,7 +215,7 @@ export function Trajectory({ study, completed, job }) {
         if (!ctrl.signal.aborted) show({ error: e.message });
       });
     return () => ctrl.abort();
-  }, [study, completed]);
+  }, [study, completed, !!job]);
   const elapsed = job
     ? Math.max(
         0,
@@ -245,25 +251,46 @@ export function Trajectory({ study, completed, job }) {
       ) : (
         state && (
           <small>
-            最佳验证分 {num(state.best, 4)} · 合格 {state.eligible} · 新算{" "}
+            {state.training ? "最佳训练分" : "最佳验证分"} {num(state.best, 4)}{" "}
+            · {state.training ? "有效训练分" : "合格"} {state.eligible} · 新算{" "}
             {state.created} · 复用 {state.reused}
+            {state.metrics_replayed > 0 && "（其中补算指标 " + state.metrics_replayed + " 组）"}
           </small>
         )
       )}
-      {state?.proposals && Object.keys(state.proposals).some(
-        (k) => ["startup", "adaptive", "invalid_fallback", "duplicate_fallback"].includes(k),
-      ) && (
+      {state?.annealing && (
         <small>
-          启动采样 {state.proposals.startup || 0} · 实际自适应 {state.proposals.adaptive || 0}
-          {" "}· 重复回退 {state.proposals.duplicate_fallback || 0}
-          {" "}· 无效回退 {state.proposals.invalid_fallback || 0}
-          {state.proposals.unknown ? " · 来源未记录 " + state.proposals.unknown : ""}
+          模拟退火 · 温度 {num(state.annealing.temperature, 5)} · 接受概率{" "}
+          {num(state.annealing.probability * 100)}%
+          {state.annealing.accepted ? " · 接受" : " · 拒绝"} · 当前训练分{" "}
+          {num(state.annealing.current_score, 4)} · 历史最佳训练分{" "}
+          {num(state.annealing.best_score, 4)} · 邻域{" "}
+          {state.proposals.neighbor || 0} · 重启 {state.proposals.restart || 0}
         </small>
       )}
+      {state?.proposals &&
+        Object.keys(state.proposals).some((k) =>
+          [
+            "startup",
+            "adaptive",
+            "invalid_fallback",
+            "duplicate_fallback",
+          ].includes(k),
+        ) && (
+          <small>
+            启动采样 {state.proposals.startup || 0} · 实际自适应{" "}
+            {state.proposals.adaptive || 0} · 重复回退{" "}
+            {state.proposals.duplicate_fallback || 0} · 无效回退{" "}
+            {state.proposals.invalid_fallback || 0}
+            {state.proposals.unknown
+              ? " · 来源未记录 " + state.proposals.unknown
+              : ""}
+          </small>
+        )}
       {points.length > 1 && (
         <>
           <Chart
-            title="验证分收敛"
+            title={state.training ? "训练分收敛" : "验证分收敛"}
             times={times}
             series={[
               { name: "历史最佳", values: points.map((p) => p.best) },

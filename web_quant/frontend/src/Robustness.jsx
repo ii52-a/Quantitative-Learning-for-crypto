@@ -9,7 +9,7 @@ function Results({ data }) {
       </strong>
       <span className="muted">前沿优先，其次按验证分扣除跨折波动排名。封存仍按原验证排名。</span>
       <span>
-        排除原因可重复 · 单折笔数 {data.excluded.per_fold_trades || 0} · 总笔数{" "}
+        排除原因可重复 · 单折笔数 {data.excluded.per_fold_trades || 0} · 排名限制 {data.excluded.ranking_constraints || 0} · 总笔数{" "}
         {data.excluded.total_trades || 0} · 最差折 {data.excluded.worst_fold || 0}
       </span>
       <div className="research-scroll">

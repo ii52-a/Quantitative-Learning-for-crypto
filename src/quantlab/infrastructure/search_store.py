@@ -71,16 +71,16 @@ class SearchStore:
 
     def candidates(self, plan, plan_id):
         """Reuse only the validated strategy index, never prices, test data or scores."""
-        signature = "quantlab.index.v1:" + plan_id
+        signature = "quantlab.index.v2:" + plan_id
         with closing(sqlite3.connect(self.path)) as db, db:
             row = db.execute(
                 "SELECT checksum,payload FROM candidate_index WHERE signature=?", (signature,)
             ).fetchone()
             if row and sha256(row[1]).hexdigest() == row[0]:
-                higher, rows = json.loads(row[1])
-                return CandidateIndex(sorted(plan.space), rows), higher
+                higher, rows, expansion = json.loads(row[1])
+                return CandidateIndex(sorted(plan.space), rows, expansion), higher
             candidates, higher = plan.candidates()
-            payload = encode([higher, candidates.rows]).encode()
+            payload = encode([higher, candidates.rows, candidates.expansion]).encode()
             db.execute(
                 "INSERT OR REPLACE INTO candidate_index VALUES (1,?,?,?)",
                 (signature, sha256(payload).hexdigest(), payload),
@@ -149,6 +149,10 @@ class SearchStore:
                     "checkpoint",
                     dict(
                         **{key: record[key] for key in fields},
+                        proposal=record.get("proposal"),
+                        annealing=record.get("annealing"),
+                        exclusions=record.get("exclusions", []),
+                        metrics_replayed=record.get("metrics_replayed", False),
                         disposition="reused" if record["reused"] else "created",
                         trades=sum(f["trades"] for f in validations),
                         drawdown=max(f["max_drawdown_pct"] for f in validations),
@@ -191,6 +195,13 @@ class SearchStore:
                     meta["completed"], meta["eligible"] = db.execute(
                         "SELECT count(*),count(*) FILTER (WHERE json_extract(payload,'$.eligible')) FROM results"
                     ).fetchone()
+                    if not meta["eligible"] and meta["completed"] and limit:
+                        meta["closest"] = [
+                            json.loads(raw)
+                            for (raw,) in db.execute("""
+                            SELECT payload FROM results WHERE json_type(payload,'$.distance') IS NOT NULL
+                            ORDER BY json_extract(payload,'$.distance'), candidate LIMIT 3""")
+                        ]
                     sql = """SELECT payload FROM results WHERE json_extract(payload,'$.eligible')
                         ORDER BY json_extract(payload,'$.score') DESC, candidate LIMIT ? OFFSET ?"""
                 elif trial_id is not None:
@@ -199,7 +210,13 @@ class SearchStore:
                 records = [json.loads(r[0]) for r in db.execute(sql, args)]
             return meta, records, json.loads(row[1]) if row[1] else None
 
-    def trajectory(self):
+    def scan(self):
+        """Stream an immutable view of completed rows, including exclusions."""
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            for (raw,) in db.execute("SELECT payload FROM results ORDER BY rowid"):
+                yield json.loads(raw)
+
+    def trajectory(self, *, training=False):
         """Read consistent, bounded sparkline data without transferring full reports."""
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("BEGIN")
@@ -208,10 +225,18 @@ class SearchStore:
             points = []
             best = None
             proposals = {}
-            reused = eligible = 0
-            rows = db.execute("""SELECT json_extract(payload,'$.score'),json_extract(payload,'$.eligible'),
-            json_extract(payload,'$.reused'),json_extract(payload,'$.params'),json_extract(payload,'$.proposal') FROM results ORDER BY rowid""")
-            for i, (score, ok, hit, params, proposal) in enumerate(rows, 1):
+            replayed = reused = eligible = 0
+            last = None
+            rows = db.execute(
+                """SELECT json_extract(payload,?),json_extract(payload,'$.eligible'),
+            json_extract(payload,'$.reused'),json_extract(payload,'$.params'),json_extract(payload,'$.proposal'),json_extract(payload,'$.annealing'),json_extract(payload,'$.metrics_replayed') FROM results ORDER BY rowid""",
+                ("$.train_score" if training else "$.score",),
+            )
+            for i, (score, ok, hit, params, proposal, state, replay) in enumerate(rows, 1):
+                replayed += int(bool(replay))
+                last = state
+                if training:
+                    ok = score is not None
                 kind = proposal or "unknown"
                 proposals[kind] = proposals.get(kind, 0) + 1
                 if ok:
@@ -233,6 +258,9 @@ class SearchStore:
                     )
             return dict(
                 proposals=proposals,
+                training=training,
+                metrics_replayed=replayed,
+                annealing=json.loads(last) if last else None,
                 points=points,
                 total=total,
                 eligible=eligible,

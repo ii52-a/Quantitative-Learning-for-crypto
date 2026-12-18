@@ -19,6 +19,7 @@ from quantlab.domain.experiments import Experiment, IsolatedRisk, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.scope import Scope
+from quantlab.domain.scoring import Scoring
 from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
 from quantlab.domain.simulation import Control, Simulation, Step
 from quantlab.infrastructure.settings import (
@@ -69,6 +70,7 @@ MODELS = {
     "step": Step,
     "control": Control,
     "search": SearchPlan,
+    "scoring": Scoring,
     "scope": Scope,
     "factor": FactorDefinition,
     "robustness": Review,
@@ -165,7 +167,7 @@ def capabilities(json_output: Compact = False):
                 short_rules=["short_entry", "short_exit"],
                 simulation_reverse=True,
             ),
-            "search_methods": ["grid", "random", "tpe"],
+            "search_methods": ["grid", "random", "tpe", "anneal", "auto"],
             "adaptive_search": {
                 "method": "tpe",
                 "engine": "Optuna",

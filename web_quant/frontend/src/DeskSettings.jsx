@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { ArrowUpRight, Play } from "lucide-react";
 import { ContractSettings, contract } from "./ContractSettings";
 import { modes } from "./Direction";
+import { ScoreSettings, scoreRequest } from "./Scoring";
 import { api } from "./api";
 
 const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
@@ -101,7 +102,13 @@ const initial = {
   max_loss: 100,
   max_drawdown: 100,
   funding_rate: 0,
-  method: "tpe",
+  method: "auto",
+  objective: "composite",
+  minimum: 1,
+  penalty: 1,
+  seed: 42,
+  weights: { return_pct: 1, max_drawdown_pct: -1 },
+  bounds: {},
   budget: 10,
   crossing: true,
 };
@@ -171,6 +178,14 @@ export function Settings({ state, busy, launch, openConfig, go }) {
       Object.entries(inputs).map(([k, v]) => [k, values(v)]),
     ),
     method: tuning ? s.method : "grid",
+    ...(tuning
+      ? {
+          scoring: scoreRequest(s),
+          min_trades: s.minimum,
+          drawdown_weight: s.penalty,
+          seed: s.seed,
+        }
+      : {}),
     budget: tuning ? s.budget : 1,
     start_day: s.start_day || null,
     end_day: s.end_day || null,
@@ -490,9 +505,12 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             <label>
               搜索方式
               <select
+                aria-label="搜索方式"
                 value={s.method}
                 onChange={(e) => update({ method: e.target.value })}
               >
+                <option value="auto">自动推荐</option>
+                <option value="anneal">模拟退火</option>
                 <option value="tpe">贝叶斯 TPE</option>
                 <option value="grid">网格</option>
                 <option value="random">随机</option>
@@ -503,6 +521,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
         ) : (
           field("leverage", "杠杆倍数", 1, 125)
         )}
+        {tuning && <ScoreSettings {...{ s, update, data, field }} />}
         {tuning && s.method === "tpe" && (
           <small className="warning">
             {Math.min(s.budget, data?.valid ?? Infinity) <= 5

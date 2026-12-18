@@ -204,7 +204,7 @@ def freeze(root, kind, identifier, *, channel, trial_id=None):
         # An excluded first row is immutable. Never promote it to the ranking.
         if not data["ranking"]:
             _, rows, _ = SearchStore(root, identifier).read(limit=1)
-            data["unranked"] = rows[0]
+            data["unranked"] = (data.get("closest") or rows)[0]
         # Keep the metadata and ranking from the same SQLite read transaction.
         plan = data["plan"]
         source = dict(

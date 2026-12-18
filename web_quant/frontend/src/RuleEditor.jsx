@@ -365,7 +365,7 @@ export function RuleEditor({ plan, change, axisValidity }) {
         <div className="rule-line">
           <Field
             name="方法"
-            choices={{ grid: "网格", random: "随机", tpe: "Optuna TPE" }}
+            choices={{ grid: "网格", random: "随机", tpe: "Optuna TPE", anneal:"模拟退火",auto:"自动" }}
             value={plan.method ?? "grid"}
             change={(method) => change({ method })}
           />

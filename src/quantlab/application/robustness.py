@@ -12,7 +12,7 @@ from .search import Evaluator, load
 from .stress import simulate
 
 
-def statistics(row, review):
+def statistics(row, review, min_trades=None):
     valid = [f["validation"] for f in row["folds"]]
     returns = [m["return_pct"] for m in valid]
     trades = sum(m["trades"] for m in valid)
@@ -21,7 +21,8 @@ def statistics(row, review):
     if any(m["isolated"]["status"] != "completed" for f in row["folds"] for m in f.values()):
         reasons.append("risk_termination")
     elif not row["eligible"]:
-        reasons.append("per_fold_trades")
+        below = min_trades is None or any(m["trades"] < min_trades for m in valid)
+        reasons.append("per_fold_trades" if below else "ranking_constraints")
     if trades < review.min_total_trades:
         reasons.append("total_trades")
     if review.worst_fold_floor_pct is not None and worst < review.worst_fold_floor_pct:
@@ -40,7 +41,9 @@ def statistics(row, review):
             return_std_pct=deviation,
             max_drawdown_pct=max(m["max_drawdown_pct"] for m in valid),
             total_trades=trades,
-            robust_score=row["score"] - review.stability_weight * deviation,
+            robust_score=None
+            if row["score"] is None
+            else row["score"] - review.stability_weight * deviation,
         ),
     )
 
@@ -95,7 +98,7 @@ def review_study(root, study, review):
     excluded = Counter()
     for start in range(0, meta["completed"], 200):
         for row in load(store, offset=start, limit=min(meta["completed"] - start, 200))[1]:
-            stats = statistics(row, review)
+            stats = statistics(row, review, plan.min_trades)
             if stats["exclusions"]:
                 excluded.update(stats["exclusions"])
             else:
@@ -123,6 +126,7 @@ def review_study(root, study, review):
                     spec,
                     evaluator.frame[b:c],
                     events[b:c],
+                    with_metrics=True,
                     tape=evaluator.tape,
                     protection=strategy.protection,
                 ).model_dump()

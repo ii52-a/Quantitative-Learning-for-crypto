@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from quantlab.domain.experiments import Experiment, StudyId
 from quantlab.domain.market import DatasetName, Version
 from quantlab.domain.robustness import ExternalMarket, Review
+from quantlab.domain.scoring import Scoring
 from quantlab.domain.search import SearchPlan, Strategy
 from quantlab.domain.workbench import Desk
 from quantlab.infrastructure.search_store import SearchStore
@@ -167,6 +168,13 @@ def ranking(study: StudyId, limit: int = Query(10, ge=1, le=1000), offset: int =
     return report(workspace(), study, limit, offset)
 
 
+@router.post("/searches/{study}/rerank")
+def rerank(study: StudyId, scoring: Scoring):
+    from quantlab.application.search import rerank as compare
+
+    return compare(workspace(), study, scoring)
+
+
 @router.get("/searches/{study}/trials")
 def candidates(study: StudyId, limit: int = Query(50, ge=1, le=1000), offset: int = Query(0, ge=0)):
     from quantlab.application.search import load
@@ -276,12 +284,12 @@ def replay_candidate(
 
 
 @router.get("/searches/{study}/trajectory")
-def trajectory(study: StudyId):
+def trajectory(study: StudyId, training: bool = False):
     from quantlab.application.search import load
 
     store = SearchStore(workspace(), study)
     load(store, limit=0)
-    return store.trajectory()
+    return store.trajectory(training=training)
 
 
 @router.get("/searches/{study}/heatmap")

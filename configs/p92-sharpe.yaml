@@ -1,0 +1,5 @@
+# Read-only reranking of completed validation folds.
+objective: sharpe
+limits:
+  max_drawdown_pct: {high: 20}
+  trades: {low: 1}

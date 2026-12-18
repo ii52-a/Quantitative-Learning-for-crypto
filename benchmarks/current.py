@@ -66,6 +66,19 @@ def build(folder):
     transfer.transfer([root], target, proposal["token"])
     assert results(target) == rows and simulation.replay(target, s["id"]) == replay
     assert TrialStore(target).get(trial.trial_id) == trial
+    # Hold execution constant across the P9.2 addition of risk analytics.
+    execution = {
+        key: [
+            {
+                part: {k: v for k, v in summary.items() if k != "analytics"}
+                for part, summary in fold.items()
+            }
+            for fold in folds
+        ]
+        for key, folds in rows.items()
+    }
+    previous = json.loads(Path("benchmarks/baselines/isolated-macd-p91.json").read_text())
+    assert digest(execution) == previous["folds_hash"]
     return dict(
         synthetic=True,
         source="sample",

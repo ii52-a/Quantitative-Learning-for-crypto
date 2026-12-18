@@ -1,0 +1,71 @@
+{
+  "evaluations": 12,
+  "folds_hash": "7b7bb81b085169c1e71c33128b1c9a48235aa34ea945082b83e97abb69d7bd74",
+  "segments": 48,
+  "simulation": {
+    "account": {
+      "available": 999.9120793968159,
+      "equity": 999.9120793968159,
+      "margin": 0.0,
+      "notional_remaining": 10000.0,
+      "reserved": 0,
+      "risk_remaining": 499.9048010495959
+    },
+    "metrics": {
+      "ambiguous": 0,
+      "bars": 45,
+      "fills": 4,
+      "forced_exit": false,
+      "funding": 0.0,
+      "held": 31,
+      "long": -0.0372219599999994,
+      "maker": 0.0,
+      "max_drawdown_pct": 0.010247580591504768,
+      "max_effective_leverage": 0.020095807471471112,
+      "penalties": 0.0,
+      "rejections": 0,
+      "short": -0.018618239999998423,
+      "slippage": 0.016040199999997642,
+      "taker": 0.032080403184
+    },
+    "rounds": 45
+  },
+  "source": "sample",
+  "summary": {
+    "avg_trade": 0.256568,
+    "bars": 2000,
+    "breakeven": 0,
+    "exposure_pct": 69.75,
+    "fees": 96.666009,
+    "final": 1011.288991,
+    "forced_exit": true,
+    "gross_pnl": 107.955,
+    "initial": 1000.0,
+    "isolated": {
+      "capped_orders": 65,
+      "direction": "long",
+      "fills": 109,
+      "funding_paid": 0.0,
+      "liquidation_penalties": 0.0,
+      "liquidations": 0,
+      "long_net": 11.288991,
+      "long_trades": 44,
+      "rejections": 65,
+      "short_net": 0.0,
+      "short_trades": 0,
+      "status": "completed"
+    },
+    "k_line": "1m",
+    "lose": 25,
+    "max_drawdown_pct": 2.53485,
+    "net_pnl": 11.288991,
+    "return_pct": 1.1289,
+    "stopped": false,
+    "symbol": "ETHUSDT",
+    "trades": 44,
+    "win": 19,
+    "win_rate": 43.1818
+  },
+  "synthetic": true,
+  "version": "f28ec6843ec75106b3ccc8b31382f0e6e1da2e4f77fcbf2389c7033160729ee2"
+}

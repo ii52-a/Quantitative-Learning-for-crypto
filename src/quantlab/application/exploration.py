@@ -21,6 +21,8 @@ def snapshot(root, plan, study):
         if plan is not None and not same_plan(meta, identity(plan)):
             raise ValueError("Study plan changed; use a new study_id")
         plan = plan or SearchPlan.model_validate(meta["plan"])
+        if plan.method == "auto" and meta.get("sampler"):
+            plan = plan.model_copy(update={"method": meta["sampler"]["method"]})
         candidates, _ = plan.candidates()
         return plan, candidates, meta["market"], history, bool(final)
     if plan is None:

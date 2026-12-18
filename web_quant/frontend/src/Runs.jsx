@@ -306,7 +306,7 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
   const target = run.target ?? run.budget;
   const job = jobs.find((j) => j.id === run.job_id);
   const isSearch = run.kind === "search";
-  const tpe = run.method === "tpe" && run.status === "running";
+  const tpe = ["tpe","anneal","auto"].includes(run.method) && run.status === "running";
   const scoreKey = !isSearch ? "return_pct" : tpe ? "train_score" : "score";
   const metric = !isSearch ? "净收益率 %" : tpe ? "训练评分" : "验证评分";
   const inspect = (event) => {
@@ -611,6 +611,12 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
                   <dd title={value.strategy_id}>{short(value.strategy_id)}</dd>
                 </>
               )}
+              {value.annealing && <>
+                <dt>温度</dt><dd>{numberText(value.annealing.temperature,5)}</dd>
+                <dt>接受概率</dt><dd>{numberText(value.annealing.probability*100)}% · {value.annealing.accepted?"接受":"拒绝"}</dd>
+                <dt>当前训练分</dt><dd>{numberText(value.annealing.current_score,4)}</dd>
+                <dt>最佳训练分</dt><dd>{numberText(value.annealing.best_score,4)}</dd>
+              </>}
               <dt>{metric}</dt>
               <dd>{numberText(value[scoreKey], 4)}</dd>
               {!tpe && (
@@ -622,7 +628,7 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
                   {isSearch && (
                     <>
                       <dt>排名资格</dt>
-                      <dd>{value.eligible ? "符合要求" : "验证折交易数不足"}</dd>
+                      <dd>{value.eligible ? "符合要求" : value.exclusions?.join(" · ") || "未达到要求"}</dd>
                     </>
                   )}
                 </>

@@ -5,7 +5,9 @@ import { modes, SideStats } from "./Direction";
 export const methodName = {
   grid: "网格",
   random: "随机",
-  tpe: "机器学习 · TPE",
+  tpe: "贝叶斯 TPE",
+  auto: "自动",
+  anneal: "模拟退火",
 };
 export const labels = {
   volatility: "ATR 周期",

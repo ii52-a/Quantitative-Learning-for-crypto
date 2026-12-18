@@ -1,4 +1,5 @@
 import { SideStats, modes } from "./Direction";
+import { Breakdown } from "./Scoring";
 import { Outcome, Validation, describeParams, methodName } from "./Results";
 import { Robustness } from "./Robustness";
 import React, { useEffect, useState } from "react";
@@ -424,13 +425,14 @@ export function SearchDetail({
           {[market.interval, ...market.higher].join(" / ")}
         </span>
         <span>
-          {methodName[plan.method]} · {completed} / {Math.min(plan.budget, unique)} 个候选 ·{" "}
+          {methodName[report.sampler?.method || plan.method]} · {completed} / {Math.min(plan.budget, unique)} 个候选 ·{" "}
           {final ? "已封存" : "未封存"}
         </span>
         <progress value={completed} max={Math.min(plan.budget, unique)} />
         <details>
           <summary>样本、版本与交易成本</summary>
           <div className="study-section">
+            <span>{report.formula} · {report.sampler?.reason}</span>
             <span>来源 {report.created_via} · {plan.origin}</span>
             <code>
               {market.dataset} · {market.version}
@@ -500,8 +502,8 @@ export function SearchDetail({
             </button>
           </div>
           <span className="muted">
-            选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔，分数为净收益率减去{" "}
-            {plan.drawdown_weight} 倍最大回撤的折均值。
+            选择一到两个候选回放。每折验证至少 {plan.min_trades} 笔。
+            {report.formula || ("净收益率 − " + plan.drawdown_weight + " × 最大回撤")}，多折取平均。
           </span>
           {rows.map((r, i) => {
             const index = selected.findIndex((s) => s.trial_id === r.trial_id);
@@ -532,6 +534,8 @@ export function SearchDetail({
                     <span className="param-value">{describeParams(r.params)}</span>
                     <span>验证净收益率 {r.folds.map(f=>num(f.validation.return_pct)+"%").join(" / ")}</span>
                   </summary>
+                  {r.metrics_replayed && <p>沿用历史映射，已复算补齐指标。</p>}
+                  <Breakdown row={r}/>
                   <div className="research-scroll">
                     <table>
                       <thead>
@@ -571,7 +575,7 @@ export function SearchDetail({
                 </details>
                 {!r.eligible && (
                   <span className="negative">
-                    未入榜 · {r.folds.some(f=>[f.train, f.validation].some(m=>m.isolated.status!=="completed"))
+                    未入榜 · {r.exclusions?.length ? r.exclusions.join(" · ") : r.folds.some(f=>[f.train, f.validation].some(m=>m.isolated.status!=="completed"))
                       ? "训练或验证出现强平 / 风控终止" : <>第{" "}
                     {r.folds
                       .flatMap((f, j) => (f.validation.trades < plan.min_trades ? [j + 1] : []))

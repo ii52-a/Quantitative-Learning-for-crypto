@@ -74,6 +74,7 @@ def candidate(root, study, trial_id, fold, segment, offset, limit, *, overview=F
         evaluator.frame[region],
         events[region],
         trace=trace,
+        with_metrics="analytics" in row["folds"][fold][segment],
         tape=evaluator.tape,
         protection=strategy.protection,
     )

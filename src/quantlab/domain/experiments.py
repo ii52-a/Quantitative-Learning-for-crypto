@@ -156,6 +156,7 @@ class DirectionStats(Model):
 
 
 class MarketSummary(Model):
+    analytics: dict | None = Field(None, exclude_if=lambda v: v is None)
     symbol: str
     k_line: str
     bars: int

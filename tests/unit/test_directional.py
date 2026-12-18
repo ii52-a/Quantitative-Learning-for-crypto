@@ -123,6 +123,7 @@ def test_reverse_or_wait(tmp_path, mode, entry_index):
         execution(fee_rate=0.001, slippage_bps=2),
         frame,
         events(5, mode, (0, 0), (1, 1, 2)),
+        with_metrics=True,
         tape=tape,
         trace=trace,
     )
@@ -133,6 +134,8 @@ def test_reverse_or_wait(tmp_path, mode, entry_index):
     assert summary.fees == pytest.approx(sum(f["fee"] for f in trace["fills"]), abs=1e-6)
     assert summary.net_pnl == pytest.approx(sum(t["pnl"] for t in trace["trades"]), abs=2e-6)
     assert summary.isolated.fills == 4 and summary.forced_exit
+    assert summary.trades == 2 and summary.lose == 2
+    assert summary.analytics["profit_factor"] == 0 and summary.analytics["payoff"] is None
 
 
 def test_ambiguous_entry_and_partial_reverse(tmp_path):

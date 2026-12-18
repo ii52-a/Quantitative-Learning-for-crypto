@@ -161,6 +161,9 @@ def compile_plan(root, d: Desk):
             slippage_bps=d.slippage_bps,
         ),
         method=d.method,
+        scoring=d.scoring,
+        min_trades=d.min_trades,
+        drawdown_weight=d.drawdown_weight,
         budget=min(d.budget, stats["valid"]),
         seed=d.seed,
         hypothesis=PRESETS[d.preset]["name"]
@@ -168,4 +171,13 @@ def compile_plan(root, d: Desk):
         + dict(long="仅多", short="仅空", both="双向", reverse="反手")[d.direction],
     )
     plan.costs.risk.check(plan.costs)
-    return dict(plan=plan.model_dump(mode="json"), window=period, **stats)
+    from .sampling import selection
+    from .scoring import formula
+
+    return dict(
+        plan=plan.model_dump(mode="json"),
+        window=period,
+        sampler=selection(plan, stats["valid"]),
+        formula=formula(plan),
+        **stats,
+    )

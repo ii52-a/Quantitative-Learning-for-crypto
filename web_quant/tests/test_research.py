@@ -602,3 +602,9 @@ def test_shared_workbench(web, tmp_path):
         assert len(overview["benchmark"]) == 300
     trend = web.get(url + "/pairdesk/trajectory").json()
     assert trend["created"] == 2 and len(trend["points"]) == 2
+    scoring = dict(objective="sharpe", limits={"trades": {"low": 999}})
+    path.write_text(json.dumps(scoring))
+    comparison = web.post(url + "/pairdesk/rerank", json=scoring).json()
+    assert comparison == cli("search", "rerank", "--study", "pairdesk", "--scoring", str(path))
+    assert comparison["read_only"] and len(comparison["closest"]) == 2
+    assert web.get(url + "/pairdesk").json() == result

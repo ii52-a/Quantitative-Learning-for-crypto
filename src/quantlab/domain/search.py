@@ -10,6 +10,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from .experiments import BarCount, Direction, IsolatedRisk, Macd, Model, Origin, StudyId
 from .market import INTERVALS, MarketInput, interval
+from .scoring import Method, Scoring
 
 Period = Annotated[int, Field(ge=2, le=299, strict=True)]
 Number = Annotated[float, Field(strict=True)]
@@ -344,7 +345,8 @@ def references(value):
 class CandidateIndex(Mapping):
     """Compact index. Reconstruct public axis IDs only for requested candidates."""
 
-    def __init__(self, names, rows):
+    def __init__(self, names, rows, expansion=None):
+        self.expansion = expansion
         self.names = names
         self.rows = dict(sorted(rows.items(), key=lambda item: item[1]))
 
@@ -383,7 +385,8 @@ class SearchPlan(Model):
     space: dict[StudyId, Annotated[list[JsonValue], Field(min_length=1)]] = Field(
         default_factory=dict
     )
-    method: Literal["grid", "random", "tpe"] = "grid"
+    method: Method = "grid"
+    scoring: Scoring | None = Field(None, exclude_if=lambda v: v is None)
     seed: int = Field(42, ge=0, le=2**32 - 1, strict=True)
     budget: int = Field(20, ge=1, le=50000, strict=True)
     drawdown_weight: float = Field(1, ge=0, strict=True)
@@ -458,6 +461,7 @@ class SearchPlan(Model):
         used = set()
         unique = {}
         higher = set()
+        rejected = 0
         for count, indices in enumerate(self.assignments(), 1):
             if count > 50000:
                 raise ValueError("Maximum 50,000 active combinations")
@@ -466,6 +470,7 @@ class SearchPlan(Model):
                 if any(r.left not in raw or r.right not in raw for r in self.relations):
                     raise ValueError("Unknown or inactive relation axis")
                 if not all(r.accepts(raw) for r in self.relations):
+                    rejected += 1
                     continue
             params, strategy = self.expand(indices)
             used.update(params)
@@ -495,4 +500,13 @@ class SearchPlan(Model):
         higher.discard(self.market.interval)
         if any(INTERVALS.index(tf) < INTERVALS.index(self.market.interval) for tf in higher):
             raise ValueError("Series interval below decision interval")
-        return CandidateIndex(names, unique), sorted(higher, key=INTERVALS.index)
+        return CandidateIndex(
+            names,
+            unique,
+            dict(
+                active=count,
+                relation_rejected=rejected,
+                duplicates=count - rejected - len(unique),
+                valid=len(unique),
+            ),
+        ), sorted(higher, key=INTERVALS.index)

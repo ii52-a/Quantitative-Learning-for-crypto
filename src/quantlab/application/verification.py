@@ -144,6 +144,7 @@ def verify(root, study, target, *, channel="cli"):
             frame.tail(bars),
             signals.events(strategy),
             trace=trace,
+            with_metrics=True,
             tape=tape,
             protection=strategy.protection,
         )
