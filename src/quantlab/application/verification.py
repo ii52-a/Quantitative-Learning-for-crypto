@@ -1,5 +1,6 @@
 """Consume an independent market once with the already sealed winner."""
 
+from collections import Counter
 from datetime import UTC, datetime
 
 from quantlab.data.catalog import Snapshot
@@ -29,6 +30,24 @@ def audit(root, study):
         if m["test_start"] < m["end_exclusive"]
         else []
     )
+
+    # A later cleanup must never erase contacts recorded when sealing.
+    def contact(row):
+        phase = "test" if row["phase"] in ("reserved", "sealed") else row["phase"]
+        return (
+            row["study_id"],
+            phase,
+            row["start"],
+            row["end_exclusive"],
+            row.get("dataset"),
+            row.get("version"),
+        )
+
+    known = {contact(r): r for r in tests}
+    for r in (final or {}).get("holdout_overlaps", []):
+        if r["phase"] == "sealed" or contact(r) not in known:
+            known[contact(r)] = r
+    tests = list(known.values())
     development = [
         r
         for r in overlaps(
@@ -37,8 +56,25 @@ def audit(root, study):
         if r["phase"] in ("external", "reserved", "sealed", "manual")
     ]
     unknown = unknown_sources(root)
+    labels = {
+        "reserved": "仅预留",
+        "sealed": "已封存测试",
+        "manual": "手工披露",
+        "external": "跨市场测试",
+        "development": "训练或验证",
+        "experiment": "实验",
+        "fill": "映射补全",
+        "simulation": "模拟",
+    }
+    counts = Counter(labels.get(r["phase"], "其他接触") for r in tests + development)
+    if unknown:
+        counts["未知来源"] = len(unknown)
+    if m.get("synthetic"):
+        counts["合成行情"] = 1
     return dict(
         unknown_sources=unknown,
+        evidence=dict(counts),
+        repeated_test=bool(final and any(r["phase"] in ("sealed", "external") for r in tests)),
         independent=bool(
             final and not m.get("synthetic") and not tests and not development and not unknown
         ),
@@ -74,11 +110,14 @@ def verify(root, study, target, *, channel="cli"):
             costs = costs.model_copy(update=dict(risk=risk))
         elif target.funding:
             raise ValueError("Sealed study uses fixed funding")
+        if target.filters:
+            risk = costs.risk.model_copy(update={"filters": target.filters})
+            costs = costs.model_copy(update={"risk": risk})
         interval = plan.market.interval
         bars = plan.split.test
         frame = window(snapshot, interval, bars, WARMUP, target.start)
         market = dict(
-            **target.model_dump(exclude={"funding"}),
+            **target.model_dump(exclude={"funding", "filters"}),
             symbol=symbol,
             interval=interval,
             source=snapshot.meta["source"],
@@ -120,6 +159,11 @@ def verify(root, study, target, *, channel="cli"):
             costs=costs.model_dump(mode="json"),
             strategy=final["strategy"],
             test=summary.model_dump(),
+            cost_sources=dict(
+                filters="target" if target.filters else "study",
+                fees="study",
+                funding="target" if target.funding else "study",
+            ),
             ledger=digest(trace["trades"]),
             created_via=channel,
             verified_at=datetime.now(UTC).isoformat(),

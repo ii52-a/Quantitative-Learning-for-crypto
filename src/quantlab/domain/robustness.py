@@ -2,8 +2,9 @@
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from .contract import Filters
 from .contract import Funding as Settlements
 from .experiments import Model
 from .market import DatasetName, Version
@@ -11,22 +12,29 @@ from .market import DatasetName, Version
 
 class Margin(Model):
     version: Literal["isolated.v1"] = "isolated.v1"
-    maintenance_rate: float = Field(0.005, ge=0, lt=1)
+    maintenance_rate: float = Field(0.005, ge=0, lt=0.2)
 
 
 class Liquidation(Model):
     version: Literal["low_trigger.v1"] = "low_trigger.v1"
-    penalty_bps: float = Field(50, ge=0, lt=10000)
+    penalty_bps: float = Field(50, ge=0, lt=2000)
 
 
 class Funding(Model):
     version: Literal["utc_fixed.v1"] = "utc_fixed.v1"
-    rate_bps: float = Field(1, gt=-10000, lt=10000)
-    interval_hours: Literal[1, 2, 4, 8, 12, 24] = 8
+    rate_bps: float = Field(1, ge=-1000, le=1000)
+    interval_hours: Literal[8] = 8
 
 
 class Liquidity(Model):
-    version: Literal["prior_volume_entry.v1"] = "prior_volume_entry.v1"
+    version: Literal["minute_volume_entry.v1"] = "minute_volume_entry.v1"
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def legacy_name(cls, value):
+        # The isolated engine already used fill-minute volume under the old label.
+        return "minute_volume_entry.v1" if value == "prior_volume_entry.v1" else value
+
     max_participation: float = Field(0.01, gt=0, le=1)
 
 
@@ -54,6 +62,7 @@ class Review(Model):
 
 
 class ExternalMarket(Model):
+    filters: Filters | None = Field(None, exclude_if=lambda v: v is None)
     funding: Settlements | None = Field(None, exclude_if=lambda v: v is None)
     dataset: DatasetName
     version: Version

@@ -444,8 +444,9 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   if(process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"fills-mobile.png")});
   await button("复制范围并预览").click();
+  await expect(label("配置来源")).toHaveValue("plan", { timeout: 20000 });
   await expect(page.locator(".scope-result .map-metrics")).toContainText("100.00%",{timeout:20000});
-  await expect(button("设置补全任务")).toBeDisabled();
+  await expect(button("设置补全任务")).toBeDisabled({timeout:20000});
   await button("映射库").click();
   await expect(page.locator(".map-grid tbody button").first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -501,10 +502,14 @@ run(workspace(),plan,actor="agent",on_result=lambda row:time.sleep(0.2))
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-mobile.png")})
   await page.setViewportSize({width:1440,height:940})
-  await button("保存并查看报告").click()
+  await expect(button("保存整项研究报告")).toBeVisible()
+  await page.locator(".quick-table tbody tr").nth(2).click()
+  await button("保存当前候选报告").click()
   const quickFrame=page.frameLocator('iframe[title="报告内容"]')
   await expect(quickFrame.getByText("净盈亏 USDT")).toBeVisible()
   await expect(quickFrame.getByText("验证段排名")).toBeVisible()
+  await expect(quickFrame.getByText("所选候选 · " + tuned.ranking[2].trial_id)).toBeVisible()
+  await expect(quickFrame.getByText("不能确认独立性", {exact:false})).toBeVisible()
   if(process.env.QUANTLAB_SCREENSHOTS)await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"p8f01-report.png")})
   expect(failures).toEqual([]);
   console.log("Research smoke passed, CLI and Web rankings match.");

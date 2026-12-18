@@ -62,6 +62,11 @@ def test_desk(tmp_path):
             slow=[26],
         ),
     )
+    high = compile_plan(tmp_path, request(fee_pct=5, slippage_bps=500))
+    assert high["plan"]["costs"]["fee_rate"] == 0.05
+    for invalid in (dict(fee_pct=5.01), dict(slippage_bps=501)):
+        with pytest.raises(ValueError):
+            request(**invalid)
     compiled = compile_plan(tmp_path, d)
     assert compiled["window"]["bars"] == 192
     assert compiled["window"]["start"] == 1736438400000

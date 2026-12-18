@@ -348,8 +348,10 @@ def run(
             run.skip("budget_satisfied")
             return
 
+        sources = {}
+
         def keys():
-            for key in islice(proposals(plan, candidates, records), count):
+            for key in islice(proposals(plan, candidates, records, sources=sources), count):
                 store.propose(run.id, key, candidates[key])
                 yield key
 
@@ -363,6 +365,7 @@ def run(
                     study_id=plan.study_id,
                     trial_id=uuid4().hex,
                     candidate=key,
+                    proposal=sources.pop(key, plan.method),
                     params=params,
                     indices=candidates[key],
                     **metrics,

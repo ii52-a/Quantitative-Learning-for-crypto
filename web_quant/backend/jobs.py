@@ -165,17 +165,33 @@ class JobManager:
         with self.lock:
             return [job_entry(state) for state in self.jobs.values()]
 
+    @staticmethod
+    def summary(row):
+        config = row.get("config", {})
+        brief = {
+            key: config[key]
+            for key in ("study_id", "budget", "symbol", "interval")
+            if key in config
+        }
+        market = config.get("market")
+        if isinstance(market, dict):
+            brief["market"] = {
+                key: market[key] for key in ("dataset", "symbol", "interval") if key in market
+            }
+        return {
+            **{
+                k: v
+                for k, v in row.items()
+                if k not in ("snapshot", "trials", "logs", "error", "config")
+            },
+            "config": brief,
+        }
+
     def list(self):
         with self.lock:
             ordered = sorted(self.jobs.values(), key=lambda row: row["created_at"], reverse=True)
             return [
-                self.public(
-                    {
-                        key: value
-                        for key, value in row.items()
-                        if key not in ("snapshot", "trials", "logs", "error")
-                    }
-                )
+                self.public(self.summary(row))
                 for i, row in enumerate(ordered)
                 if i < 200 or row["status"] not in TERMINAL
             ]

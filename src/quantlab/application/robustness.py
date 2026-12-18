@@ -89,8 +89,8 @@ def review_study(root, study, review):
     store = SearchStore(root, study)
     meta, _, _ = load(store, ranked=True, limit=0)
     plan = SearchPlan.model_validate(meta["plan"])
-    if any(m * plan.costs.fee_rate >= 1 for m in review.fee_multipliers):
-        raise ValueError("Stressed fee rate must be below 1")
+    if any(m * plan.costs.fee_rate > 0.05 for m in review.fee_multipliers):
+        raise ValueError("Stressed fee rate must not exceed 5%")
     eligible = []
     excluded = Counter()
     for start in range(0, meta["completed"], 200):

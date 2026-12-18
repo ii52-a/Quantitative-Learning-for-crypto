@@ -4,6 +4,7 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager, nullcontext
 from datetime import UTC, datetime
+from functools import lru_cache
 from hashlib import sha256
 
 from filelock import FileLock, Timeout
@@ -28,37 +29,14 @@ class SearchStore:
     @staticmethod
     def studies(root, *, activity=False, immutable=False):
         for path in sorted((root / "search").glob("*.sqlite3")):
-            with closing(
-                sqlite3.connect(path.resolve().as_uri() + "?immutable=1", uri=True)
-                if immutable
-                else sqlite3.connect(path)
-            ) as db:
-                if not ready(db, "search"):
-                    continue
-                row = db.execute(
-                    "SELECT metadata, final IS NOT NULL, (SELECT count(*) FROM results) FROM study"
-                ).fetchone()
-                if row:
-                    meta = json.loads(row[0])
-                    plan = meta["plan"]
-                    timing = {}
-                    if activity:
-                        (timing["updated_at"],) = db.execute(
-                            "SELECT updated FROM activity"
-                        ).fetchone()
-                    yield dict(
-                        **timing,
-                        study_id=plan["study_id"],
-                        market=meta["market"],
-                        method=plan["method"],
-                        hypothesis=plan["hypothesis"],
-                        origin=plan["origin"],
-                        created_via=meta["created_via"],
-                        budget=plan["budget"],
-                        unique=meta["unique"],
-                        completed=row[2],
-                        finalized=bool(row[1]),
-                    )
+            if activity and not immutable:
+                # Only accelerate catalog reads. Exposure and migration checks always read disk.
+                key = _generation(path)
+                result = _catalog_summary(path, key) if key else _summary(path, True, False)
+            else:
+                result = _summary(path, activity, immutable)
+            if result:
+                yield {**result, "market": dict(result["market"])}
 
     @contextmanager
     def writer(self):
@@ -229,10 +207,13 @@ class SearchStore:
             stride = max(1, (total + 599) // 600)
             points = []
             best = None
+            proposals = {}
             reused = eligible = 0
             rows = db.execute("""SELECT json_extract(payload,'$.score'),json_extract(payload,'$.eligible'),
-            json_extract(payload,'$.reused'),json_extract(payload,'$.params') FROM results ORDER BY rowid""")
-            for i, (score, ok, hit, params) in enumerate(rows, 1):
+            json_extract(payload,'$.reused'),json_extract(payload,'$.params'),json_extract(payload,'$.proposal') FROM results ORDER BY rowid""")
+            for i, (score, ok, hit, params, proposal) in enumerate(rows, 1):
+                kind = proposal or "unknown"
+                proposals[kind] = proposals.get(kind, 0) + 1
                 if ok:
                     eligible += 1
                     best = score if best is None else max(score, best)
@@ -251,6 +232,7 @@ class SearchStore:
                         )
                     )
             return dict(
+                proposals=proposals,
                 points=points,
                 total=total,
                 eligible=eligible,
@@ -273,3 +255,53 @@ class SearchStore:
                 (f'$.indices."{x}"', f'$.indices."{y}"', f'$.params."{x}"', f'$.params."{y}"'),
             )
             return [dict(x=i, y=j, score=score, count=count) for i, j, score, count in rows]
+
+
+def _generation(path):
+    # Never cache a live WAL or a hot rollback journal. Replacement and restore
+    # can preserve mtime, so include file identity and metadata change time.
+    if (
+        path.with_name(path.name + "-wal").exists()
+        or path.with_name(path.name + "-journal").exists()
+    ):
+        return None
+    st = path.stat()
+    return st.st_dev, st.st_ino, st.st_ctime_ns, st.st_mtime_ns, st.st_size
+
+
+@lru_cache(maxsize=8192)
+def _catalog_summary(path, generation):
+    return _summary(path, True, False)
+
+
+def _summary(path, activity, immutable):
+    with closing(
+        sqlite3.connect(path.resolve().as_uri() + "?immutable=1", uri=True)
+        if immutable
+        else sqlite3.connect(path)
+    ) as db:
+        db.execute("BEGIN")
+        if not ready(db, "search"):
+            return None
+        row = db.execute(
+            "SELECT metadata, final IS NOT NULL, (SELECT count(*) FROM results) FROM study"
+        ).fetchone()
+        if row:
+            meta = json.loads(row[0])
+            plan = meta["plan"]
+            timing = {}
+            if activity:
+                (timing["updated_at"],) = db.execute("SELECT updated FROM activity").fetchone()
+            return dict(
+                **timing,
+                study_id=plan["study_id"],
+                market=meta["market"],
+                method=plan["method"],
+                hypothesis=plan["hypothesis"],
+                origin=plan["origin"],
+                created_via=meta["created_via"],
+                budget=plan["budget"],
+                unique=meta["unique"],
+                completed=row[2],
+                finalized=bool(row[1]),
+            )

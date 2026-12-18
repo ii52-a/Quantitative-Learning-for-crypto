@@ -244,10 +244,12 @@ def verify(
     version: Annotated[str, typer.Option()],
     start: Annotated[str, typer.Option("--from")],
     funding_file: Path | None = None,
+    filters_file: Path | None = None,
     json_output: Compact = False,
 ):
     """Test a sealed winner on a pinned independent symbol and record the result."""
     from quantlab.application.verification import verify as check_market
+    from quantlab.domain.contract import Filters
     from quantlab.domain.market import timestamp
     from quantlab.domain.robustness import ExternalMarket
 
@@ -255,6 +257,9 @@ def verify(
         dataset=dataset,
         version=version,
         start=timestamp(start),
+        filters=Filters.model_validate(yaml.safe_load(filters_file.read_text(encoding="utf-8")))
+        if filters_file
+        else None,
         funding=yaml.safe_load(funding_file.read_text(encoding="utf-8")) if funding_file else None,
     )
     emit(check_market(workspace(), study, target), json_output)

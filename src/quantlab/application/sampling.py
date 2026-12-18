@@ -3,7 +3,7 @@
 import random
 
 
-def proposals(plan, candidates, records):
+def proposals(plan, candidates, records, *, sources=None):
     remaining = dict.fromkeys(candidates)
     for row in records:
         remaining.pop(row["candidate"])
@@ -44,11 +44,15 @@ def proposals(plan, candidates, records):
         )
         trial = study.ask(axes)
         key = by_indices.get(tuple(trial.params[name] for name in axes))
+        origin = "startup" if len(records) < 5 else "adaptive"
         if key not in remaining:
+            origin = "invalid_fallback" if key is None else "duplicate_fallback"
             study.tell(trial, state=optuna.trial.TrialState.FAIL)
             key = next(fallback)
             trial = None
         remaining.pop(key)
+        if sources is not None:
+            sources[key] = origin
         yield key
         if trial is None:
             observe(records[-1])

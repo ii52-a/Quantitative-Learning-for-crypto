@@ -177,16 +177,28 @@ def records(
     )
 
 
-def freeze(root, kind, identifier, *, channel):
+def freeze(root, kind, identifier, *, channel, trial_id=None):
     """Freeze completed data only. Never call the evaluator or consume the holdout."""
+    if trial_id is not None and kind != "search":
+        raise ValueError("仅搜索归档可指定候选")
     if kind == "simulation":
         from quantlab.application.simulation import report as simulation_report
 
         source, data = simulation_report(root, identifier)
     elif kind == "search":
         from quantlab.application.search import report
+        from quantlab.application.verification import audit
+        from quantlab.infrastructure.exposure import registry_lock
 
-        data = report(root, identifier, limit=10)
+        with registry_lock(root):
+            data = report(root, identifier, limit=10)
+            evidence = audit(root, identifier)
+            data["audit"] = {k: v for k, v in evidence.items() if k != "external"}
+            if trial_id is not None:
+                _, selected, _ = SearchStore(root, identifier).read(trial_id=trial_id)
+                if not selected:
+                    raise LookupError("该研究中找不到指定候选")
+                data["selected"] = selected[0]
         if not data["completed"]:
             raise ValueError("尚无完成的候选")
         # An excluded first row is immutable. Never promote it to the ranking.
@@ -199,7 +211,8 @@ def freeze(root, kind, identifier, *, channel):
             type=kind,
             id=identifier,
             study_id=identifier,
-            title=plan["hypothesis"],
+            title=plan["hypothesis"] + (f" · 候选 {trial_id[:8]}" if trial_id else ""),
+            **({"trial_id": trial_id} if trial_id else {}),
             channel=data["created_via"],
             origin=plan["origin"],
             **market_fields(data["market"]),

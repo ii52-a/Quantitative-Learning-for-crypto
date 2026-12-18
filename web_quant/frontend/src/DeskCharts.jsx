@@ -250,6 +250,16 @@ export function Trajectory({ study, completed, job }) {
           </small>
         )
       )}
+      {state?.proposals && Object.keys(state.proposals).some(
+        (k) => ["startup", "adaptive", "invalid_fallback", "duplicate_fallback"].includes(k),
+      ) && (
+        <small>
+          启动采样 {state.proposals.startup || 0} · 实际自适应 {state.proposals.adaptive || 0}
+          {" "}· 重复回退 {state.proposals.duplicate_fallback || 0}
+          {" "}· 无效回退 {state.proposals.invalid_fallback || 0}
+          {state.proposals.unknown ? " · 来源未记录 " + state.proposals.unknown : ""}
+        </small>
+      )}
       {points.length > 1 && (
         <>
           <Chart

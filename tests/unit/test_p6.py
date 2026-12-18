@@ -238,3 +238,184 @@ def test_resume_reuses_only_verified_index(tmp_path, monkeypatch):
         db.execute("UPDATE candidate_index SET payload=x'00'")
     run(tmp_path, p)
     assert report(tmp_path, "one")["completed"] == 9
+
+
+def test_archive_audit_and_candidate(tmp_path):
+    from quantlab.application.records import freeze, render_html
+    from quantlab.infrastructure.records import ReportStore
+
+    publish(tmp_path)
+    run(tmp_path, plan().model_copy(update={"budget": 3}))
+    selected = report(tmp_path, "one")["ranking"][2]
+    original = freeze(tmp_path, "search", "one", channel="web", trial_id=selected["trial_id"])
+    frozen = ReportStore(tmp_path).get(original["id"])
+    assert frozen["data"]["completed"] == 3
+    run(tmp_path, plan())
+    run(tmp_path, plan("other"))
+    assert audit(tmp_path, "one")["evidence"]["仅预留"] == 1
+    finalize(tmp_path, "other")
+    assert not audit(tmp_path, "one")["repeated_test"]
+    finalize(tmp_path, "one")
+    SearchStore(tmp_path, "other").path.rename(tmp_path / "removed.db")
+    h = freeze(tmp_path, "search", "one", channel="cli", trial_id=selected["trial_id"])
+    doc = ReportStore(tmp_path).get(h["id"])
+    assert ReportStore(tmp_path).get(original["id"]) == frozen
+    assert doc["data"]["completed"] == 9
+    assert doc["data"]["selected"] == frozen["data"]["selected"] == selected
+    assert doc["data"]["audit"]["evidence"]["已封存测试"] == 1
+    html = render_html(doc)
+    assert "重复测试" in html and "所选候选 · " + selected["trial_id"] in html
+    assert "不能确认独立性" in html and "合成行情" in html
+    with pytest.raises(LookupError):
+        freeze(tmp_path, "search", "one", channel="cli", trial_id="0" * 32)
+
+
+def test_target_filters(tmp_path):
+    from quantlab.application.records import freeze, render_html
+    from quantlab.infrastructure.records import ReportStore
+
+    publish(tmp_path)
+    entry = dict(op="gt", left=dict(indicator="close"), right=0)
+    strategy = dict(entry=entry, exit={**entry, "op": "lt"})
+    run(
+        tmp_path,
+        SearchPlan.model_validate({**plan().model_dump(), "strategy": strategy, "space": {}}),
+    )
+    finalize(tmp_path, "one")
+    receipts = []
+    for dataset, tick, step, minimum in [("btc", 0.01, 0.001, 0), ("sol", 1, 0.1, 1e9)]:
+        snap = publish(tmp_path, dataset, dataset.upper() + "USDT")
+        filters = dict(tick=tick, step=step, min_notional=minimum)
+        target = ExternalMarket(
+            dataset=dataset, version=snap.version, start=START + 2500 * 60000, filters=filters
+        )
+        result = verify(tmp_path, "one", target)
+        assert result == verify(tmp_path, "one", target)
+        assert result["cost_sources"]["filters"] == "target"
+        assert result["costs"]["risk"]["filters"] == filters
+        header = freeze(tmp_path, "verification", result["id"], channel="cli")
+        assert "目标合约" in render_html(ReportStore(tmp_path).get(header["id"]))
+        receipts.append(result)
+        with pytest.raises(ValueError, match="overlaps"):
+            verify(tmp_path, "one", target.model_copy(update={"filters": None}))
+    assert receipts[0]["test"]["trades"] > 0
+    assert receipts[1]["test"]["trades"] == 0
+
+
+def test_bounds_and_proposals(tmp_path):
+    from quantlab.domain.experiments import Rules
+    from quantlab.domain.search import Costs
+
+    for cls in (Rules, Costs):
+        cls(fee_rate=0.05, slippage_bps=500)
+        for opts in (dict(fee_rate=0.05001), dict(slippage_bps=501)):
+            with pytest.raises(ValueError):
+                cls(**opts)
+    for interval in (1, 2, 4, 12, 24):
+        with pytest.raises(ValueError):
+            Stress(funding={"interval_hours": interval})
+    assert (
+        Stress(liquidity={"version": "prior_volume_entry.v1"}).liquidity.version
+        == "minute_volume_entry.v1"
+    )
+    assert Stress(funding={"interval_hours": 8}).funding.interval_hours == 8
+    publish(tmp_path)
+    for method in ("grid", "random", "tpe"):
+        p = plan(method).model_copy(update={"method": method})
+        run(tmp_path, p)
+        stats = SearchStore(tmp_path, method).trajectory()
+        assert sum(stats["proposals"].values()) == stats["total"] == 9
+        if method == "tpe":
+            assert 0 < stats["proposals"]["startup"] <= 5
+            assert set(stats["proposals"]) <= {
+                "startup",
+                "adaptive",
+                "duplicate_fallback",
+                "invalid_fallback",
+            }
+        else:
+            assert stats["proposals"] == {method: 9}
+
+
+def test_catalog_refresh_and_rollback(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+
+    from benchmarks.p91f import seed
+    from quantlab.application.records import records
+    from quantlab.infrastructure import search_store
+
+    store = seed(tmp_path, 1)
+    seed(tmp_path, 2)
+    first = records(tmp_path, limit=1)
+    assert first["total"] == 2
+    with monkeypatch.context() as m:
+        m.setattr(search_store, "_summary", Mock(side_effect=AssertionError("unexpected db read")))
+        assert records(tmp_path, limit=1, offset=1)["items"] != first["items"]
+    with closing(sqlite3.connect(store.path)) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("UPDATE study SET final='{}'")
+        db.rollback()
+        assert not records(tmp_path, status="sealed")["total"]
+        db.execute("UPDATE study SET final='{}'")
+        db.commit()
+        assert records(tmp_path, status="sealed")["total"] == 1
+    search_store._catalog_summary.cache_clear()
+    assert records(tmp_path, status="sealed")["total"] == 1
+
+
+def test_clean_workspace_lifecycle(tmp_path, monkeypatch):
+    import logging
+
+    from quantlab.application import experiments, simulation
+    from quantlab.application.records import freeze
+    from quantlab.domain.experiments import Experiment
+    from quantlab.domain.simulation import Simulation, Step
+    from quantlab.infrastructure import settings, transfer
+    from quantlab.infrastructure.exposure import unknown_sources
+    from quantlab.infrastructure.store import TrialStore
+
+    root = tmp_path / "original"
+    eth = publish(root)
+    btc = publish(root, "btc", "BTCUSDT")
+    logger = logging.getLogger("quantlab")
+    for key, value in (("handlers", []), ("propagate", False), ("level", logging.INFO)):
+        monkeypatch.setattr(logger, key, value)
+    settings.configure_logging(root)
+    try:
+        request = Experiment(
+            study_id="before",
+            origin="user",
+            hypothesis="fixture",
+            bars=500,
+            market=dict(dataset="eth", version=eth.version),
+        )
+        assert list(experiments.run(request, TrialStore(root)))
+    finally:
+        for handler in logger.handlers:
+            handler.close()
+    run(root, plan())
+    freeze(root, "search", "one", channel="web")
+    finalize(root, "one")
+    target = ExternalMarket(dataset="btc", version=btc.version, start=START + 2500 * 60000)
+    unknown = root / "unknown.csv"
+    unknown.write_text("fixture")
+    with pytest.raises(ValueError, match="Unknown data"):
+        verify(root, "one", target)
+    unknown.rename(tmp_path / "unknown.csv")
+    assert verify(root, "one", target)["cost_sources"]["filters"] == "study"
+    c = Simulation(
+        dataset="eth", version=eth.version, start=START + 500 * 60000, end=START + 505 * 60000
+    )
+    session = simulation.create(root, c)
+    sid = session["id"]
+    simulation.apply(
+        root, sid, Step(round=0, key="test", actor="human", reason="test", risk="test", minutes=5)
+    )
+    assert simulation.replay(root, sid)["matched"]
+    dest = tmp_path / "copy"
+    proposal = transfer.plan([root], dest)
+    transfer.transfer([root], dest, proposal["token"])
+    assert unknown_sources(dest) == []
+    assert audit(root, "one") == audit(dest, "one")
+    assert simulation.replay(dest, sid)["matched"]

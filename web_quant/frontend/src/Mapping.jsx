@@ -1042,7 +1042,15 @@ function Preview({ jobs, cancel, versions, intent, open, notify, go }) {
             <select
               aria-label="最近预览"
               value={job?.id || ""}
-              onChange={(e) => setJob(history.find((j) => j.id === e.target.value) || null)}
+              onChange={async (e) => {
+                const id = e.target.value;
+                try {
+                  setJob(id ? await api("/jobs/" + id) : null);
+                  fail("");
+                } catch (error) {
+                  fail(error.message);
+                }
+              }}
             >
               <option value="">选择历史结果</option>
               {history.map((j) => (

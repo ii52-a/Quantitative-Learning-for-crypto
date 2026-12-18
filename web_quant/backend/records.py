@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from quantlab.application.records import freeze, records, render_html
+from quantlab.domain.experiments import TrialId
 from quantlab.infrastructure.records import ReportStore
 from quantlab.infrastructure.settings import workspace
 
@@ -43,6 +44,7 @@ class Archive(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["trial", "search", "verification", "simulation"]
     identifier: str
+    trial_id: TrialId | None = None
 
 
 @router.post("/reports")
@@ -52,6 +54,7 @@ def archive(payload: Archive):
         payload.kind,
         payload.identifier,
         channel="web",
+        trial_id=payload.trial_id,
     )
 
 

@@ -220,3 +220,46 @@ def test_workspace_selection_pinned_until_restart(tmp_path, monkeypatch):
         transfer.select()
         assert workspace() == target
     assert workspace() == root
+
+
+def test_cli_log_identity_and_transfer(web, tmp_path):
+    from quantlab.infrastructure.exposure import unknown_sources
+    from quantlab.infrastructure.transfer import plan
+
+    root = workspace()
+    cli(
+        "experiment",
+        "run",
+        "--study",
+        "normal",
+        "--origin",
+        "user",
+        "--hypothesis",
+        "normal",
+        "--bars",
+        "500",
+    )
+    log = root / "logs/quantlab.jsonl"
+    text = log.read_text()
+    assert text and unknown_sources(root) == []
+    assert not plan([root], tmp_path.parent / (tmp_path.name + "-copy"))["sources"][0]["unknown"]
+    for content in (text + "{}\n", text.replace('"normal"', '"unknown"'), "\n"):
+        log.write_text(content)
+        assert unknown_sources(root) == ["logs/quantlab.jsonl"]
+    log.write_text(text)
+    (root / "extra.jsonl").write_text(text)
+    (root / "other.csv").write_text("test")
+    assert unknown_sources(root) == ["extra.jsonl", "other.csv"]
+
+
+def test_job_list_is_lightweight():
+    from threading import RLock
+
+    from web_quant.backend.jobs import JobManager
+
+    jobs = object.__new__(JobManager)
+    jobs.lock = RLock()
+    config = dict(study_id="abc", market=dict(dataset="demo", interval="1m"), funding=[1] * 1095)
+    jobs.jobs = {"a": dict(id="a", created_at="now", status="running", config=config)}
+    assert jobs.list()[0]["config"] == dict(study_id="abc", market=config["market"])
+    assert jobs.get("a")["config"] == config

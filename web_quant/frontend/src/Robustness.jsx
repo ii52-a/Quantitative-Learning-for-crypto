@@ -68,6 +68,10 @@ function Results({ data }) {
               {s.capped_entries} 次 · 资金费 {num(s.funding_paid, 4)} USDT
             </div>
           ))}
+          <p>
+            合约规格取自{r.cost_sources?.filters === "target" ? "目标合约" : "原研究"}，
+            费用和滑点沿用原研究。资金费按{r.costs?.risk?.funding ? "目标历史序列" : "原研究固定费率"}计算。
+          </p>
           <pre>{JSON.stringify(r, null, 2)}</pre>
         </details>
       ))}
@@ -91,6 +95,7 @@ export function Robustness({ report, notify }) {
   const [markets, setMarkets] = useState([]);
   const [dataset, setDataset] = useState("");
   const [start, setStart] = useState("");
+  const [filters, setFilters] = useState(null);
   const [funding, setFunding] = useState(null);
   const [confirmation, setConfirmation] = useState("");
   const path = "/research/searches/" + report.plan.study_id;
@@ -118,10 +123,13 @@ export function Robustness({ report, notify }) {
     try {
       if (!verify && (!total || shock.split(",").some((n) => !n.trim() || !Number.isFinite(Number(n)))))
         throw Error("请填写交易笔数和用逗号分隔的费率倍数");
+      const terms = verify && filters ? JSON.parse(await filters.text()) : undefined;
+      if (terms === null) throw Error("请提供包含 tick、step、min_notional 的目标合约规格");
       const body = verify
         ? {
             confirm_study: confirmation,
             market: {
+              filters: terms,
               dataset, version: target.version, start: Date.parse(start + "Z"),
               ...(report.plan.costs?.risk?.funding && funding ? { funding: JSON.parse(await funding.text()) } : {}),
             },
@@ -178,7 +186,7 @@ export function Robustness({ report, notify }) {
           </label>
           {stress && (
             <span className="muted">
-              维持保证金率 0.5% · 强平罚金 50 bps · 每 8 小时 1 bps 资金费 · 入场最多使用上一根成交量的
+              维持保证金率 0.5% · 强平罚金 50 bps · 每 8 小时 1 bps 资金费 · 入场最多使用成交当分钟总量的
               1%
             </span>
           )}
@@ -199,6 +207,13 @@ export function Robustness({ report, notify }) {
         </span>
         <button onClick={() => setPoll((n) => n + 1)}>重新核对</button>
       </div>
+      {audit && (
+        <p className={audit.independent ? "muted" : "negative"}>
+          {audit.independent ? "已封存且未发现已知接触" : "不能确认独立性"}
+          {Object.entries(audit.evidence || {}).map(([key, count]) => " · " + key + " " + count)}
+          {audit.repeated_test && " · 重复测试不新增独立证据"}
+        </p>
+      )}
       {audit?.unknown_sources?.length > 0 && <p className="negative">
         有 {audit.unknown_sources.length} 份历史文件来源待核对，无法确认独立性。
       </p>}
@@ -220,6 +235,10 @@ export function Robustness({ report, notify }) {
             独立测试 · {r.market.symbol} · {r.market.source}
             {r.market.synthetic ? " · 合成" : ""} · {num(r.test.return_pct, 4)}%
           </summary>
+          <p>
+            合约规格取自{r.cost_sources?.filters === "target" ? "目标合约" : "原研究"}，
+            费用和滑点沿用原研究。资金费按{r.costs?.risk?.funding ? "目标历史序列" : "原研究固定费率"}计算。
+          </p>
           <pre>{JSON.stringify(r, null, 2)}</pre>
         </details>
       ))}
@@ -230,7 +249,11 @@ export function Robustness({ report, notify }) {
             <span>
               仅使用封存胜出者。结果将永久记录，不能复用同一标的的重叠区间。使用原周期、费用与测试长度。
             </span>
-            <select value={dataset} aria-label="独立市场" onChange={(e) => setDataset(e.target.value)}>
+            <select value={dataset} aria-label="独立市场" onChange={(e) => {
+              setDataset(e.target.value);
+              setFilters(null);
+              setFunding(null);
+            }}>
               <option value="">选择其他标的的快照</option>
               {markets.map((m) => (
                 <option key={m.dataset} value={m.dataset}>
@@ -240,9 +263,13 @@ export function Robustness({ report, notify }) {
               ))}
             </select>
             <code>{target?.version}</code>
+            <label>目标合约规格 JSON（tick、step、min_notional）
+              <input key={"filters" + dataset} type="file" accept=".json" onChange={e => setFilters(e.target.files[0])} />
+            </label>
+            <small>未上传时沿用原研究的合约精度与最小开仓金额，费用和滑点保持原假设。</small>
             {report.plan.costs?.risk?.funding && (
               <label>目标合约历史资金费 JSON
-                <input type="file" accept=".json" onChange={e => setFunding(e.target.files[0])} />
+                <input key={"funding" + dataset} type="file" accept=".json" onChange={e => setFunding(e.target.files[0])} />
               </label>
             )}
             <label>

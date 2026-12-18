@@ -501,3 +501,15 @@ def test_protection_gap_and_reverse(tmp_path):
     )
     assert [(r["side"], r["close"]) for r in trace["trades"]] == [("long", 100), ("short", 110)]
     assert trace["trades"][1]["close_type"] == "stop"
+
+
+def test_volume_timing_sensitivity(tmp_path):
+    results = []
+    for i, volume in enumerate(([10.0, 1000.0, 1000.0, 1000.0], [1000.0, 10.0, 1000.0, 1000.0])):
+        _, frame, tape = minute_market(tmp_path / str(i), [100, 100, 110, 110], volume=volume)
+        trace = {}
+        summary = execute(
+            execution(), frame, events(4, "long", (0, 0), (2, 1)), tape=tape, trace=trace
+        )
+        results.append((trace["trades"][0]["qty"], summary.net_pnl))
+    assert results == [(5, 50), (1, 10)]

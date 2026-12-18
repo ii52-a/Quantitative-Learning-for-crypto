@@ -131,7 +131,58 @@ def disclosures(root):
         yield json.loads(path.read_bytes())
 
 
-def unknown_sources(root, files=None):
+def system_log(root, *, immutable=False):
+    """Accept only the known writer's exact format and journal-backed trial identities."""
+    from datetime import UTC, datetime
+
+    path = root / "logs" / "quantlab.jsonl"
+    db_path = root / "experiments.sqlite3"
+    if path.is_symlink() or path.parent.is_symlink() or not db_path.is_file():
+        return False
+    mode = "?immutable=1" if immutable else "?mode=ro"
+    events = {"trial.started": "INFO", "trial.completed": "INFO", "trial.failed": "ERROR"}
+    try:
+        with (
+            path.open(encoding="utf-8") as stream,
+            closing(sqlite3.connect(db_path.resolve().as_uri() + mode, uri=True)) as db,
+        ):
+            if not ready(db, "experiment"):
+                return False
+            seen = False
+            for line in stream:
+                row = json.loads(line)
+                if not isinstance(row, dict) or set(row) != {
+                    "time",
+                    "logger",
+                    "event",
+                    "level",
+                    "trial_id",
+                    "study_id",
+                }:
+                    return False
+                if (
+                    not all(isinstance(v, str) for v in row.values())
+                    or row["logger"] != "quantlab.experiments"
+                    or events.get(row["event"]) != row["level"]
+                ):
+                    return False
+                if (
+                    datetime.fromisoformat(row["time"]).tzinfo != UTC
+                    or json.dumps(row, ensure_ascii=False) + "\n" != line
+                ):
+                    return False
+                if not db.execute(
+                    "SELECT 1 FROM trials WHERE trial_id=? AND study_id=?",
+                    (row["trial_id"], row["study_id"]),
+                ).fetchone():
+                    return False
+                seen = True
+            return seen
+    except (OSError, ValueError, sqlite3.Error, RecursionError):
+        return False
+
+
+def unknown_sources(root, files=None, *, immutable=False):
     if files is None:
         files = (
             p.relative_to(root).as_posix()
@@ -139,6 +190,22 @@ def unknown_sources(root, files=None):
             if p.suffix.lower() in {".csv", ".jsonl"}
         )
     found = {name for name in files if name.lower().endswith((".csv", ".jsonl"))}
+    for name in tuple(found):
+        parts = name.split("/")
+        if name == "logs/quantlab.jsonl":
+            source = root
+        elif (
+            len(parts) == 5
+            and parts[0] == ".isolated"
+            and len(parts[1]) == 64
+            and parts[2].isdigit()
+            and parts[3:] == ["logs", "quantlab.jsonl"]
+        ):
+            source = root.joinpath(*parts[:3])
+        else:
+            continue
+        if system_log(source, immutable=immutable):
+            found.remove(name)
     for item in disclosures(root):
         found.update(item.get("unknown", []))
     return sorted(found)

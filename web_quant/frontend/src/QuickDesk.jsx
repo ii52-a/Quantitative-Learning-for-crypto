@@ -13,12 +13,12 @@ function QuickResult({ report, go }) {
   const { market, plan, ranking, completed, eligible, unique } = report;
   const [expanded, expand] = useState(false);
   const row = ranking[index] || ranking[0] || report.unranked;
-  async function archive() {
+  async function archive(selected) {
     save(true);
     try {
       const header = await api("/records/reports", {
         method: "POST",
-        body: { kind: "search", identifier: plan.study_id },
+        body: { kind: "search", identifier: plan.study_id, trial_id: selected ? row.trial_id : undefined },
       });
       go("reports", { report: header });
     } catch (e) {
@@ -133,9 +133,14 @@ function QuickResult({ report, go }) {
           查看详情与回放
           <ChevronRight size={14} />
         </button>
-        <button onClick={archive} disabled={saving || !completed}>
+        {row && unique > 1 && (
+          <button onClick={() => archive(true)} disabled={saving}>
+            保存当前候选报告
+          </button>
+        )}
+        <button onClick={() => archive(false)} title="保存整项研究，默认展示验证第一名" disabled={saving || !completed}>
           <FileText size={14} />
-          保存并查看报告
+          {unique > 1 ? "保存整项研究报告" : "保存并查看报告"}
         </button>
       </div>
       {error && <span role="alert">{error}</span>}

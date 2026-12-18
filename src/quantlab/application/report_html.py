@@ -158,12 +158,14 @@ def table(columns, rows):
 def search_summary(data):
     ranking = data["ranking"]
     fixed = data.get("unique") == 1
-    leader = ranking[0] if ranking else data.get("unranked")
+    leader = data.get("selected") or (ranking[0] if ranking else data.get("unranked"))
     body = ""
     if not ranking:
         body = "<p>没有符合排名条件的组合。请检查每段交易次数、强平和风控状态。</p>"
     if leader:
         heading = "回测参数" if fixed else ("验证排名第一" if ranking else "首组结果 · 未入榜")
+        if data.get("selected"):
+            heading = f"所选候选 · {safe(leader['trial_id'])}"
         body += f"<h2>{heading}　{params(leader['params'])}</h2>"
         for i, fold in enumerate(leader["folds"], 1):
             title = "验证段" if len(leader["folds"]) == 1 else f"验证段 {i}"
@@ -171,7 +173,24 @@ def search_summary(data):
                 title += f" · {safe(fold['validation']['bars'])} 根"
             body += f"<p>{title}</p>" + metrics(fold["validation"])
     if data.get("final"):
-        body += "<h2>最终测试 · 已封存</h2>" + metrics(data["final"]["test"])
+        final = data["final"]
+        body += (
+            "<h2>最终测试 · 已封存</h2>"
+            + f"<p>封存胜出者 {safe(final.get('trial_id'))} · {params(final.get('params', {}))}</p>"
+            + metrics(final["test"])
+        )
+    audit = data.get("audit")
+    if audit:
+        conclusion = "已封存且未发现已知接触" if audit["independent"] else "不能确认独立性"
+        reasons = " · ".join(f"{safe(k)} {safe(v)}" for k, v in audit["evidence"].items())
+        if not reasons:
+            reasons = "未发现已知重叠" if audit["finalized"] else "尚未封存，未发现已知重叠"
+        body += f"<h2>归档时样本审计 · {conclusion}</h2><p>{reasons}</p>"
+        if audit.get("repeated_test"):
+            body += "<p>存在重复测试，不新增独立证据。</p>"
+    elif data.get("final"):
+        hits = len(data["final"].get("holdout_overlaps", []))
+        body += f"<p>旧报告未冻结完整审计，已知重叠 {hits} 项，不能确认独立性。</p>"
     if not fixed and ranking:
         rows = []
         for i, candidate in enumerate(ranking, 1):
@@ -221,7 +240,22 @@ def render(document):
         body = metrics(summary)
         if market.get("params"):
             body += f"<p>{params(market['params'])}</p>"
-    costs = (data.get("plan") or {}).get("costs") or market
+    costs = (data.get("plan") or {}).get("costs") or data.get("costs") or market
+    if kind == "verification" and "cost_sources" in data:
+        origin = "目标合约" if data["cost_sources"]["filters"] == "target" else "原研究统一假设"
+        facts.extend(
+            [
+                ("合约精度来源", origin),
+                ("精度与最小金额", costs["risk"].get("filters", "未设置")),
+                ("费用来源", "原研究"),
+                (
+                    "资金费来源",
+                    "目标历史序列"
+                    if data["cost_sources"]["funding"] == "target"
+                    else "原研究固定费率",
+                ),
+            ]
+        )
     if "leverage" in costs:
         facts.extend(
             [

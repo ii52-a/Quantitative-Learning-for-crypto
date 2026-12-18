@@ -299,8 +299,8 @@ class Costs(Model):
     risk: IsolatedRisk = IsolatedRisk()
     initial_usdt: Literal[1000] = 1000
     leverage: int = Field(1, ge=1, le=125, strict=True)
-    fee_rate: float = Field(0.0004, ge=0, lt=1, strict=True)
-    slippage_bps: float = Field(2, ge=0, lt=10000, strict=True)
+    fee_rate: float = Field(0.0004, ge=0, le=0.05, strict=True)
+    slippage_bps: float = Field(2, ge=0, le=500, strict=True)
 
 
 def digest(value):

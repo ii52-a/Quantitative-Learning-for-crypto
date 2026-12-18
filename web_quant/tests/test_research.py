@@ -406,7 +406,7 @@ def test_restart_after_service_process_loss(tmp_path):
         manager.shutdown()
 
 
-def test_p6_development_and_sealed_market(web):
+def test_p6_development_and_sealed_market(web, tmp_path):
     from quantlab.data.catalog import Snapshot, ingest
     from quantlab.infrastructure.settings import workspace
 
@@ -419,10 +419,15 @@ def test_p6_development_and_sealed_market(web):
     assert web.post(base + "/robustness", json={}).json() == cli(
         "search", "robustness", "--study", "sample"
     )
+    filters = tmp_path / "filters.json"
+    filters.write_text(json.dumps(dict(tick=0.01, step=0.001, min_notional=5)))
     payload = dict(
         confirm_study="sample",
         market=dict(
-            dataset="btc", version=Snapshot(root, "btc").version, start=raw["open_time"][-500]
+            dataset="btc",
+            version=Snapshot(root, "btc").version,
+            start=raw["open_time"][-500],
+            filters=json.loads(filters.read_text()),
         ),
     )
     assert web.post(base + "/verify", json=payload).status_code == 422
@@ -443,6 +448,8 @@ def test_p6_development_and_sealed_market(web):
             payload["market"]["version"],
             "--from",
             str(payload["market"]["start"]),
+            "--filters-file",
+            str(filters),
         )
         == receipt
     )

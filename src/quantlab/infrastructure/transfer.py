@@ -171,7 +171,7 @@ def plan(paths, target):
         if not item["files"]:
             raise ValueError("Empty source")
         item["snapshots"], item["issues"] = snapshots(item)
-        item["unknown"] = unknown_sources(root, item["files"])
+        item["unknown"] = unknown_sources(root, item["files"], immutable=True)
         item["purpose"] = (
             "test-candidate"
             if any(part.lower() in {"test", "tests", "tmp", "scratch"} for part in root.parts[-2:])
