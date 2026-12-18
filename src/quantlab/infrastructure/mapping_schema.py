@@ -224,7 +224,9 @@ def store_evaluation(db, mapping, folds, report_id):
             market["interval"],
             market["start"],
             market["end_exclusive"],
-            market["test_start"],
+            # Format 3 requires an interior marker. For test=0 encode the last
+            # included millisecond. Readers restore the exclusive end from split.test.
+            market["test_start"] if split["test"] else market["end_exclusive"] - 1,
             context["warmup"],
             partition,
         ),
@@ -291,6 +293,8 @@ def load_evaluation(db, key):
         count,
         test,
     ) = row
+    if not test and test_start != end - 1:
+        raise ValueError("Damaged empty test window")
     market = dict(
         dataset=dataset,
         version=version.hex(),
@@ -300,7 +304,7 @@ def load_evaluation(db, key):
         interval=interval,
         start=start,
         end_exclusive=end,
-        test_start=test_start,
+        test_start=test_start if test else end,
     )
     context = dict(
         engine=engine,
@@ -351,7 +355,11 @@ def validate_strategy(key, rules, indicators):
     if (
         digest(rules) != key
         or set(
-            chain.from_iterable(refs(node) for name, node in rules.items() if name != "direction")
+            chain.from_iterable(
+                refs(node)
+                for name, node in rules.items()
+                if name not in ("direction", "protection")
+            )
         )
         != set(indicators)
         or any(digest(spec) != i for i, spec in indicators.items())

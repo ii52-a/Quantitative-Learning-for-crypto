@@ -556,3 +556,42 @@ def test_only_quantlab_jobs_are_executable(web):
         ).status_code
         == 403
     )
+
+
+def test_shared_workbench(web, tmp_path):
+    desk = "/api/research/desk"
+    assert web.get(desk).json() == cli("search", "desk")
+    body = dict(
+        study_id="pairdesk",
+        market=dict(dataset="demo", interval="1m"),
+        train=300,
+        validation=300,
+        axes=dict(stop=[1, 2]),
+        budget=2,
+    )
+    path = tmp_path / "request.json"
+    path.write_text(json.dumps(body))
+    data = cli("search", "desk", "--config", str(path))
+    assert web.post(desk, json=body).json() == data
+    plan = data["plan"]
+    url = "/api/research/searches"
+    result = complete(web, web.post(url, json=plan))
+    assert result["completed"] == 2
+    assert complete(web, web.post(url, json=plan)) == result
+    path.write_text(json.dumps({**plan, "study_id": "fromcli"}))
+    cli("search", "run", "--config", str(path))
+    rows = cli("search", "inspect", "--study", "fromcli")
+    before = web.get(url + "/pairdesk/trials").json()
+    for a, b in zip(rows, before, strict=True):
+        assert a["reused"] and a["evaluation_id"] == b["evaluation_id"]
+
+        def replay(row):
+            return web.get(f"{url}/{row['study_id']}/trials/{row['trial_id']}/replay").json()
+
+        left, right = replay(a), replay(b)
+        assert left["fills"] == right["fills"] and left["equity"] == right["equity"]
+        overview = web.get(f"{url}/pairdesk/trials/{b['trial_id']}/replay?overview=true").json()
+        assert overview["equity"] == right["equity"]
+        assert len(overview["benchmark"]) == 300
+    trend = web.get(url + "/pairdesk/trajectory").json()
+    assert trend["created"] == 2 and len(trend["points"]) == 2

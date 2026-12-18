@@ -202,7 +202,20 @@ class Group(Model):
 Condition = Annotated[Comparison | Group, Field(discriminator="op")]
 
 
+class Protection(Model):
+    """Distances in percent of actual fills or multiples of the prior closed ATR."""
+
+    stop: float = Field(0.0, ge=0, lt=100)
+    take: float = Field(0.0, ge=0, lt=100)
+    atr_period: Period | None = None
+    trail: float = Field(0.0, ge=0, lt=100)
+    breakeven: float = Field(0.0, ge=0, lt=100)
+    hold: int = Field(0, ge=0, le=1000000, strict=True)
+    cooldown: int = Field(0, ge=0, le=1000000, strict=True)
+
+
 class Strategy(Model):
+    protection: Protection | None = Field(None, exclude_if=lambda x: x is None)
     entry: Condition | None = Field(None, exclude_if=lambda x: x is None)
     exit: Condition | None = Field(None, exclude_if=lambda x: x is None)
     direction: Direction = "long"
@@ -211,6 +224,13 @@ class Strategy(Model):
 
     @model_validator(mode="after")
     def directions(self):
+        rule = self.protection
+        if rule and not (rule.stop or rule.take):
+            # Disabled protection must share the plain strategy's identity.
+            if not (rule.hold or rule.cooldown or rule.trail or rule.breakeven):
+                object.__setattr__(self, "protection", None)
+            elif rule.atr_period:
+                object.__setattr__(self, "protection", rule.model_copy(update={"atr_period": None}))
         if (self.short_entry is None) != (self.short_exit is None):
             raise ValueError("Provide short_entry and short_exit together")
         if (self.entry is None) != (self.exit is None):
@@ -263,7 +283,7 @@ class Split(Model):
     train: BarCount = 1000
     validation: BarCount = 500
     folds: int = Field(2, ge=1, le=100, strict=True)
-    test: BarCount = 500
+    test: BarCount | Literal[0] = 500
 
     @property
     def development(self):
@@ -338,7 +358,20 @@ class CandidateIndex(Mapping):
         return dict(zip(self.names, self.rows[key], strict=True))
 
 
+class Relation(Model):
+    left: StudyId
+    right: StudyId
+    sum_limit: int | None = None
+
+    def accepts(self, params):
+        a, b = params[self.left], params[self.right]
+        if type(a) not in (int, float) or type(b) not in (int, float):
+            raise ValueError("Relations require numeric parameters")
+        return a < b if self.sum_limit is None else a + b <= self.sum_limit
+
+
 class SearchPlan(Model):
+    relations: tuple[Relation, ...] = Field((), max_length=32, exclude_if=lambda v: not v)
     schema_version: Literal["quantlab.search.v1"] = "quantlab.search.v1"
     study_id: StudyId
     origin: Origin
@@ -428,10 +461,18 @@ class SearchPlan(Model):
         for count, indices in enumerate(self.assignments(), 1):
             if count > 50000:
                 raise ValueError("Maximum 50,000 active combinations")
+            if self.relations:
+                raw = {name: self.space[name][i] for name, i in indices.items()}
+                if any(r.left not in raw or r.right not in raw for r in self.relations):
+                    raise ValueError("Unknown or inactive relation axis")
+                if not all(r.accepts(raw) for r in self.relations):
+                    continue
             params, strategy = self.expand(indices)
             used.update(params)
             key = digest([strategy.direction, {k: v.model_dump() for k, v in strategy.active()}])
 
+            if strategy.protection:
+                key = digest([key, strategy.protection.model_dump()])
             values = tuple(indices.get(k, 0) for k in names)
             # Grid, random and TPE use the earliest Cartesian representative.
             if key not in unique or values < unique[key]:
@@ -449,6 +490,8 @@ class SearchPlan(Model):
         used.update(seen & set(names))
         if used != set(names):
             raise ValueError("Unused search parameters: " + ", ".join(sorted(set(names) - used)))
+        if not unique:
+            raise ValueError("No valid parameter combinations")
         higher.discard(self.market.interval)
         if any(INTERVALS.index(tf) < INTERVALS.index(self.market.interval) for tf in higher):
             raise ValueError("Series interval below decision interval")

@@ -247,6 +247,27 @@ class Activity:
             items = [{**event, "payload": json.loads(event["payload"])} for event in rows[:limit]]
             if tail:
                 items.reverse()
+        # Keep progress as of each committed event, even on paginated reconnects.
+        if items:
+            with self.connect() as db:
+                done = db.execute(
+                    "SELECT count(*) FROM run_events WHERE run_id=? AND kind='checkpoint' AND seq<?",
+                    (run_id, items[0]["seq"]),
+                ).fetchone()[0]
+            for item in items:
+                done += int(item["kind"] == "checkpoint")
+                item.update(
+                    study_id=run["study_id"],
+                    actor=run["actor"],
+                    channel=run["channel"],
+                    progress=dict(
+                        current=min(done + run.get("previous", 0), run["target"])
+                        if "target" in run
+                        else done,
+                        total=run.get("target", run.get("budget")),
+                    ),
+                    event=item["payload"].get("disposition", item["kind"]),
+                )
         if run["kind"] == "search":
             path = SearchStore(self.root, run["study_id"]).path
             if path.exists():
@@ -341,6 +362,10 @@ class Run:
                 self.stop.set()
                 thread.join()
                 activity.finish(self.source, self.id, status, error)
+
+    def skip(self, reason):
+        with self.activity.connect() as db:
+            append(db, self.id, "skip", now(), "skipped", encode(dict(reason=reason)))
 
     def pin(self, **metadata):
         with self.activity.connect() as db:

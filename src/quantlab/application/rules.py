@@ -125,7 +125,14 @@ class Signals:
     def events(self, strategy):
         from .directional import masks
 
-        return masks(strategy.direction, {k: self.evaluate(v)[1:] for k, v in strategy.active()})
+        result = masks(strategy.direction, {k: self.evaluate(v)[1:] for k, v in strategy.active()})
+        return self.with_atr(strategy, result)
+
+    def with_atr(self, strategy, result):
+        if strategy.protection and strategy.protection.atr_period:
+            atr = self.values(Series(indicator="atr", period=strategy.protection.atr_period))
+            return np.column_stack((result, atr[1:]))
+        return result
 
 
 def calculate(node, args):

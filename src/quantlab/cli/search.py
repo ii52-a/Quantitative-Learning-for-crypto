@@ -291,3 +291,16 @@ def lookup(evaluation_id: str, json_output: Compact = False):
     from quantlab.infrastructure.mapping import MappingStore
 
     emit(MappingStore(workspace()).lookup(evaluation_id), json_output)
+
+
+@search.command()
+def desk(config: Path | None = None, json_output: Compact = False):
+    """Show shared controls or compile a pinned workbench request for search run."""
+    from quantlab.application.workbench import compile_plan, descriptors
+    from quantlab.domain.workbench import Desk
+
+    if config is None:
+        emit(descriptors(), json_output)
+    else:
+        request = Desk.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
+        emit(compile_plan(workspace(), request), json_output)

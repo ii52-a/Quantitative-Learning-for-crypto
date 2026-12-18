@@ -55,11 +55,16 @@ class Meter(Evaluator):
             self.signals.evaluate = self.signals.evaluate.__wrapped__
         self.gpu = CudaRules() if mode == "cuda" else None
 
-    def segment(self, events, left, right):
+    def segment(self, events, left, right, protection=None):
         trace = {}
         start = perf_counter()
         summary = self.engine(
-            self.spec, self.frame[left:right], events[left:right], trace=trace, tape=self.tape
+            self.spec,
+            self.frame[left:right],
+            events[left:right],
+            trace=trace,
+            tape=self.tape,
+            protection=protection,
         )
         self.times["matching"] += elapsed(start)
         start = perf_counter()
@@ -82,7 +87,11 @@ class Meter(Evaluator):
         self.ledger = sha256(events.tobytes())
         self.trades = 0
         row = dict(
-            candidate=key, trial_id=key, indices=indices, params=params, **self.metrics(events)
+            candidate=key,
+            trial_id=key,
+            indices=indices,
+            params=params,
+            **self.metrics(events, strategy.protection),
         )
         row.update(ledger=self.ledger.hexdigest(), trades=self.trades)
         times = self.times

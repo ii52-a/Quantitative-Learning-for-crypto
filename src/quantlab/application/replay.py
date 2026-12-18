@@ -35,7 +35,7 @@ def pack(trace, summary, expected, offset, limit):
     )
 
 
-def candidate(root, study, trial_id, fold, segment, offset, limit):
+def candidate(root, study, trial_id, fold, segment, offset, limit, *, overview=False):
     meta, rows, _ = load(SearchStore(root, study), trial_id=trial_id)
     if not rows:
         raise LookupError("Unknown candidate")
@@ -70,8 +70,37 @@ def candidate(root, study, trial_id, fold, segment, offset, limit):
     for k, node in strategy.active():
         collect(node, labels[k])
     summary = execute(
-        evaluator.spec, evaluator.frame[region], events[region], trace=trace, tape=evaluator.tape
+        evaluator.spec,
+        evaluator.frame[region],
+        events[region],
+        trace=trace,
+        tape=evaluator.tape,
+        protection=strategy.protection,
     )
+    if overview:
+        if summary.model_dump() != row["folds"][fold][segment]:
+            raise ValueError("Replay mismatch")
+        import numpy as np
+
+        frame = trace["frame"]
+        samples = np.linspace(0, len(frame) - 1, min(len(frame), 1200), dtype=int)
+        times = frame["open_time"].to_numpy()
+        initial = plan.costs.initial_usdt
+        benchmark = initial * frame["close"].to_numpy()[samples] / frame["open"][0]
+        counts = {}
+        for fill in trace["fills"]:
+            index = max(0, int(np.searchsorted(times[samples], fill["minute"], side="right")) - 1)
+            key = (index, fill["reason"] == "entry")
+            counts[key] = counts.get(key, 0) + 1
+        return dict(
+            times=times[samples].tolist(),
+            bars=len(frame),
+            end=frame["available_at"][-1],
+            benchmark=benchmark.tolist(),
+            equity=trace["equity"][samples].tolist(),
+            drawdown=trace["drawdown"][samples].tolist(),
+            fills=[dict(index=i, entry=e, count=n) for (i, e), n in counts.items()],
+        )
     return dict(
         strategy=strategy.model_dump(exclude_none=True),
         **pack(trace, summary, row["folds"][fold][segment], offset, limit),

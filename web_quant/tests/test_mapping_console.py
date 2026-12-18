@@ -312,6 +312,7 @@ def test_web_fill_lifecycle_and_cli_replay(plan, monkeypatch, direction):
         assert wait(url, "state", "budget_exhausted")["added"] == 3
         first = web.get(url + "/events?after=0&limit=2").json()
         assert first["more"] and first["run"]["channel"] == "web"
+        assert all(e["progress"]["total"] == 3 for e in first["items"])
         assert web.get(url + "/coverage").json()["mapped"] == 3
 
     # A new process and a new web lifespan continue the same receipt history.
@@ -339,6 +340,7 @@ def test_web_fill_lifecycle_and_cli_replay(plan, monkeypatch, direction):
         rest = web.get(url + "/events", params={"after": first["next_after"]}).json()
         assert first["items"] + rest["items"] == web.get(url + "/events").json()["items"]
         assert rest["items"][-1]["event"] == "completed"
+        assert rest["items"][-1]["progress"] == {"current": 9, "total": 9}
         current = web.get(url + "/coverage?limit=1").json()
         assert current["mapped"] == current["target"] == 9 and current["next_after"]
         keys = set()

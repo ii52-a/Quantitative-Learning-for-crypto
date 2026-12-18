@@ -228,8 +228,24 @@ class Ledger:
             (run, after, limit + 1),
         ).fetchall()
         items = [dict(**dict(row), run_id=run) for row in rows[:limit]]
+        done, budget = self.db.execute(
+            """SELECT count(*) FILTER(WHERE event='added'),
+            max(json_extract(detail,'$.max_new')) FROM fill_events WHERE run_id=? AND seq<=?""",
+            (run, after),
+        ).fetchone()
         for item in items:
             item["detail"] = json.loads(item["detail"])
+            done += int(item["event"] == "added")
+            # A transition with no requested increase inherits the cumulative budget.
+            if item["detail"].get("max_new") is not None:
+                budget = item["detail"]["max_new"]
+            item.update(
+                study_id=status["study_id"] or status["scope_id"],
+                actor="user" if status["channel"] == "web" else "unknown",
+                channel=status["channel"],
+                kind=item["event"],
+                progress=dict(current=done, total=budget),
+            )
         return dict(
             run=status,
             items=items,

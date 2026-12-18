@@ -119,7 +119,13 @@ def review_study(root, study, review):
         for multiplier in review.fee_multipliers:
             spec = evaluator.spec.model_copy(update={"fee_rate": plan.costs.fee_rate * multiplier})
             folds = [
-                execute(spec, evaluator.frame[b:c], events[b:c], tape=evaluator.tape).model_dump()
+                execute(
+                    spec,
+                    evaluator.frame[b:c],
+                    events[b:c],
+                    tape=evaluator.tape,
+                    protection=strategy.protection,
+                ).model_dump()
                 for _, b, c in plan.split.windows()
             ]
             avg = mean(f["return_pct"] for f in folds)
@@ -140,6 +146,7 @@ def review_study(root, study, review):
                     events[b:c],
                     review.stress,
                     tape=evaluator.tape,
+                    protection=strategy.protection,
                 )
                 for _, b, c in plan.split.windows()
             ]

@@ -51,7 +51,9 @@ def pin(root, plan, higher):
         symbol=snapshot.meta["symbol"],
         interval=plan.market.interval,
         start=frame["open_time"][WARMUP],
-        test_start=frame["open_time"][-plan.split.test],
+        test_start=frame["open_time"][-plan.split.test]
+        if plan.split.test
+        else frame["available_at"][-1],
         end_exclusive=frame["available_at"][-1],
         higher=higher,
     )
@@ -74,21 +76,28 @@ class Evaluator:
         self.tape = Minutes(snapshot, self.frame)
         self.signals = Signals(snapshot, history, self.spec.interval, market["higher"])
 
-    def segment(self, events, left, right):
+    def segment(self, events, left, right, protection=None):
         return execute(
-            self.spec, self.frame[left:right], events[left:right], tape=self.tape
+            self.spec,
+            self.frame[left:right],
+            events[left:right],
+            tape=self.tape,
+            protection=protection,
         ).model_dump()
 
     def evaluate(self, strategy):
         events = self.signals.events(strategy)
-        return self.metrics(events)
+        return self.metrics(events, strategy.protection)
 
-    def metrics(self, events):
-        return self.score_folds(self.fold_results(events))
+    def metrics(self, events, protection=None):
+        return self.score_folds(self.fold_results(events, protection))
 
-    def fold_results(self, events):
+    def fold_results(self, events, protection=None):
         return [
-            dict(train=self.segment(events, a, b), validation=self.segment(events, b, c))
+            dict(
+                train=self.segment(events, a, b, protection),
+                validation=self.segment(events, b, c, protection),
+            )
             for a, b, c in self.plan.split.windows()
         ]
 
@@ -112,7 +121,9 @@ class Evaluator:
 
     def test(self, strategy):
         events = self.signals.events(strategy)
-        return self.segment(events, self.plan.split.development, len(self.frame))
+        return self.segment(
+            events, self.plan.split.development, len(self.frame), strategy.protection
+        )
 
 
 def load(store, **filters):
@@ -137,6 +148,8 @@ def finalize(root, study):
             raise ValueError("No eligible candidates")
         winner = ranked[0]
         plan = SearchPlan.model_validate(meta["plan"])
+        if not plan.split.test:
+            raise ValueError("本次学习未预留测试段，无法封存")
         _, strategy = plan.expand(winner["indices"])
         evaluator = Evaluator(root, plan, meta["market"], final=True)
         final = dict(
@@ -170,9 +183,9 @@ def development_report(evaluator, strategy):
     import numpy as np
 
     events = evaluator.signals.events(strategy)
-    folds = evaluator.fold_results(events)
+    folds = evaluator.fold_results(events, strategy.protection)
     masks = events[:, :4]
-    bits = np.packbits(masks).tobytes()
+    bits = np.packbits(masks.astype(bool, copy=False)).tobytes()
     return folds, bits
 
 
@@ -285,6 +298,8 @@ def run(
         job_id,
         plan_id=key_id,
         method=plan.method,
+        seed=plan.seed,
+        score_version="net-return-minus-drawdown/v1",
         budget=plan.budget,
         workers=workers,
         costs=plan.costs.model_dump(),
@@ -330,6 +345,7 @@ def run(
             on_start(len(records), min(len(candidates), plan.budget))
         count = min(len(candidates), plan.budget) - len(records)
         if count <= 0:
+            run.skip("budget_satisfied")
             return
 
         def keys():

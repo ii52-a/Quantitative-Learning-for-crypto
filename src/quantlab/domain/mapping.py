@@ -167,6 +167,8 @@ def identify(strategy, interval):
 
     rules = {name: canonical(rule(node)) for name, node in strategy.active()}
     rules["direction"] = strategy.direction
+    if strategy.protection:
+        rules["protection"] = strategy.protection.model_dump(exclude_none=True)
     return rules, indicators
 
 

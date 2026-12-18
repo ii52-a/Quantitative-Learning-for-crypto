@@ -20,7 +20,7 @@ from .mapping_schema import VERSION
 FORMAT = 3
 # Keep the fact table narrow. All dimensions are immutable in the append-only registry.
 TABLES = {
-    "windows": """SELECT w.id wid,w.start_ms,w.test_start_ms,w.end_ms,w.interval period,
+    "windows": """SELECT w.id wid,w.start_ms,CASE WHEN p.test=0 THEN w.end_ms ELSE w.test_start_ms END AS test_start_ms,w.end_ms,w.interval period,
         w.warmup,m.dataset,m.symbol,m.source,m.synthetic,lower(hex(m.version)) AS version,
         p.train,p.validation,p.folds,p.test
         FROM windows w JOIN snapshots m ON m.id=w.snapshot_id JOIN splits p ON p.id=w.split_id

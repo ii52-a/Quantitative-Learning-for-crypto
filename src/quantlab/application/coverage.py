@@ -144,7 +144,11 @@ def check_input(root, market, plan, periods):
 def protections(root, markets):
     symbol = markets[0]["symbol"]
     ranges = list(protected_ranges(root, symbol))
-    ranges.extend((m["test_start"], m["end_exclusive"]) for m in markets)
+    ranges.extend(
+        (m["test_start"], m["end_exclusive"])
+        for m in markets
+        if m["test_start"] < m["end_exclusive"]
+    )
     merged = []
     for start, stop in sorted(ranges):
         if merged and start <= merged[-1][1]:

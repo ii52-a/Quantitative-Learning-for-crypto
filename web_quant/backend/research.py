@@ -7,6 +7,7 @@ from quantlab.domain.experiments import Experiment, StudyId
 from quantlab.domain.market import DatasetName, Version
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.search import SearchPlan, Strategy
+from quantlab.domain.workbench import Desk
 from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.settings import workspace
 from quantlab.infrastructure.store import TrialStore
@@ -265,12 +266,22 @@ def replay_candidate(
     trial_id: str,
     fold: int = Query(0, ge=0),
     segment: str = "validation",
+    overview: bool = False,
     offset: int = Query(0, ge=0),
     limit: int = Query(1000, ge=1, le=5000),
 ):
     from quantlab.application.replay import candidate
 
-    return candidate(workspace(), study, trial_id, fold, segment, offset, limit)
+    return candidate(workspace(), study, trial_id, fold, segment, offset, limit, overview=overview)
+
+
+@router.get("/searches/{study}/trajectory")
+def trajectory(study: StudyId):
+    from quantlab.application.search import load
+
+    store = SearchStore(workspace(), study)
+    load(store, limit=0)
+    return store.trajectory()
 
 
 @router.get("/searches/{study}/heatmap")
@@ -323,3 +334,17 @@ def verify(study: StudyId, payload: Verification):
     if payload.confirm_study != study:
         raise ValueError("请确认已封存的研究 ID")
     return check_market(workspace(), study, payload.market, channel="web")
+
+
+@router.get("/desk")
+def desk_contract():
+    from quantlab.application.workbench import descriptors
+
+    return descriptors()
+
+
+@router.post("/desk")
+def desk_plan(payload: Desk):
+    from quantlab.application.workbench import compile_plan
+
+    return compile_plan(workspace(), payload)

@@ -35,6 +35,19 @@ LABELS = {
     "upper": "高位",
     "period": "周期",
     "direction": "方向",
+    "stop": "止损",
+    "take": "止盈",
+    "hold": "最长持仓",
+    "cooldown": "平仓冷却",
+    "trail": "移动止损 %",
+    "breakeven": "保本触发 %",
+    "atr_period": "ATR 周期",
+    "up": "上轨倍数",
+    "down": "下轨倍数",
+    "short_low": "空头平仓",
+    "short_high": "空头入场",
+    "volatility": "ATR 周期",
+    "width": "通道倍数",
 }
 DIRECTIONS = {"long": "仅做多", "short": "仅做空", "both": "双向", "reverse": "反手"}
 KINDS = {
@@ -75,6 +88,8 @@ def params(values):
                     )
             else:
                 value = "组合条件"
+        if key in ("stop", "take") and isinstance(value, (int, float)):
+            value = str(value) + (" × ATR" if "atr_period" in values else "%")
         if key == "direction":
             value = DIRECTIONS.get(str(value), value)
         parts.append(f"{safe(LABELS.get(key, key))} {safe(value)}")

@@ -1,7 +1,7 @@
 """Scenario-only isolated stress model. No exchange-specific margin tiers."""
 
 
-def simulate(spec, frame, events, assumptions, *, tape=None):
+def simulate(spec, frame, events, assumptions, *, tape=None, protection=None):
     maintenance = assumptions.margin.maintenance_rate
     penalty = assumptions.liquidation.penalty_bps / 10000
     funding = assumptions.funding.rate_bps / 10000
@@ -22,7 +22,9 @@ def simulate(spec, frame, events, assumptions, *, tape=None):
             "participation": cap,
         }
     )
-    result = execute(spec.model_copy(update={"risk": risk}), frame, events, tape=tape)
+    result = execute(
+        spec.model_copy(update={"risk": risk}), frame, events, tape=tape, protection=protection
+    )
     m = result.isolated
     return dict(
         return_pct=result.return_pct,

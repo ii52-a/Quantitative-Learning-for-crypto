@@ -221,6 +221,44 @@ class SearchStore:
                 records = [json.loads(r[0]) for r in db.execute(sql, args)]
             return meta, records, json.loads(row[1]) if row[1] else None
 
+    def trajectory(self):
+        """Read consistent, bounded sparkline data without transferring full reports."""
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("BEGIN")
+            total = db.execute("SELECT count(*) FROM results").fetchone()[0]
+            stride = max(1, (total + 599) // 600)
+            points = []
+            best = None
+            reused = eligible = 0
+            rows = db.execute("""SELECT json_extract(payload,'$.score'),json_extract(payload,'$.eligible'),
+            json_extract(payload,'$.reused'),json_extract(payload,'$.params') FROM results ORDER BY rowid""")
+            for i, (score, ok, hit, params) in enumerate(rows, 1):
+                if ok:
+                    eligible += 1
+                    best = score if best is None else max(score, best)
+                reused += int(bool(hit))
+                if i == 1 or i % stride == 0 or i == total:
+                    points.append(
+                        dict(
+                            i=i,
+                            score=score,
+                            best=best,
+                            params={
+                                k: v
+                                for k, v in json.loads(params).items()
+                                if type(v) in (int, float)
+                            },
+                        )
+                    )
+            return dict(
+                points=points,
+                total=total,
+                eligible=eligible,
+                best=best,
+                reused=reused,
+                created=total - reused,
+            )
+
     def heatmap(self, x, y):
         """Best eligible validation score at each pair of active axis values."""
         with closing(sqlite3.connect(self.path)) as db:

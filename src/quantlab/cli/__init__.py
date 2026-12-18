@@ -141,6 +141,7 @@ def capabilities(json_output: Compact = False):
                 "data query",
                 "experiment run",
                 "search run",
+                "search desk",
             ],
             "market_sources": SOURCES,
             "backend": "cpu",

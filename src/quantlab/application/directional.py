@@ -97,7 +97,7 @@ def settings(spec, frame):
 
 
 def decision(c, s, signal, allocation):
-    buy, sell, short, cover, mode = signal
+    buy, sell, short, cover, mode = signal[:5]
     # Own exit vetoes entry. Conflicting independent entries cannot pick a side.
     long_ok = buy and not sell
     short_ok = short and not cover
@@ -186,7 +186,25 @@ class Ledger:
         )
 
 
-def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
+def tighten(c, s, rule):
+    """Ratchet only at decision closes. No access to the next opening price."""
+    side = 1 if s["qty"] > 0 else -1
+    price = s["price"]
+    levels = []
+    if rule.trail:
+        levels.append(price * (1 - side * rule.trail / 100))
+    if rule.breakeven and side * (price / s["entry"] - 1) * 100 >= rule.breakeven:
+        levels.append(s["entry"])
+    for level in levels:
+        if c.filters:
+            if level < c.filters.tick:
+                continue
+            level = c.filters.price(level, -side)
+        if not s["stop"] or side * (level - s["stop"]) > 0:
+            s["stop"] = level
+
+
+def execute(spec, frame, events, *, tape=None, trace=None, fast=True, protection=None):
     """No intra-candle decisions. Submit once at the previous completed close."""
     c = settings(spec, frame)
     if tape is None:
@@ -203,6 +221,7 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
     orders = np.zeros(n, dtype=np.int8)
     fills = []
     deferred = None
+    entered = ready = 0
     for k, stop in enumerate(ends.tolist()):
         if k and s["status"] == "active":
             signal = events[k - 1]
@@ -212,6 +231,25 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
                 signal = deferred
             deferred = None
             action = decision(c, s, signal, allocation)
+            if protection:
+                if s["qty"]:
+                    tighten(c, s, protection)
+                    if (protection.hold and k - entered >= protection.hold) or (
+                        protection.cooldown and isinstance(action, Reverse)
+                    ):
+                        action = Order(
+                            op="order",
+                            side="sell" if s["qty"] > 0 else "buy",
+                            qty=abs(s["qty"]),
+                            reduce_only=True,
+                        )
+                elif k < ready:
+                    action = None
+                scale = signal[5] if protection.atr_period else 1
+                s.update(
+                    relative=not protection.atr_period,
+                    distances=(protection.stop * scale, protection.take * scale),
+                )
             if action:
                 try:
                     paper.submit(c, s, action)
@@ -228,7 +266,14 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
                         )
         skip_until = stop - int(k == n - 1)
         while i < stop and s["status"] == "active":
-            if fast and not c.funding and not s["orders"] and i < skip_until:
+            if (
+                fast
+                and not s["stop"]
+                and not s["take"]
+                and not c.funding
+                and not s["orders"]
+                and i < skip_until
+            ):
                 m = s["metrics"]
                 if s["qty"]:
                     j, s["peak"], m["max_drawdown_pct"] = quiet(
@@ -261,6 +306,11 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
             s = paper.advance(c, s, tape.row(i))
             for e in s["events"]:
                 ledger.record(e)
+                if protection and e["event"] == "fill":
+                    if e["reason"] == "entry":
+                        entered = k
+                    elif not ledger.qty:
+                        ready = k + 1 + protection.cooldown
                 if trace is not None and e["event"] == "fill":
                     fills.append(e)
             i += 1
@@ -284,7 +334,7 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
         exposure_pct=round(100 * m["held"] / ((c.end - c.start) // MINUTE), 6),
         forced_exit=m["forced_exit"] or s["status"] == "liquidated",
         isolated=dict(
-            direction=DIRECTIONS[events[0, 4]],
+            direction=DIRECTIONS[int(events[0, 4])],
             long_trades=ledger.count["long"],
             short_trades=ledger.count["short"],
             long_net=round(ledger.net["long"], 6),

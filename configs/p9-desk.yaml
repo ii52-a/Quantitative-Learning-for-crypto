@@ -1,0 +1,19 @@
+# Synthetic local sample created by quant data sample. No independent test period.
+study_id: p9-desk
+origin: user
+market: {dataset: demo, interval: 1m}
+start_day: "2025-01-04"
+end_day: "2025-01-05"
+offset_minutes: 480
+train_pct: 70
+preset: macd
+direction: long
+fee_pct: 0.04
+slippage_bps: 2
+method: grid
+budget: 10
+axes:
+  fast: [9, 12, 12, 25]
+  slow: [20, 26]
+  signal: [9]
+  stop: {start: 0.5, stop: 1, step: 0.5}

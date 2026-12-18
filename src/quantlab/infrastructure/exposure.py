@@ -33,6 +33,8 @@ def save_external(root, receipt):
 
 def check_fill_overlap(root, market):
     """Call under registry_lock before reserving a new research holdout."""
+    if market["test_start"] == market["end_exclusive"]:
+        return
     path = root / "fills.sqlite3"
     if not path.is_file():
         return
@@ -77,6 +79,8 @@ def history(root, *, include_fills=True, immutable=False):
     for study in SearchStore.studies(root, immutable=immutable):
         market = study["market"]
         yield study["study_id"], "development", market, warm_start(market), market["test_start"]
+        if market["test_start"] == market["end_exclusive"]:
+            continue
         phase = "sealed" if study["finalized"] else "reserved"
         yield study["study_id"], phase, market, market["test_start"], market["end_exclusive"]
     for receipt in external_results(root):

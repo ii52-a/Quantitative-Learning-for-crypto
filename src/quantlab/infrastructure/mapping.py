@@ -164,7 +164,7 @@ class MappingStore:
                 for row in db.execute(
                     """
               SELECT m.dataset, lower(hex(m.version)) version, m.symbol,m.source,m.synthetic,
-                     w.interval,w.start_ms,w.test_start_ms,w.end_ms,w.warmup,
+                     w.interval,w.start_ms,CASE WHEN p.test=0 THEN w.end_ms ELSE w.test_start_ms END AS test_start_ms,w.end_ms,w.warmup,
                      p.train,p.validation,p.folds,p.test,
                      (SELECT count(*) FROM evaluations e WHERE e.window_id=w.id) evaluations
               FROM snapshots m JOIN windows w ON w.snapshot_id=m.id JOIN splits p ON w.split_id=p.id

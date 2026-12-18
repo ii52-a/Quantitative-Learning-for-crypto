@@ -320,6 +320,15 @@ class Bar:
                 s.update(candidate)
                 if o["stop"] or o["take"]:
                     s.update(stop=o["stop"], take=o["take"])
+                if "distances" in s:
+                    # Apply to the actual fill, including partial and reverse entries,
+                    # before walking either possible intraminute path.
+                    for name, offset in zip(("stop", "take"), s["distances"], strict=True):
+                        if offset:
+                            distance = offset * fill / 100 if s["relative"] else offset
+                            target = fill + sign * distance * (1 if name == "take" else -1)
+                            if target > 0 and (not c.filters or target >= c.filters.tick):
+                                s[name] = c.filters.price(target, -sign) if c.filters else target
                 self.held = True
                 self.record("entry", sign * size, price, fill, fee, maker, o["id"])
             self.volume = (

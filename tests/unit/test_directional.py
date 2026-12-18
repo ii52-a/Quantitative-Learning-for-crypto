@@ -453,3 +453,51 @@ def test_history_identity_and_independent_symbol(tmp_path):
     assert (
         coverage.preview(tmp_path, coverage.prepare(tmp_path, Scope(plan=changed)))["mapped"] == 0
     )
+
+
+@pytest.mark.parametrize("side,signal,price", [("long", 0, 99), ("short", 2, 101)])
+def test_protection_same_minute_partial_fill(tmp_path, side, signal, price):
+    from quantlab.domain.search import Protection
+
+    _, frame, tape = minute_market(
+        tmp_path,
+        [100] * 4,
+        high=[100.0, 103.0, 100.0, 100.0],
+        low=[100.0, 97.0, 100.0, 100.0],
+        volume=[1000.0, 10.0, 1000.0, 1000.0],
+    )
+    traces = []
+    for fast in (True, False):
+        trace = {}
+        execute(
+            execution(),
+            frame,
+            events(4, side, (0, signal), (1, signal)),
+            tape=tape,
+            trace=trace,
+            fast=fast,
+            protection=Protection(stop=1, take=2, cooldown=1),
+        )
+        traces.append(trace)
+        (trade,) = trace["trades"]
+        assert trade["close_type"] == "stop" and trade["close"] == price
+        assert trade["qty"] == 1
+    assert traces[0]["fills"] == traces[1]["fills"]
+    np.testing.assert_array_equal(traces[0]["equity"], traces[1]["equity"])
+
+
+def test_protection_gap_and_reverse(tmp_path):
+    from quantlab.domain.search import Protection
+
+    _, frame, tape = minute_market(tmp_path, [100, 100, 100, 110])
+    trace = {}
+    execute(
+        execution(),
+        frame,
+        events(4, "reverse", (0, 0), (1, 2)),
+        tape=tape,
+        trace=trace,
+        protection=Protection(stop=1),
+    )
+    assert [(r["side"], r["close"]) for r in trace["trades"]] == [("long", 100), ("short", 110)]
+    assert trace["trades"][1]["close_type"] == "stop"

@@ -71,4 +71,4 @@ class CudaRules:
         host = cp.asnumpy(result)
         self.stats["transfer_ms"] += (perf_counter() - start) * 1000
         self.stats["transfer_bytes"] += host.nbytes
-        return host
+        return signals.with_atr(strategy, host)

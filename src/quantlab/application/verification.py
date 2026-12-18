@@ -24,7 +24,11 @@ from .search import Execution, load
 def audit(root, study):
     meta, _, final = load(SearchStore(root, study), limit=0)
     m = meta["market"]
-    tests = list(overlaps(root, {**m, "start": m["test_start"]}, study=study))
+    tests = (
+        list(overlaps(root, {**m, "start": m["test_start"]}, study=study))
+        if m["test_start"] < m["end_exclusive"]
+        else []
+    )
     development = [
         r
         for r in overlaps(
@@ -96,7 +100,14 @@ def verify(root, study, target, *, channel="cli"):
         from .directional import Minutes
 
         tape = Minutes(snapshot, frame.tail(bars))
-        summary = execute(spec, frame.tail(bars), signals.events(strategy), trace=trace, tape=tape)
+        summary = execute(
+            spec,
+            frame.tail(bars),
+            signals.events(strategy),
+            trace=trace,
+            tape=tape,
+            protection=strategy.protection,
+        )
         receipt = dict(
             schema_version="quantlab.external.v1",
             id=identity,
