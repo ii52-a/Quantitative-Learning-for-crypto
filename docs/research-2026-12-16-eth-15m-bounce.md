@@ -1,5 +1,7 @@
 # ETHUSDT 15m 超卖反弹策略研究记录（2026-12-16）
 
+> P9.1F　本页保留历史引擎成绩，未以现行逐仓规则复算。交易笔数少、多候选筛选和重复使用样本均限制结论。核对方式见[集中验收](p9.1f-acceptance.md)。
+
 ## 数据
 
 - 数据集：`eth-perp`，Binance USD-M 永续 `ETHUSDT`，`synthetic: false`

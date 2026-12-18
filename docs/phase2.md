@@ -1,6 +1,6 @@
 # Phase 2.1 · 行情目录、时间对齐与实验回放
 
-在项目根目录执行 `uv sync --locked`。下文的 `quant` 命令都可通过 `uv run --locked quant` 运行。默认数据放在当前目录的 `workspace/market/`，设置 `QUANTLAB_WORKSPACE` 可切换整个研究工作区。数据集名称只能由字母、数字、点、下划线和连字符组成，以字母或数字开头，最长 80 字符。
+在项目根目录执行 `uv sync --locked`。下文的 `quant` 命令都可通过 `uv run --locked quant` 运行。源码安装默认读取仓库根目录的 `workspace/market/`，独立安装默认使用用户目录下的 `.quantlab/workspace/market/`。环境变量 `QUANTLAB_WORKSPACE` 优先于已选择路径和默认值。先用 `quant workspace status --json` 核对实际位置。只有高周期 CSV 时仍须补齐连续 1m 撮合数据。数据集名称只能由字母、数字、点、下划线和连字符组成，以字母或数字开头，最长 80 字符。
 
 ## 离线开始
 
