@@ -95,3 +95,9 @@ P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐�
 - `infrastructure/settings.py` 解析工作区。服务启动时固定绝对路径，子进程继承同一路径。离线迁移由 `infrastructure/transfer.py` 生成计划与文件清单，Web 仅提供路径状态，不接受任意磁盘迁移指令。
 - `infrastructure/exposure.py` 汇总工作区记录、披露和隔离来源的保护区间。研究审计与模型接力读取同一时间范围。当前审计使用最新披露，历史回放按原决策时的阻断标记复算。
 - `application/relay.py` 负责证据审核与接力链核验。`simulation audit` 和网页经验审计共用同一结果。查看[迁移与验证流程](docs/p85.md)。
+
+## P9.3 版本管理与 P9.1F 目录查询
+
+`application/versions.py` 从 SearchStore 按研究和 trial ID 固定已完成的候选，复用映射身份、行情快照、逐仓执行器和报告库。CLI 与 Web 共享保存、复算与微调逻辑。子研究在排队与执行时核对父版本条件。`infrastructure/versions.py` 在工作区独立的 strategies.sqlite3 中维护只追加的版本、执行事件、模拟回执以及去重的配置草稿。浏览器存储只用于本机配置与偏好。
+
+研究时间线通过 `infrastructure/search_store.py` 的可重建摘要查询。文件代次变化或出现 WAL、回滚日志时读取原账本。暴露审计、归档依据和搬运检查始终读取权威数据。详见[使用说明](docs/p9.3.md)。

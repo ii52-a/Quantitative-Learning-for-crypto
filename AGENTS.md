@@ -16,6 +16,10 @@
 - 遇到不支持的持久化格式，明确拒绝并保留原件。新建空工作区验证，禁止覆盖用户数据或把旧结果当作新基线。同版本备份与恢复也要校验格式。
 - 缺少实现时直接补齐当前实现。缺少回归材料时生成可复现的合成样本并标注来源，禁止冒充真实行情或历史实测。用 `uv run --locked python -m benchmarks.current` 复算[当前基线](benchmarks/baselines/isolated-macd.json)。
 
+## P9.3 策略版本
+
+使用 `quant search save --study NAME --trial-id TRIAL --name TITLE --request-key KEY --json` 保存已完成的候选。重试沿用请求键。用 `search versions` 和 `search version ID` 查找版本，`search reproduce ID --force` 复算开发段，`search tune ID FILE --json` 生成微调计划。参阅[策略版本指南](docs/p9.3.md)。禁止用榜单序号充当持久标识。分开汇报复用、复算和测试期模拟。
+
 ## 运行研究
 
 1. 用 `uv run --locked quant capabilities --json` 发现可用功能。用 `quant schema experiment --json`、`quant schema trial --json` 和 `quant strategy list --json` 查看约束。下文省略命令前缀 `uv run --locked`。
