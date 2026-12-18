@@ -15,7 +15,7 @@ from quantlab.infrastructure.settings import workspace
 from .output import Compact, emit
 
 factor = typer.Typer(help="Register immutable, declarative time-series factors.")
-mapping = typer.Typer(help="Inspect, migrate, back up and restore the evaluation database.")
+mapping = typer.Typer(help="Inspect, initialize, back up and restore the evaluation database.")
 strategies = typer.Typer(help="Discover, identify and compare strategies.")
 Limit = Annotated[int, typer.Option(min=1, max=1000)]
 Offset = Annotated[int, typer.Option(min=0)]
@@ -27,8 +27,8 @@ def read(path):
 
 
 @mapping.command()
-def migrate(json_output: Compact = False):
-    """Initialize the schema or atomically upgrade F01 with an automatic backup."""
+def init(json_output: Compact = False):
+    """Initialize an empty mapping registry."""
     emit(Registry(workspace()).prepare(), json_output)
 
 

@@ -1,9 +1,5 @@
 # Phase 3 · 多周期 MACD 与回测规则
 
-> 下文的单多口径适用于原有的 `macd.long`。做空、双向和反手请参阅 [P8.4.1–6](p8-directional.md)。
-
-> 本文记录当时的实现。旧运行入口、依赖与迁移范围以 [P6F03](p6f03.md) 为准。
-
 ## 离线运行
 
 ```bash
@@ -24,7 +20,7 @@ uv run --locked quant experiment run --study eth-mtf --origin agent \
   --candidate 12,26,9 --candidate 8,26,9 --jsonl
 ```
 
-每批固定一个数据版本、主周期窗口和确认组合。调整确认周期或模式时另开批次，比较前固定输出中的 dataset、dataset_version、start、interval 和 bars，分别对应 --dataset、--dataset-version、--from、--interval 和 --bars。实际数据源以 scenario.source 为准。回放旧市场记录时显式选择 --strategy legacy.macd_long。无 market 的旧合成基准维持原契约。
+每批固定一个数据版本、主周期窗口和确认组合。调整确认周期或模式时另开批次，比较前固定输出中的 dataset、dataset_version、start、interval 和 bars，分别对应 --dataset、--dataset-version、--from、--interval 和 --bars。实际数据源以 scenario.source 为准。省略 market 时使用合成 1m 样本。
 
 ## 信号和数据
 
@@ -35,8 +31,4 @@ uv run --locked quant experiment run --study eth-mtf --origin agent \
 
 ## 成交和统计
 
-初始余额 1,000 USDT，默认 5 倍杠杆、单边费率 0.0004、滑点 0 基点。仅做多，单仓。价格按下一根开盘价成交，买入上调、卖出下调 slippage_bps / 10000。开仓保证金等于可用余额除以 (1 + 杠杆 × 费率)，预留开仓费。成交数量等于保证金乘杠杆除以成交价。开平仓各按实际成交数量乘成交价格计费。最后一个信号无下一开盘时丢弃，已有仓位按末根收盘加卖出滑点结算。
-
-新场景为 quantlab.market.v2，成交规则 next_open_linear_v1。最大回撤 max_drawdown_pct 从初始余额及逐根收盘盯市权益计算，末根采用结算权益。exposure_pct 是持仓经历的主周期根数占比，两者均为百分数。forced_exit 表示窗口结束时是否仍有仓位需要结算。交易次数按完成的开平仓对统计。
-
-本阶段未模拟资金费率、标记价格、维持保证金、强平、深度、部分成交和最小交易单位。极端行情下杠杆权益可能变成负值。输出只适用于研究规则下的比较。
+场景为 `quantlab.market.v3`，执行规则为 `isolated_minute_v2`。默认仅多。所有方向在信号收盘时决定数量，下一根开盘成交，并沿连续 1m 路径处理资金费、强平和风控。账户、成本、结算与统计见[统一执行规则](p8-directional.md)。

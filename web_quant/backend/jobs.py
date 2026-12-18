@@ -62,11 +62,7 @@ class JobManager:
         for state in job_entries(workspace(), self.root):
             try:
                 path = self.root / state["id"] / "job.json"
-                resume_queued = state["status"] == "queued" and state["kind"] in {
-                    "experiment",
-                    "search",
-                    "preview",
-                }
+                resume_queued = state["status"] == "queued"
                 if state["status"] not in TERMINAL and not resume_queued:
                     cancelling = state["status"] == "cancelling"
                     state.update(
@@ -79,8 +75,6 @@ class JobManager:
                 self._recover_result(state, path.parent)
                 if state["status"] in {"cancelled", "interrupted", "failed"}:
                     self._recover_trials(state)
-                if state["kind"] == "live" and state["status"] in TERMINAL and state.get("live"):
-                    state["live"].update(connected=False, running=False)
                 atomic_json(path, state)
                 self.jobs[state["id"]] = state
                 if resume_queued:
@@ -179,7 +173,7 @@ class JobManager:
                     {
                         key: value
                         for key, value in row.items()
-                        if key not in ("snapshot", "live", "trials", "logs", "error")
+                        if key not in ("snapshot", "trials", "logs", "error")
                     }
                 )
                 for i, row in enumerate(ordered)

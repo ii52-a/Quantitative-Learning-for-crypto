@@ -59,18 +59,13 @@ class CudaRules:
                 self.stats["transfer_bytes"] += host.nbytes
             return arrays[spec]
 
-        if strategy.direction:
-            from .directional import masks
+        from .directional import masks
 
-            result = masks(
-                strategy.direction,
-                {k: predicate(v, values, cp)[1:] for k, v in strategy.active()},
-                cp,
-            )
-        else:
-            entry = predicate(strategy.entry, values, cp)
-            exit_mask = predicate(strategy.exit, values, cp)
-            result = cp.where(exit_mask, -1, entry).astype(cp.int8)[1:]
+        result = masks(
+            strategy.direction,
+            {k: predicate(v, values, cp)[1:] for k, v in strategy.active()},
+            cp,
+        )
         self.stream.synchronize()
         start = perf_counter()
         host = cp.asnumpy(result)

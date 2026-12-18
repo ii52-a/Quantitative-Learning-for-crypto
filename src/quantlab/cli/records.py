@@ -39,7 +39,7 @@ def list_records(
 
 @records.command()
 def archive(kind: str, identifier: str, json_output: Compact = False):
-    """Snapshot a trial, search, verification, simulation or completed built-in job without re-running it."""
+    """Snapshot a trial, search, verification or simulation without re-running it."""
     from quantlab.application.records import freeze
 
     emit(freeze(workspace(), kind, identifier, channel="cli"), json_output)

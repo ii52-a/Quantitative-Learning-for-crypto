@@ -65,10 +65,6 @@ function canArchive(row) {
   if (row.type === "simulation") return true;
   if (row.type === "search") return row.progress.current > 0;
   if (row.status !== "completed") return false;
-  if (row.type === "job")
-    return (
-      row.has_result && ["backtest", "optimization", "holdout", "enhanced"].includes(row.job_kind)
-    );
   return ["trial", "verification"].includes(row.type);
 }
 
@@ -79,11 +75,10 @@ function RecordRow(props) {
   const [expanded, expand] = useState(false);
   const Icon = icons[row.type];
   const job = row.type === "job";
-  const attachment = job && row.job_kind === "report";
   const name = job ? kindNames[row.job_kind] : types[row.type];
   const caption = [
     row.type === "report"
-      ? (kindNames[row.job_kind] || types[row.source_type] || name) + "报告"
+      ? (types[row.source_type] || name) + "报告"
       : name,
     row.study_id && row.symbol,
     row.title !== row.study_id && row.title !== row.job_kind && row.title,
@@ -119,7 +114,6 @@ function RecordRow(props) {
             {row.synthetic === true && <em>合成</em>}
           </span>
           <time dateTime={row.time}>
-            {row.estimated && "约 "}
             {timeText(row.time)}
           </time>
         </div>
@@ -147,23 +141,16 @@ function RecordRow(props) {
             </button>
           )}
           {row.type === "report" && <Downloads id={row.id} />}
-          {attachment && row.has_result && (
-            <a className="button-link" href={"/api/jobs/" + row.id + "/report"}>
-              下载报告
-            </a>
-          )}
           {canArchive(row) && (
             <button disabled={saving} onClick={() => archive(row)}>
               <Archive size={14} />
               归档
             </button>
           )}
-          {!attachment && (!job || row.job_kind !== "enhanced" || row.has_result) && (
-            <button className="record-view" onClick={() => open(row)}>
-              查看
-              <ArrowUpRight size={14} />
-            </button>
-          )}
+          <button className="record-view" onClick={() => open(row)}>
+            查看
+            <ArrowUpRight size={14} />
+          </button>
         </div>
       </article>
       {children.length > 0 && (

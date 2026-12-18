@@ -17,7 +17,7 @@ from quantlab.infrastructure.mapping import MappingStore
 from quantlab.infrastructure.search_store import SearchStore
 
 from .backtest import WARMUP, aligned_history
-from .linear import match
+from .directional import execute
 from .rules import Signals
 from .sampling import proposals
 
@@ -31,14 +31,13 @@ def pin(root, plan, higher):
     count = plan.split.development + plan.split.test
     snapshot = resolve(root, plan.market, count, higher=higher, warmup=WARMUP)
     frame = window(snapshot, plan.market.interval, count, WARMUP, plan.market.start)
-    if plan.isolated:
-        from .directional import Minutes
+    from .directional import Minutes
 
-        Minutes(snapshot, frame.tail(count))
-        if plan.costs.risk and plan.costs.risk.funding:
-            plan.costs.risk.funding.check(
-                frame["open_time"][WARMUP], frame["available_at"][-1], snapshot.meta["symbol"]
-            )
+    Minutes(snapshot, frame.tail(count))
+    if plan.costs.risk.funding:
+        plan.costs.risk.funding.check(
+            frame["open_time"][WARMUP], frame["available_at"][-1], snapshot.meta["symbol"]
+        )
     # A broken higher interval must not permanently pin an unusable version.
     for tf in higher:
         aligned_history(
@@ -70,15 +69,13 @@ class Evaluator:
         bars = plan.split.development + (plan.split.test if final else 0)
         history = window(snapshot, self.spec.interval, bars, WARMUP, market["start"])
         self.frame = history.tail(bars)
-        self.tape = None
-        if plan.isolated:
-            from .directional import Minutes
+        from .directional import Minutes
 
-            self.tape = Minutes(snapshot, self.frame)
+        self.tape = Minutes(snapshot, self.frame)
         self.signals = Signals(snapshot, history, self.spec.interval, market["higher"])
 
     def segment(self, events, left, right):
-        return match(
+        return execute(
             self.spec, self.frame[left:right], events[left:right], tape=self.tape
         ).model_dump()
 
@@ -103,9 +100,7 @@ class Evaluator:
         # Adaptive proposals must only observe the initial training prefix.
         eligible = all(
             f["validation"]["trades"] >= self.plan.min_trades
-            and all(
-                m.get("isolated", {}).get("status", "completed") == "completed" for m in f.values()
-            )
+            and all(m["isolated"]["status"] == "completed" for m in f.values())
             for f in folds
         )
         return dict(
@@ -176,7 +171,7 @@ def development_report(evaluator, strategy):
 
     events = evaluator.signals.events(strategy)
     folds = evaluator.fold_results(events)
-    masks = events[:, :4] if events.ndim == 2 else np.stack([events > 0, events < 0], axis=1)
+    masks = events[:, :4]
     bits = np.packbits(masks).tobytes()
     return folds, bits
 
@@ -239,13 +234,12 @@ def evaluations(root, plan, market, candidates, keys, workers):
 
 
 def identity(plan):
-    # Old plans may store defaults as integers (e.g. 2 vs 2.0 bps).
     canonical = SearchPlan.model_validate(plan.model_dump())
     return digest(canonical.model_dump(exclude={"budget"}))
 
 
 def same_plan(meta, key):
-    return meta["plan_id"] == key or identity(SearchPlan.model_validate(meta["plan"])) == key
+    return meta["plan_id"] == key
 
 
 def preflight(root, plan):

@@ -16,7 +16,7 @@ import duckdb
 import polars as pl
 
 from quantlab.application.library import similar
-from quantlab.domain.mapping import ENGINE, from_rules, identify
+from quantlab.domain.mapping import ISOLATED_ENGINE, from_rules, identify
 from quantlab.domain.search import Costs, Split, Strategy, digest
 from quantlab.infrastructure.mapping_schema import store_strategy
 from quantlab.infrastructure.registry import Registry
@@ -39,7 +39,7 @@ def context(index):
     start = START + index * MINUTE
     test = start + SPLIT.development * MINUTE
     return dict(
-        engine=ENGINE,
+        engine=ISOLATED_ENGINE,
         costs=COSTS,
         split=SPLIT.model_dump(),
         warmup=300,
@@ -94,8 +94,8 @@ def populate(root, width):
         raise FileExistsError("The benchmark needs an unused mapping database")
     store.prepare()
     size = 100 * width
-    bits_per_row = ceil(SPLIT.development / 4)
-    # Each byte stores four signed decisions. No bar has both signs.
+    bits_per_row = ceil(SPLIT.development / 2)
+    # Each byte stores two four-bit decisions. No bar has both signs.
     lut = bytes([0] * 240 + [1, 2, 4, 8, 16, 32, 64, 128] * 2)
     tick = perf_counter()
     with store.session() as db:
@@ -113,7 +113,7 @@ def populate(root, width):
             )
             db.execute(
                 "INSERT INTO execution_configs VALUES (1,?,?)",
-                (ENGINE, json.dumps(COSTS, sort_keys=True)),
+                (ISOLATED_ENGINE, json.dumps(COSTS, sort_keys=True)),
             )
             db.execute(
                 "INSERT INTO splits VALUES (1,?,?,?,?)",

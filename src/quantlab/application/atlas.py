@@ -13,7 +13,7 @@ from quantlab.domain.market import DatasetName, Version
 from quantlab.domain.search import digest
 from quantlab.infrastructure.atlas import projection, sync
 from quantlab.infrastructure.maintenance import reader
-from quantlab.infrastructure.mapping import MappingStore, binary
+from quantlab.infrastructure.mapping import MappingStore
 
 from .library import compare, similar
 
@@ -38,7 +38,7 @@ class Filters(Model):
     folds: int | None = None
     test: int | None = None
     engine: str | None = None
-    direction: Literal["legacy", "long", "short", "both", "reverse"] | None = None
+    direction: Literal["long", "short", "both", "reverse"] | None = None
     fee_rate: float | None = None
     slippage_bps: float | None = None
     leverage: int | None = None
@@ -210,16 +210,6 @@ def _page(root, view, options, manifest):
 def detail(root, key, other=None):
     store = MappingStore(root)
     row = store.lookup(key)
-    canonical = row.get("canonical_evaluation_id", key)
-    with store.read() as db:
-        aliases = [
-            x[0].hex()
-            for x in db.execute(
-                """SELECT old_hash FROM aliases a JOIN evaluations e ON e.id=a.evaluation_id
-               WHERE e.hash=?""",
-                (binary(canonical),),
-            )
-        ]
     runs = []
     activity = root / "activity.sqlite3"
     if activity.exists():
@@ -227,7 +217,7 @@ def detail(root, key, other=None):
             for run, study, trial in db.execute(
                 """SELECT r.run_id,r.study_id,v.trial_id FROM run_evaluations v
                 JOIN runs r USING(run_id) WHERE evaluation_id=? ORDER BY r.rowid DESC LIMIT 100""",
-                (canonical,),
+                (key,),
             ):
                 runs.append(dict(run_id=run, study_id=study, trial_id=trial))
     rules = expand_rules(row["strategy"], row["indicators"], regroup=True)
@@ -239,7 +229,7 @@ def detail(root, key, other=None):
     ctx = row["context"]
     market = ctx["market"]
     plan = dict(
-        study_id="review-" + canonical[:10],
+        study_id="review-" + key[:10],
         origin="user",
         hypothesis="Review pinned development rules",
         market={k: market[k] for k in ("dataset", "interval", "start", "version", "symbol")},
@@ -250,7 +240,6 @@ def detail(root, key, other=None):
     )
     return dict(
         **row,
-        aliases=aliases,
         runs=runs,
         graphs=graphs,
         plan=plan,

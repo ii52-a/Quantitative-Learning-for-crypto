@@ -64,25 +64,23 @@ export function Outcome({ data }) {
         <span>
           资金 {num(data.initial)} → {num(data.final)} USDT
         </span>
-        {data.isolated && <span>成交笔数 {data.isolated.fills}</span>}
+        <span>成交笔数 {data.isolated.fills}</span>
         <span>手续费 {num(data.fees, 4)} USDT</span>
         <span>胜率 {data.trades ? num(data.win_rate) + "%" : "—"}</span>
         {data.forced_exit && <span>期末平仓</span>}
       </div>
-      {data.isolated && (
-        <details className="side-info" open={data.isolated.status !== "completed" || undefined}>
-          <summary>
-            多空损益与风控
-            {data.isolated.status !== "completed" && (
-              <b className="negative">
-                {" "}
-                · {data.isolated.status === "liquidated" ? "已强平" : "风控终止"}
-              </b>
-            )}
-          </summary>
-          <SideStats data={data.isolated} />
-        </details>
-      )}
+      <details className="side-info" open={data.isolated.status !== "completed" || undefined}>
+        <summary>
+          多空损益与风控
+          {data.isolated.status !== "completed" && (
+            <b className="negative">
+              {" "}
+              · {data.isolated.status === "liquidated" ? "已强平" : "风控终止"}
+            </b>
+          )}
+        </summary>
+        <SideStats data={data.isolated} />
+      </details>
     </div>
   );
 }

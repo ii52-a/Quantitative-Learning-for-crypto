@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,106 +9,38 @@ from quantlab.data.service import window
 from quantlab.data.sources import sample
 from quantlab.domain.mapping import expand_rules
 from quantlab.domain.market import timestamp
-from quantlab.domain.search import Expression, Factor, FactorDefinition, Strategy, digest
+from quantlab.domain.search import Expression, Factor, FactorDefinition, Strategy
 from quantlab.infrastructure.registry import Registry
 
 
-def make_legacy(root, corrupt=False):
-    # A literal F01 layout. This fixture deliberately predates normalization.
-    store = Registry(root)
-    spec = {"indicator": "close", "interval": "1m"}
-    indicator = digest(spec)
-    left = {"indicator_id": indicator}
-    exit_rule = dict(op="gt", left=left, right=70.0)
-    single = dict(op="lt", left=left, right=30.0)
-    rules = dict(
-        entry=dict(op="all", rules=[single, {**single, "right": 40.0}], minimum=None),
-        exit=exit_rule,
-    )
-    sid = digest(rules)
-    context = dict(
-        engine="rules.long/next-open-linear/v1",
-        warmup=300,
-        market=dict(
-            dataset="demo",
-            interval="1m",
-            start=0,
-            test_start=120000000,
-            end_exclusive=150000000,
-            version="a" * 64,
-            symbol="ETHUSDT",
-            source="sample",
-            synthetic=True,
-        ),
-        split=dict(train=1000, validation=500, test=500, folds=2),
-        costs=dict(initial_usdt=1000, leverage=1, fee_rate=0.0004, slippage_bps=2),
-    )
-    key = digest([context, sid])
+@pytest.mark.parametrize("version", [0, 1, 2, 99])
+def test_reject_foreign_schema_without_upgrading(tmp_path, version):
+    store = Registry(tmp_path)
     with store.session() as db, db:
-        db.executescript("""
-          CREATE TABLE indicators(id TEXT PRIMARY KEY,spec TEXT);
-          CREATE TABLE strategies(id TEXT PRIMARY KEY,rules TEXT);
-          CREATE TABLE strategy_indicators(strategy_id TEXT REFERENCES strategies(id),
-            indicator_id TEXT REFERENCES indicators(id),PRIMARY KEY(strategy_id,indicator_id));
-          CREATE TABLE reports(id TEXT PRIMARY KEY,folds TEXT);
-          CREATE TABLE evaluations(id TEXT PRIMARY KEY,strategy_id TEXT REFERENCES strategies(id),
-            context TEXT,report_id TEXT REFERENCES reports(id));
-          CREATE INDEX by_strategy ON evaluations(strategy_id);
-        """)
-        db.execute("insert into indicators values (?,?)", (indicator, json.dumps(spec)))
-        db.execute("insert into strategies values (?,?)", (sid, json.dumps(rules)))
-        db.execute("insert into strategy_indicators values (?,?)", (sid, indicator))
-        db.execute("insert into reports values (?,?)", (digest([]), "[1]" if corrupt else "[]"))
-        db.execute(
-            "insert into evaluations values (?,?,?,?)", (key, sid, json.dumps(context), digest([]))
-        )
-    return store, key
-
-
-def test_migrate_preserves_legacy_and_restores(tmp_path):
-    store, key = make_legacy(tmp_path)
-    assert store.check()["version"] == 1
-    result = store.prepare()
-    assert result["previous"] == 1
-    backup = Path(result["backup"])
-    assert backup.is_file()
-    assert store.prepare()["previous"] == 2
-    row = store.lookup(key)
-    assert row["strategy"]["entry"]["op"] == "all"
-    assert store.strategy(row["strategy_id"])["strategy"] == row["strategy"]
-    assert store.strategy(row["canonical_strategy_id"])["strategy"]["entry"]["op"] == "lt"
-    current = store.lookup(row["canonical_evaluation_id"])
-    assert current["strategy"]["entry"]["op"] == "lt"
-    assert row["report_id"] == current["report_id"]
-    assert store.check()["counts"]["aliases"] == 1
-    assert store.windows("demo", "1m", 0, 1, 10, 0)[0]["evaluations"] == 1
-    assert not store.windows("demo", "1m", -1, 0, 10, 0)
-    old = Registry(tmp_path / "old")
-    assert old.restore(backup)["version"] == 1
-    assert old.prepare()["previous"] == 1
-    assert old.lookup(key) == row
-    with pytest.raises(ValueError, match="without mapping"):
-        old.restore(backup)
-    fresh = tmp_path / "new.sqlite3"
-    assert store.backup(fresh)["version"] == 2
-    with pytest.raises(FileExistsError):
-        store.backup(fresh)
-    recovered = Registry(tmp_path / "restored")
-    recovered.restore(fresh)
-    assert recovered.lookup(key) == row
-
-
-def test_corruption_aborts_migration_and_restore(tmp_path):
-    store, _ = make_legacy(tmp_path, corrupt=True)
-    with pytest.raises(ValueError, match="Damaged"):
+        db.execute("CREATE TABLE evaluations(id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO evaluations VALUES('sentinel')")
+        db.execute(f"PRAGMA user_version={version}")
+    before = store.path.read_bytes()
+    with pytest.raises(ValueError, match="Unsupported"):
         store.prepare()
-    with store.session() as db:
-        assert db.execute("pragma user_version").fetchone() == (0,)
-        assert db.execute("select count(*) from evaluations").fetchone() == (1,)
-    dest = Registry(tmp_path / "recovery")
-    with pytest.raises(ValueError, match="Damaged"):
+    dest = Registry(tmp_path / "other")
+    with pytest.raises(ValueError, match="Unsupported"):
         dest.restore(store.path)
-    assert not dest.path.exists()
+    assert not dest.path.exists() and store.path.read_bytes() == before
+
+
+def test_current_registry_backup_and_restore(tmp_path):
+    store = Registry(tmp_path)
+    store.prepare()
+    backup = tmp_path / "snapshot.sqlite3"
+    assert store.backup(backup)["version"] == 3
+    with pytest.raises(FileExistsError):
+        store.backup(backup)
+    dest = Registry(tmp_path / "other")
+    dest.restore(backup)
+    assert store.check() == dest.check()
+    with pytest.raises(ValueError, match="without mapping"):
+        dest.restore(backup)
 
 
 CLOSE = {"indicator": "close"}

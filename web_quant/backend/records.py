@@ -25,7 +25,7 @@ def catalog(
     offset: int = Query(0, ge=0),
 ):
     manager = request.app.state.manager
-    jobs = manager.catalog() if main or scope in ("all", "report", "job") else []
+    jobs = manager.catalog() if main or scope in ("all", "job") else []
     return records(
         workspace(),
         scope=scope,
@@ -41,18 +41,17 @@ def catalog(
 
 class Archive(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["trial", "search", "verification", "job", "simulation"]
+    kind: Literal["trial", "search", "verification", "simulation"]
     identifier: str
 
 
 @router.post("/reports")
-def archive(request: Request, payload: Archive):
+def archive(payload: Archive):
     return freeze(
         workspace(),
         payload.kind,
         payload.identifier,
         channel="web",
-        manager=request.app.state.manager,
     )
 
 

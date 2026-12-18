@@ -396,7 +396,7 @@ function Catalog({ go, open, notify }) {
           >
             <input
               aria-label="按评估 ID 查找"
-              placeholder="评估 ID 或旧 ID"
+              placeholder="评估 ID"
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
@@ -538,7 +538,7 @@ function Drawer({ id, close, open, go, compare, mark, success, notify }) {
       query({ other: compare && compare !== id ? compare : null }),
   );
   const near = useRead(
-    r ? "/mapping/evaluations/" + (r.canonical_evaluation_id || id) + "/similar" : null,
+    r ? "/mapping/evaluations/" + id + "/similar" : null,
   );
   async function copy() {
     try {
@@ -600,13 +600,6 @@ function Drawer({ id, close, open, go, compare, mark, success, notify }) {
             </p>
             <p>{r.context.engine}</p>
             {r.folds.map((fold,i)=><SideStats key={i} data={fold.validation.isolated} />)}
-            {r.canonical_evaluation_id && <p>规范 ID {r.canonical_evaluation_id}</p>}
-            {!!r.aliases.length && (
-              <details>
-                <summary>旧 ID</summary>
-                <pre>{fmt(r.aliases)}</pre>
-              </details>
-            )}
             {r.comparison && (
               <section>
                 <h3>与 {short(compare)} 比较</h3>

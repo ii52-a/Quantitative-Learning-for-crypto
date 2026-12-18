@@ -11,54 +11,55 @@ from quantlab.data.bars import now_ms
 from quantlab.domain.search import digest
 
 from .mapping import MappingStore
+from .research_schema import initialize, ready
 from .search_store import encode
 
 REQUESTS = {"pausing": "paused", "cancelling": "cancelled"}
 ACTIVE = {"running", *REQUESTS}
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS scopes(
+CREATE TABLE scopes(
     saved_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, spec TEXT NOT NULL,
     engine TEXT NOT NULL, targets INTEGER NOT NULL, saved_ms INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS by_scope ON scopes(scope_id);
-CREATE TABLE IF NOT EXISTS fill_runs(
+CREATE INDEX by_scope ON scopes(scope_id);
+CREATE TABLE fill_runs(
     run_id TEXT PRIMARY KEY, saved_id TEXT NOT NULL REFERENCES scopes,
     request_key TEXT UNIQUE, request_hash TEXT NOT NULL, mode TEXT NOT NULL,
     workers INTEGER NOT NULL, max_new INTEGER NOT NULL, added INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL,
     summary TEXT, CHECK(added BETWEEN 0 AND max_new)
 );
-CREATE TABLE IF NOT EXISTS fill_runtime(
+CREATE TABLE fill_runtime(
     run_id TEXT PRIMARY KEY REFERENCES fill_runs, metrics TEXT, max_bytes INTEGER,
     recoveries INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS fill_recent ON fill_runs(created_ms DESC,run_id DESC);
-CREATE INDEX IF NOT EXISTS fill_state ON fill_runs(state,created_ms DESC);
-CREATE TABLE IF NOT EXISTS shards(
+CREATE INDEX fill_recent ON fill_runs(created_ms DESC,run_id DESC);
+CREATE INDEX fill_state ON fill_runs(state,created_ms DESC);
+CREATE TABLE shards(
     run_id TEXT NOT NULL REFERENCES fill_runs, shard TEXT NOT NULL, start_ms INTEGER NOT NULL,
     family TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0, updated_ms INTEGER NOT NULL,
     PRIMARY KEY(run_id,shard)
 );
-CREATE TABLE IF NOT EXISTS claims(
+CREATE TABLE claims(
     token INTEGER PRIMARY KEY AUTOINCREMENT, eid BLOB UNIQUE NOT NULL, run_id TEXT NOT NULL,
     shard TEXT NOT NULL, family TEXT NOT NULL, claimed_ms INTEGER NOT NULL,
     symbol TEXT NOT NULL, begin_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
     FOREIGN KEY(run_id,shard) REFERENCES shards
 );
-CREATE INDEX IF NOT EXISTS by_owner ON claims(run_id);
-CREATE TABLE IF NOT EXISTS fill_results(
+CREATE INDEX by_owner ON claims(run_id);
+CREATE TABLE fill_results(
     run_id TEXT NOT NULL REFERENCES fill_runs, eid BLOB NOT NULL, shard TEXT NOT NULL,
     family TEXT NOT NULL, disposition TEXT NOT NULL, reason TEXT, observed_ms INTEGER NOT NULL,
     PRIMARY KEY(run_id,eid)
 );
-CREATE INDEX IF NOT EXISTS by_quota ON shards(run_id,family);
-CREATE TABLE IF NOT EXISTS fill_events(
+CREATE INDEX by_quota ON shards(run_id,family);
+CREATE TABLE fill_events(
     seq INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES fill_runs,
     event TEXT NOT NULL, detail TEXT NOT NULL, occurred_ms INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS by_run ON fill_events(run_id,seq);
-CREATE TABLE IF NOT EXISTS fill_exposures(
+CREATE INDEX by_run ON fill_events(run_id,seq);
+CREATE TABLE fill_exposures(
     run_id TEXT NOT NULL REFERENCES fill_runs, start_ms INTEGER NOT NULL, market TEXT NOT NULL,
     begin_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, PRIMARY KEY(run_id,start_ms)
 );
@@ -77,8 +78,9 @@ class FillStore:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             with FileLock(self.root / "fills-schema.lock", timeout=30):
-                db.execute("PRAGMA journal_mode=WAL")
-                db.executescript(SCHEMA)
+                if not ready(db, "fill"):
+                    db.execute("PRAGMA journal_mode=WAL")
+                    initialize(db, "fill", SCHEMA.strip().removesuffix(";").split(";"))
             yield Ledger(self.root, db)
 
 
@@ -150,18 +152,20 @@ class Ledger:
     def status(self, run):
         row = self.db.execute(
             """SELECT run_id,saved_id,scope_id,mode,workers,max_new,added,state,
-                created_ms,updated_ms,summary,metrics,max_bytes,coalesce(recoveries,0) recoveries,
+                created_ms,updated_ms,summary,metrics,max_bytes,recoveries,
                 json_extract(spec,'$.study_id') study_id,
-                coalesce((SELECT json_extract(detail,'$.channel') FROM fill_events f
-                    WHERE f.run_id=r.run_id ORDER BY seq LIMIT 1),'cli') channel,
+                (SELECT json_extract(detail,'$.channel') FROM fill_events f
+                    WHERE f.run_id=r.run_id ORDER BY seq LIMIT 1) channel,
                 (SELECT count(*) FROM claims WHERE run_id=r.run_id) reserved,
                 (SELECT count(*) FROM shards WHERE run_id=r.run_id) shards
-                FROM fill_runs r JOIN scopes USING(saved_id) LEFT JOIN fill_runtime USING(run_id) WHERE run_id=?""",
+                FROM fill_runs r JOIN scopes USING(saved_id) JOIN fill_runtime USING(run_id) WHERE run_id=?""",
             (run,),
         ).fetchone()
         if not row:
             raise LookupError("Unknown fill run")
         result = dict(row)
+        if result["channel"] not in ("cli", "web"):
+            raise ValueError("Unsupported fill journal. Missing or invalid channel.")
         result["metrics"] = json.loads(result["metrics"]) if result["metrics"] else {}
         if result["state"] in ACTIVE:
             try:

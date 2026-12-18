@@ -47,8 +47,7 @@ def coverage(root, plan, study, limit):
         if key in committed:
             completed_ids.add(evaluation)
     known = MappingStore(root).known(evaluations)
-    # Pre-F01 studies may contain trials with no versioned global mapping.
-    missing = evaluations.keys() - known - completed_ids
+    missing = evaluations.keys() - known
     examples = []
     for evaluation, key in evaluations.items():
         if len(examples) >= limit:

@@ -6,7 +6,6 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from quantlab.infrastructure.records import ReportStore
 from quantlab.infrastructure.settings import workspace
 from web_quant.backend import app as backend
 from web_quant.tests.test_research import cli, complete
@@ -92,42 +91,23 @@ def test_trials_and_jobs(web):
     assert web.get(REPORTS + "/" + header["id"]).json()["data"] == trial
     with sqlite3.connect(workspace() / "experiments.sqlite3") as db:
         db.execute("DROP TABLE trial_jobs")
-    assert web.get(URL + "?scope=trial").json()["items"][0]["channel"] == "unknown"
+    assert web.get(URL + "?scope=trial").status_code == 422
     with sqlite3.connect(workspace() / "experiments.sqlite3") as db:
         assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='trial_jobs'").fetchone()
 
-
-def test_archived_job_and_errors(web):
-    # Existing job journals are read-only historical inputs after the engine retires.
-    from web_quant.backend.common import atomic_json
-
-    manager = web.app.state.manager
-    job = "d" * 32
-    manager.jobs[job] = dict(
-        id=job,
-        kind="backtest",
-        status="completed",
-        config={},
-        created_at="2025-01-01",
-        version=1,
-        has_result=True,
-    )
-    result = {"metrics": {"trades": 3}, "audit": "private"}
-    atomic_json(manager.directory(job) / "result.json", result)
-    atomic_json(manager.directory(job) / "job.json", manager.jobs[job])
-    header = web.post(REPORTS, json={"kind": "job", "identifier": job}).json()
-    assert header == cli("records", "archive", "job", job)
-    assert ReportStore(workspace()).get(header["id"])["data"] == {"metrics": result["metrics"]}
-    assert web.post(REPORTS, json={"kind": "job", "identifier": "missing"}).status_code == 404
-    assert web.get(REPORTS + "/missing").status_code == 404
-    assert web.get(URL + "?scope=missing").status_code == 422
-    assert web.get(URL + "?offset=-1").status_code == 422
     with sqlite3.connect(workspace() / "reports.sqlite3") as db:
         db.execute("UPDATE reports SET body='{}'")
     assert web.get(REPORTS + "/" + header["id"]).status_code == 422
 
 
-def test_paginate_legacy_jobs_across_restart(tmp_path, monkeypatch):
+def test_reject_job_archive_and_invalid_requests(web):
+    assert web.post(REPORTS, json={"kind": "job", "identifier": "missing"}).status_code == 422
+    assert web.get(REPORTS + "/missing").status_code == 404
+    assert web.get(URL + "?scope=missing").status_code == 422
+    assert web.get(URL + "?offset=-1").status_code == 422
+
+
+def test_paginate_workspace_jobs_across_restart(tmp_path, monkeypatch):
     runtime = tmp_path / "runtime"
     monkeypatch.setenv("QUANTLAB_WEB_RUNTIME", str(runtime))
     for index in range(206):
@@ -136,7 +116,8 @@ def test_paginate_legacy_jobs_across_restart(tmp_path, monkeypatch):
         folder.mkdir(parents=True)
         job = dict(
             id=identifier,
-            kind="report",
+            workspace=str(workspace()),
+            kind="search",
             config={},
             status="completed",
             created_at="2025-05-06T12:30:00Z",
@@ -146,7 +127,7 @@ def test_paginate_legacy_jobs_across_restart(tmp_path, monkeypatch):
         (folder / "job.json").write_text(json.dumps(job))
     for _ in range(2):
         with TestClient(backend.app) as client:
-            page = client.get(URL + "?scope=report&offset=200").json()
+            page = client.get(URL + "?scope=job&offset=200").json()
             assert page["total"] == 205 and len(page["items"]) == 5
             assert page["items"][-1]["id"] == "0" * 32
             assert page == cli("records", "list", "--scope", "job", "--offset", "200")

@@ -20,12 +20,11 @@ from quantlab.infrastructure.fills import FillStore
 from web_quant.backend.app import app
 
 
-def measure(root, width, windows, repeat, direction=None):
+def measure(root, width, windows, repeat, direction="long"):
     start = 1735689600000
     ingest(root, "eth", "ETHUSDT", "sample", sample(9600, start), periods=["5m"], synthetic=True)
     plan = generate("live", "eth", None, "1m", ["5m"], ["ema"], range(5, 5 + width), "grid", 3, 42)
-    if direction:
-        plan = plan.model_copy(update={"strategy": {**plan.strategy, "direction": direction}})
+    plan = plan.model_copy(update={"strategy": {**plan.strategy, "direction": direction}})
     begin = start + 3000 * 60000
     spec = coverage.prepare(
         root, Scope.model_validate({"plan": plan, "from": begin, "to": begin + windows * 60000})
@@ -62,7 +61,7 @@ def measure(root, width, windows, repeat, direction=None):
             raise RuntimeError("Missing external mappings")
         return dict(
             engine=result["engine"],
-            direction=direction or "legacy",
+            direction=direction,
             targets=result["unique"],
             protected=latest["protected"],
             cold_seconds=cold,
@@ -76,7 +75,7 @@ if __name__ == "__main__":
     parser.add_argument("--width", type=int, default=10)
     parser.add_argument("--windows", type=int, default=10)
     parser.add_argument("--repeat", type=int, default=20)
-    parser.add_argument("--direction", choices=("long", "short", "both", "reverse"))
+    parser.add_argument("--direction", default="long", choices=("long", "short", "both", "reverse"))
     args = parser.parse_args()
     if not 2 <= args.width <= 100 or not 1 <= args.windows <= 100 or args.repeat < 1:
         parser.error("Expected width 2..100, windows 1..100 and positive repeat")

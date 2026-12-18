@@ -141,7 +141,7 @@ export function Replay({ paths, folds = 0 }) {
           <div className="study-section">
             {data.map((d, i) => (
               <div key={i}>
-                <small className="muted">{letters[i]} · {d.summary.isolated ? "买入 ↑ / 卖出 ↓" : "入场 ↑ / 退出 ↓"}</small>
+                <small className="muted">{letters[i]} · 买入 ↑ / 卖出 ↓</small>
                 <svg
                   className="event-strip"
                   viewBox="0 0 1000 28"
@@ -195,7 +195,7 @@ export function Replay({ paths, folds = 0 }) {
             <div className="study-section" key={i}>
               <strong style={{ color: colors[i] }}>
                 {letters[i]} ·{" "}
-                {d.summary.isolated ? orderNames[d.events[cursor]] || "无委托" : d.events[cursor] > 0 ? "入场信号" : d.events[cursor] < 0 ? "退出信号" : "无信号"}
+                {orderNames[d.events[cursor]] || "无委托"}
                 {" · "}净收益率 {num(d.summary.return_pct)}% · {d.summary.trades} 笔 · 手续费{" "}
                 {num(d.summary.fees)} USDT
               </strong>
@@ -526,7 +526,7 @@ export function SearchDetail({
                       {history ? "候选 " : "#"}
                       {page * 10 + i + 1}
                     </strong>
-                    {r.folds[0]?.validation.isolated && <span className="param-value">{modes[r.folds[0].validation.isolated.direction]}</span>}
+                    <span className="param-value">{modes[r.folds[0].validation.isolated.direction]}</span>
                     <span className="score">得分 {num(r.score, 4)}</span>
                     {r.evaluation_id && <span className="muted">{r.reused ? "已复用" : "新计算"}</span>}
                     <span className="param-value">{describeParams(r.params)}</span>
@@ -559,7 +559,7 @@ export function SearchDetail({
                       </tbody>
                     </table>
                   </div>
-                  {r.folds.map((f,j) => f.validation.isolated && (
+                  {r.folds.map((f,j) => (
                     <div className="rule-line" key={j}>验证 {j+1}<SideStats data={f.validation.isolated} /></div>
                   ))}
                   <details>
@@ -571,7 +571,7 @@ export function SearchDetail({
                 </details>
                 {!r.eligible && (
                   <span className="negative">
-                    未入榜 · {r.folds.some(f=>[f.train, f.validation].some(m=>m.isolated && m.isolated.status!=="completed"))
+                    未入榜 · {r.folds.some(f=>[f.train, f.validation].some(m=>m.isolated.status!=="completed"))
                       ? "训练或验证出现强平 / 风控终止" : <>第{" "}
                     {r.folds
                       .flatMap((f, j) => (f.validation.trades < plan.min_trades ? [j + 1] : []))

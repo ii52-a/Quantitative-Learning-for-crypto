@@ -1,14 +1,14 @@
 """P6 acceptance tests. Do not access user studies or live data."""
 
 from itertools import product
+from unittest.mock import Mock
 
 import numpy as np
 import polars as pl
 import pytest
 
 from quantlab.application.accelerator import predicate
-from quantlab.application.backtest import execute
-from quantlab.application.linear import match
+from quantlab.application.directional import Minutes, execute, masks
 from quantlab.application.plans import generate
 from quantlab.application.profiling import benchmark
 from quantlab.application.robustness import frontier, review_study
@@ -48,6 +48,8 @@ def test_same_fills_equity_and_summary(leverage, fee, slip):
         symbol="ETHUSDT", interval="1m", leverage=leverage, fee_rate=fee, slippage_bps=slip
     )
     frame = sample(400, START).with_columns(close_time=pl.col("open_time") + 59999)
+    frame = frame.with_columns(available_at=pl.col("close_time") + 1)
+    tape = Minutes(Mock(read=Mock(return_value=frame)), frame)
     rng = np.random.default_rng(42)
     for events in [
         np.zeros(400),
@@ -56,8 +58,9 @@ def test_same_fills_equity_and_summary(leverage, fee, slip):
         *[rng.integers(-1, 2, 400) for _ in range(10)],
     ]:
         a, b = {}, {}
-        expected = execute(spec, frame, events, trace=a)
-        assert match(spec, frame, events, trace=b) == expected
+        events = masks("long", dict(entry=events > 0, exit=events < 0))
+        expected = execute(spec, frame, events, tape=tape, trace=a, fast=False)
+        assert execute(spec, frame, events, tape=tape, trace=b) == expected
         assert a["trades"] == b["trades"]
         for key in ["equity", "drawdown"]:
             np.testing.assert_array_equal(a[key], b[key])
@@ -84,7 +87,13 @@ def test_conditional_order_and_lazy_expansion():
     expected = {}
     for i, j, k in product(range(4), range(4), range(2)):
         indices = dict(a=i, b=j, selector=k)
-        expected.setdefault(digest(small.expand(indices)[1].model_dump()), indices)
+        strategy = small.expand(indices)[1]
+        expected.setdefault(
+            digest(
+                ["long", {"entry": strategy.entry.model_dump(), "exit": strategy.exit.model_dump()}]
+            ),
+            indices,
+        )
     candidates, _ = small.candidates()
     assert list(candidates.items()) == list(expected.items())
     large = branch(300)
@@ -156,27 +165,31 @@ def test_robustness_preserves_sealed_leader_and_ignores_test(tmp_path, monkeypat
 
 
 def test_versioned_funding_liquidation_and_liquidity():
-    times = np.arange(4) * 3600000
+    times = START + (np.arange(4) - 2) * 60000
     frame = pl.DataFrame(
         dict(
             open_time=times,
-            close_time=times + 3599999,
+            available_at=times + 60000,
             open=[100.0] * 4,
-            low=[99.0, 99.0, 99.0, 99.0],
+            high=[100.0] * 4,
+            low=[99.0] * 4,
             close=[100.0] * 4,
-            volume=[1.0, 100.0, 100.0, 100.0],
+            volume=[1.0, 1.0, 100.0, 100.0],
         )
     )
-    events = np.array([1, 0, -1, 0])
-    spec = Execution(symbol="ETHUSDT", interval="1h", fee_rate=0, leverage=5, slippage_bps=0)
-    stress = Stress(
-        funding=dict(interval_hours=1, rate_bps=10), liquidity=dict(max_participation=0.1)
-    )
-    result = simulate(spec, frame, events, stress)
-    assert result["funding_paid"] == 0.02 and result["capped_entries"] == 1
-    assert result["final"] == 999.98
-    crash = frame.with_columns(low=pl.Series([100.0, 50.0, 100.0, 100.0]))
-    forced = simulate(spec, crash, events, stress)
+    events = masks("long", dict(entry=np.array([1, 0, 0, 0]), exit=np.array([0, 0, 1, 0])))
+    spec = Execution(symbol="ETHUSDT", interval="1m", fee_rate=0, leverage=5, slippage_bps=0)
+    stress = Stress(funding=dict(rate_bps=10), liquidity=dict(max_participation=0.1))
+
+    def run(frame):
+        return simulate(
+            spec, frame, events, stress, tape=Minutes(Mock(read=Mock(return_value=frame)), frame)
+        )
+
+    result = run(frame)
+    assert result["funding_paid"] == 0.01 and result["capped_entries"] == 1
+    assert result["final"] == 999.99
+    forced = run(frame.with_columns(low=pl.Series([100.0, 50.0, 100.0, 100.0])))
     assert forced["liquidations"] == 1 and forced["liquidation_penalties"] > 0
     assert forced["funding_paid"] == 0 and forced["final"] >= 998
     with pytest.raises(ValueError):

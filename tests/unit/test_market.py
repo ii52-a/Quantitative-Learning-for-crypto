@@ -145,13 +145,16 @@ def test_checksum_and_atomic_head(tmp_path, monkeypatch):
         snap.validate("1m")
 
 
-def test_readonly_legacy_import_and_warmup(offline_market, tmp_path):
+def test_readonly_standard_import_and_warmup(offline_market, tmp_path):
     db = offline_market / "ETHUSDT_aggerate.db"
     original = db.read_bytes()
-    source, frame = import_file(db, "30min")
-    ingest(tmp_path, "legacy", "ETHUSDT", source, frame, base="30min", synthetic=True)
+    for alias in ("30min", "1W", "1ME"):
+        with pytest.raises(ValueError, match="Unsupported interval"):
+            import_file(db, alias)
+    source, frame = import_file(db, "30m")
+    ingest(tmp_path, "standard", "ETHUSDT", source, frame, base="30m", synthetic=True)
     assert original == db.read_bytes()
-    snap = Snapshot(tmp_path, "legacy")
+    snap = Snapshot(tmp_path, "standard")
     start = START + 500 * 30 * MINUTE
     out = window(snap, "30m", 200, 300, start)
     assert out["open_time"][300] == start and len(out) == 500

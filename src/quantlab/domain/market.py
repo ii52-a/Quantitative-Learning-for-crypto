@@ -38,9 +38,6 @@ def timestamp(value: str | None) -> int | None:
 
 
 def interval(value: str) -> str:
-    value = {"1W": "1w", "1ME": "1mo"}.get(
-        value, value.removesuffix("in") if value.endswith("min") else value
-    )
     if value not in INTERVALS:
         raise ValueError(f"Unsupported interval {value!r}. Choose from {INTERVALS}")
     return value

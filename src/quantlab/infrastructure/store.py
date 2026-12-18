@@ -8,6 +8,7 @@ from pathlib import Path
 from quantlab.domain.experiments import Trial
 
 from .activity import enqueue
+from .research_schema import initialize
 
 
 class TrialStore:
@@ -16,18 +17,22 @@ class TrialStore:
         workspace.mkdir(parents=True, exist_ok=True)
         self.path = workspace / "experiments.sqlite3"
         with closing(sqlite3.connect(self.path)) as db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS trials(
+            initialize(
+                db,
+                "experiment",
+                (
+                    """CREATE TABLE trials(
                     trial_id TEXT PRIMARY KEY,
                     study_id TEXT NOT NULL,
                     status TEXT NOT NULL,
                     payload TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS by_study ON trials(study_id);
-                CREATE TABLE IF NOT EXISTS trial_jobs(trial_id TEXT PRIMARY KEY,job_id TEXT NOT NULL);
-                CREATE INDEX IF NOT EXISTS by_job ON trial_jobs(job_id);
-                CREATE TABLE IF NOT EXISTS interrupted_jobs(job_id TEXT PRIMARY KEY);
-            """)
+                )""",
+                    """CREATE INDEX by_study ON trials(study_id)""",
+                    """CREATE TABLE trial_jobs(trial_id TEXT PRIMARY KEY,job_id TEXT NOT NULL)""",
+                    """CREATE INDEX by_job ON trial_jobs(job_id)""",
+                    """CREATE TABLE interrupted_jobs(job_id TEXT PRIMARY KEY)""",
+                ),
+            )
 
     def get(self, trial_id: str) -> Trial:
         with closing(sqlite3.connect(self.path)) as db:
@@ -81,12 +86,12 @@ class TrialStore:
                 for key in sorted(before.keys() | current.keys()):
                     if before.get(key) != current.get(key):
                         changes[key] = [before.get(key), current.get(key)]
-            owner = owners.get(t.trial_id)
+            owner = owners[t.trial_id]
             rows.append(
                 dict(
                     **t.model_dump(mode="json"),
                     changes=changes,
-                    created_via="unknown" if owner is None else "web" if owner else "cli",
+                    created_via="web" if owner else "cli",
                 )
             )
         return rows

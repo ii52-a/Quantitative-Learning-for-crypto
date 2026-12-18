@@ -8,8 +8,8 @@ from quantlab.domain.search import digest
 
 from .search_store import encode
 
-VERSION = 2
-LEGACY = ("evaluations", "strategy_indicators", "strategies", "indicators", "reports")
+VERSION = 3
+CORE_TABLES = ("evaluations", "strategy_indicators", "strategies", "indicators", "reports")
 SCHEMA = """
 CREATE TABLE factor_nodes(
  id INTEGER PRIMARY KEY, hash BLOB NOT NULL UNIQUE, body TEXT NOT NULL
@@ -69,10 +69,6 @@ CREATE TABLE evaluations(
  UNIQUE(strategy_id,window_id,execution_id)
 );
 CREATE INDEX by_window ON evaluations(window_id,execution_id,strategy_id);
-CREATE TABLE aliases(
- old_hash BLOB PRIMARY KEY, evaluation_id INTEGER NOT NULL REFERENCES evaluations,
- rules TEXT, costs TEXT
-) WITHOUT ROWID;
 CREATE TABLE signals(
  evaluation_id INTEGER PRIMARY KEY REFERENCES evaluations, bits BLOB NOT NULL, checksum BLOB NOT NULL
 );
@@ -80,7 +76,7 @@ CREATE TABLE signals(
 
 
 def create(db):
-    # executescript would implicitly commit a migration half way through.
+    # executescript would break atomic schema creation.
     for stmt in SCHEMA.split(";"):
         if stmt.strip():
             db.execute(stmt)

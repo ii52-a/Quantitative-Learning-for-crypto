@@ -1,11 +1,9 @@
 """Reverse indexes and immutable named factor releases in the mapping store."""
 
-import json
 import sqlite3
 from hashlib import sha256
 
 from quantlab.domain.mapping import expression_spec, merkle
-from quantlab.domain.search import digest
 
 from .mapping import MappingStore, binary
 from .mapping_schema import read_strategy, read_tree, store_tree
@@ -74,17 +72,7 @@ class Registry(MappingStore):
     def strategy(self, key):
         with self.read() as db:
             binary(key)
-            try:
-                return read_strategy(db, key)
-            except LookupError:
-                # F01 stored aliases by evaluation ID only. Recover the exact
-                # original rule tree for old strategy IDs without rewriting v2.
-                for old_hash, rules in db.execute(
-                    "SELECT old_hash,rules FROM aliases WHERE rules IS NOT NULL"
-                ):
-                    if digest(json.loads(rules)) == key:
-                        return self.lookup(old_hash.hex())
-                raise
+            return read_strategy(db, key)
 
     def members(self, family, limit, offset):
         with self.read() as db:

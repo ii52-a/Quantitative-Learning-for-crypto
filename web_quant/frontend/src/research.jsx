@@ -9,7 +9,7 @@ import { active, api, numberText } from "./api";
 const format = (value) => JSON.stringify(value, null, 2);
 function Source({ market }) {
   const version = market.version || market.dataset_version;
-  if (!version) return <span>旧版合成基准</span>;
+  if (!version) return <span>缺少行情版本</span>;
   return (
     <span title={version}>
       {market.dataset} · {market.source} · {market.interval}
@@ -27,7 +27,7 @@ function draftLabel(k, text) {
 }
 function saved(key, fallback) {
   try {
-    return JSON.parse(localStorage.getItem("p5." + key)) ?? fallback;
+    return JSON.parse(localStorage.getItem("quantlab.market.v3." + key)) ?? fallback;
   } catch {
     return fallback;
   }
@@ -35,7 +35,7 @@ function saved(key, fallback) {
 function useSaved(key, fallback) {
   const [value, set] = useState(() => saved(key, fallback));
   useEffect(() => {
-    localStorage.setItem("p5." + key, JSON.stringify(value));
+    localStorage.setItem("quantlab.market.v3." + key, JSON.stringify(value));
   }, [key, value]);
   return [value, set];
 }
@@ -66,7 +66,7 @@ function ExperimentRow({ trial, follow, copy }) {
         {t.parent_trial_id && (
           <button onClick={() => follow(t.parent_trial_id)}>父实验 · {t.parent_trial_id}</button>
         )}
-        {t.summary && t.scenario.schema_version === "quantlab.market.v2" && (
+        {t.summary && (
           <>
             <div className="rule-line">
               <button onClick={() => setShow(!show)}>{show ? "关闭回放" : "实验回放"}</button>

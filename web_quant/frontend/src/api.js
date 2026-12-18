@@ -65,12 +65,6 @@ export const statusNames = {
   interrupted: "异常中断",
 };
 export const kindNames = {
-  backtest: "策略回测",
-  optimization: "参数优化",
-  holdout: "样本外测试",
-  enhanced: "强化回测",
-  report: "导出报告",
-  live: "模拟回放",
   preview: "映射缺口预览",
   experiment: "QuantLab 实验",
   search: "QuantLab 搜索",

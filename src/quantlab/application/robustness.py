@@ -7,7 +7,7 @@ from statistics import mean, pstdev
 from quantlab.domain.search import SearchPlan
 from quantlab.infrastructure.search_store import SearchStore
 
-from .linear import match
+from .directional import execute
 from .search import Evaluator, load
 from .stress import simulate
 
@@ -18,11 +18,7 @@ def statistics(row, review):
     trades = sum(m["trades"] for m in valid)
     worst = min(returns)
     reasons = []
-    if any(
-        m.get("isolated", {}).get("status", "completed") != "completed"
-        for f in row["folds"]
-        for m in f.values()
-    ):
+    if any(m["isolated"]["status"] != "completed" for f in row["folds"] for m in f.values()):
         reasons.append("risk_termination")
     elif not row["eligible"]:
         reasons.append("per_fold_trades")
@@ -123,7 +119,7 @@ def review_study(root, study, review):
         for multiplier in review.fee_multipliers:
             spec = evaluator.spec.model_copy(update={"fee_rate": plan.costs.fee_rate * multiplier})
             folds = [
-                match(spec, evaluator.frame[b:c], events[b:c], tape=evaluator.tape).model_dump()
+                execute(spec, evaluator.frame[b:c], events[b:c], tape=evaluator.tape).model_dump()
                 for _, b, c in plan.split.windows()
             ]
             avg = mean(f["return_pct"] for f in folds)

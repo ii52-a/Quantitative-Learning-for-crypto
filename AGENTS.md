@@ -2,13 +2,19 @@
 
 在仓库根目录使用 Python 3.12 和 uv。执行 `uv sync --locked` 安装完整开发环境。仅变更依赖时才更新 `pyproject.toml` 并执行 `uv lock`。
 
+## 项目标准
+
+- **非必要不兼容。** 默认只维护当前契约，修改时同步更新核心、CLI、Web、配置、测试和文档。仅在有明确需求时保留最小兼容范围，并记录原因、适用范围和移除条件。
+- 遇到不支持的持久化格式，明确拒绝并保留原件。新建空工作区验证，禁止覆盖用户数据或把旧结果当作新基线。同版本备份与恢复也要校验格式。
+- 缺少实现时直接补齐当前实现。缺少回归材料时生成可复现的合成样本并标注来源，禁止冒充真实行情或历史实测。用 `uv run --locked python -m benchmarks.current` 复算[当前基线](benchmarks/baselines/isolated-macd.json)。
+
 ## 运行研究
 
 1. 用 `uv run --locked quant capabilities --json` 发现可用功能。用 `quant schema experiment --json`、`quant schema trial --json` 和 `quant strategy list --json` 查看约束。下文省略命令前缀 `uv run --locked`。
 2. 用 `quant experiment list --study NAME --limit 50 --offset 0 --json` 检查已有结果，列表按新到旧分页。用 `quant experiment inspect TRIAL_ID --json` 读取具体记录。
 3. 使用 `configs/default.yaml` 作为模板。用户指定的参数标记 origin=user，Agent 提出的新候选标记 origin=agent。保留用户约束，在 hypothesis 记录可展示的研究目的，避免写入秘密或私密上下文。
 4. 用 `quant config validate FILE --json` 校验。执行 `quant experiment run --config FILE --jsonl`，同轮尽量批量提交。每行返回一个完成的候选。通过 `--study NAME --parent TRIAL_ID` 接续同一研究中的已完成实验，显式传入本轮参数。参考 [README](README.md) 的完整示例。
-5. 汇报试验 ID、变动参数、费用和交易数。未指定 market 时使用合成基准。报告数据来源、版本与 synthetic 标记，不得根据合成结果推荐真实交易参数。旧版 return_pct 和 win_rate 使用百分数，价格、盈亏和费用以 USDT 计。
+5. 汇报试验 ID、变动参数、费用和交易数。未指定 market 时使用合成基准。报告数据来源、版本与 synthetic 标记，不得根据合成结果推荐真实交易参数。return_pct 和 win_rate 使用百分数，价格、盈亏和费用以 USDT 计。
 
 输出默认为缩进 JSON，`--json` 为紧凑 JSON，`experiment run --jsonl` 为逐条输出。CLI 错误对象写入 stderr。退出码 0 表示成功，1 表示运行错误，2 表示参数或配置错误，3 表示文件或实验不存在，130 表示中断。批次出错后先查已有记录，避免整批重跑。跨进程用相同工作目录或 `QUANTLAB_WORKSPACE`。
 
@@ -34,19 +40,19 @@ Agent 调用 `search run` 或 `experiment run` 时加 `--actor agent`，包括�
 
 ## Phase 3 多周期研究
 
-使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/phase3.md)。每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。legacy.macd_long 只能读取已有记录。升级范围见 [P6F03](docs/p6f03.md)。
+使用 [多周期示例](configs/multiframe.yaml) 和 [回测契约](docs/p8-directional.md)。每个周期独立预热 300 根。比较实验时固定实际来源和版本，报告确认模式、杠杆、费率、滑点、最大回撤、持仓比例和是否强制结算。所有方向共用逐仓分钟撮合。
 
 ## P8.4.1–6 多空与逐仓
 
-通过 `quant capabilities --json`、`quant schema strategy --json` 和 `quant schema risk --json` 检查当前能力。MACD 实验支持 `macd.long`、`macd.short`、`macd.both`、`macd.reverse`。自定义搜索设置 `strategy.direction` 并按需独立定义 `short_entry`、`short_exit`。比较方向时统一使用逐仓引擎、相同的成本和连续 1m 快照。旧版单多记录沿用原口径。报告各方向净损益、资金费假设、强平及风控停止情况，区分映射复用与新评估。参阅[执行规则](docs/p8-directional.md)和[四方向配置](configs/p8-directional.yaml)。
+通过 `quant capabilities --json`、`quant schema strategy --json` 和 `quant schema risk --json` 检查当前能力。MACD 实验支持 `macd.long`、`macd.short`、`macd.both`、`macd.reverse`。自定义搜索设置 `strategy.direction` 并按需独立定义 `short_entry`、`short_exit`。比较方向时统一使用逐仓引擎、相同的成本和连续 1m 快照。报告各方向净损益、资金费假设、强平及风控停止情况，区分映射复用与新评估。参阅[执行规则](docs/p8-directional.md)和[四方向配置](configs/p8-directional.yaml)。
 
 ## 修改项目
 
 - 除非用户另有说明，每次完成修改并验证后，自动提交本次任务的变更，推送到当前分支对应的远端分支并核对远端提交号。保留其他未提交改动。若远端有并发更新，先整合并复验，禁止强推。
-- 先读 [架构](ARCHITECTURE.md) 和 [迁移验收](docs/phase0.md)。新逻辑放入 `src/quantlab/` 相应模块，CLI 只负责输入输出。避免在前端或 CLI 重写收益算法。
+- 先读 [架构](ARCHITECTURE.md) 和 [当前验收](docs/p85.md)。新逻辑放入 `src/quantlab/` 相应模块，CLI 只负责输入输出。避免在前端或 CLI 重写收益算法。
 - 行情、实验记录、密钥和本机日志留在忽略目录。保留用户数据。需要隔离实验时指定临时的 `QUANTLAB_WORKSPACE`。
 - 新增行为要有测试。运行 `uv run --locked pytest -ra`、`uv run --locked ruff check` 和 `uv run --locked ruff format --check`。Ruff 目前覆盖新模块及单元、集成测试。
-- 旧版快照用于对照。修复已知问题时移除对应严格 XFAIL，保留目标断言。不要为消除差异覆盖旧快照。
+- 修改成交口径必须说明原因，复核逐笔和汇总差异，更新当前验收基线并保留历史快照。
 
 ## Phase 4 自定义策略搜索
 

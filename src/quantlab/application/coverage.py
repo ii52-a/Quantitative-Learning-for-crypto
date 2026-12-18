@@ -1,6 +1,5 @@
 """Offline, bounded gap enumeration. No evaluations, downloads or finalization."""
 
-import json
 from collections import Counter, defaultdict
 from contextlib import nullcontext
 from itertools import batched
@@ -10,7 +9,6 @@ from quantlab.data.bars import bounds, now_ms
 from quantlab.data.catalog import Snapshot
 from quantlab.data.service import shift, window
 from quantlab.domain.mapping import (
-    describe,
     evaluation_context,
     family_id,
     identify,
@@ -120,20 +118,19 @@ def check_input(root, market, plan, periods):
         return (
             "damaged_data" if "Checksum" in str(exc) or "Corrupt" in str(exc) else "missing_candles"
         ), errors
-    if plan.isolated:
-        from .directional import Minutes
+    from .directional import Minutes
 
-        if plan.costs.risk and plan.costs.risk.funding:
-            try:
-                plan.costs.risk.funding.check(
-                    market["start"], market["end_exclusive"], snap.meta["symbol"]
-                )
-            except ValueError:
-                return "missing_funding", errors
+    if plan.costs.risk.funding:
         try:
-            Minutes(snap, frame.tail(bars))
-        except (FileNotFoundError, LookupError, ValueError) as exc:
-            return ("damaged_data" if "Checksum" in str(exc) else "missing_minutes"), errors
+            plan.costs.risk.funding.check(
+                market["start"], market["end_exclusive"], snap.meta["symbol"]
+            )
+        except ValueError:
+            return "missing_funding", errors
+    try:
+        Minutes(snap, frame.tail(bars))
+    except (FileNotFoundError, LookupError, ValueError) as exc:
+        return ("damaged_data" if "Checksum" in str(exc) else "missing_minutes"), errors
     for tf in periods:
         try:
             aligned_history(
@@ -172,20 +169,13 @@ def totals(counts):
     )
 
 
-def legacy(root, study):
+def evaluated_ids(root, study):
     if not study:
         return set()
-    store = SearchStore(root, study)
-    meta, _, _ = load(store, limit=0)
-    old = SearchPlan.model_validate(meta["plan"])
-    with reader(store.path) as db:
-        rows = db.execute("SELECT json_extract(payload,'$.evaluation_id'), payload FROM results")
+    with reader(SearchStore(root, study).path) as db:
         return {
-            eid
-            or describe(
-                old, meta["market"], old.expand(json.loads(row)["indices"])[1], WARMUP
-            ).evaluation_id
-            for eid, row in rows
+            key
+            for (key,) in db.execute("SELECT json_extract(payload,'$.evaluation_id') FROM results")
         }
 
 
@@ -211,7 +201,7 @@ def normalize(spec, tick=lambda *args: None):
         params, strategy = plan.expand(indices)
         rules, indicators = identify(strategy, plan.market.interval)
         family = family_id(rules, indicators)
-        if options.get("family_id") and family != options["family_id"]:
+        if options["family_id"] and family != options["family_id"]:
             tick("normalize", i, len(candidates), len(strategies))
             continue
         strategies.setdefault(
@@ -251,7 +241,7 @@ def preview(root, spec, *, progress=None, stop=None, write=None, normalized=None
     scope_id, markets, strategies, higher, context = normalized or normalize(spec, tick)
     unique = len(strategies) * len(markets)
     guards = protections(root, markets)
-    pending = legacy(root, options["study"])
+    pending = evaluated_ids(root, options["study"])
     store = MappingStore(root)
     families = defaultdict(Counter)
     cells = defaultdict(Counter)

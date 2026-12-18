@@ -4,7 +4,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from quantlab.application.backtest import Confirmation, Indicators, crossings, execute, signals
+from quantlab.application.backtest import Confirmation, Indicators, crossings, signal_masks
+from quantlab.application.directional import Minutes, execute, masks
 from quantlab.data.bars import MINUTE
 from quantlab.data.catalog import Snapshot, ingest
 from quantlab.data.sources import sample
@@ -17,6 +18,8 @@ START = timestamp("2025-01-01")
 def spec(**options):
     return MarketScenario(
         dataset="test",
+        strategy="macd.long",
+        risk={"allocation": 0.5},
         dataset_version="a" * 64,
         source="sample",
         synthetic=True,
@@ -26,8 +29,8 @@ def spec(**options):
         bars=30,
         start=START,
         end_exclusive=START + 30 * MINUTE,
-        confirm=(),
-        mode="all",
+        confirm=options.pop("confirm", ()),
+        mode=options.pop("mode", "all"),
         leverage=1,
         **options,
     )
@@ -45,29 +48,37 @@ def candles():
     )
 
 
-def test_next_open_costs_and_equity():
-    # Enter at open 100 on bar 1. Exit at open 120 on bar 3.
-    result = execute(
-        spec(fee_rate=0.001, slippage_bps=10), candles(), np.array([1, 0, -1] + [0] * 27)
+def trade(case, events):
+    frame = candles().with_columns(
+        high=pl.max_horizontal("open", "close"),
+        low=pl.min_horizontal("open", "close"),
+        volume=pl.lit(1000.0),
+        available_at=pl.col("close_time") + 1,
     )
-    qty = 1000 / 1.001 / 100.1
+    tape = Minutes(Mock(read=Mock(return_value=frame)), frame)
+    return execute(case, frame, masks("long", dict(entry=events > 0, exit=events < 0)), tape=tape)
+
+
+def test_next_open_costs_and_equity():
+    result = trade(spec(fee_rate=0.001, slippage_bps=10), np.array([1, 0, -1] + [0] * 27))
+    qty = 500 / 1.001 / 90
     fee = qty * (100.1 + 120 * 0.999) * 0.001
     assert result.fees == pytest.approx(fee)
     assert result.net_pnl == pytest.approx(qty * (120 * 0.999 - 100.1) - fee)
     assert result.trades == 1 and not result.forced_exit
-    assert result.max_drawdown_pct == pytest.approx(100 * (1 - qty * 90 / 1000))
-    assert result.exposure_pct == pytest.approx(100 * 2 / 30)
+    assert result.max_drawdown_pct == pytest.approx(100 * qty * (100.1 - 90 + 0.1001) / 1000)
+    assert result.exposure_pct == pytest.approx(100 * 3 / 30)
 
 
 def test_final_signal_ignored_and_open_trade_settled():
     case = spec(fee_rate=0, slippage_bps=0)
     events = np.zeros(30)
     events[-1] = 1
-    assert execute(case, candles(), events).trades == 0
+    assert trade(case, events).trades == 0
     events[1] = 1
-    result = execute(case, candles(), events)
+    result = trade(case, events)
     assert result.forced_exit and result.trades == 1
-    assert result.final == pytest.approx(1000 * 100 / 110)
+    assert result.final == pytest.approx(1000 - 500 * 10 / 90)
 
 
 def test_indicator_reference_and_future_invariance():
@@ -96,8 +107,10 @@ def test_confirmation_modes_do_not_filter_exit():
     a, b = Mock(), Mock()
     a.bullish.return_value = np.array([True, False, False, True])
     b.bullish.return_value = np.array([False, False, False, True])
-    assert signals(hist, [a, b], Macd(), "all").tolist() == [0, 0, -1, 1]
-    assert signals(hist, [a, b], Macd(), "any").tolist() == [1, 0, -1, 1]
+    for mode, expected in [("all", [0, 0, 0, 1]), ("any", [1, 0, 0, 1])]:
+        events = signal_masks(hist, [a, b], spec(mode=mode, confirm=("5m", "15m")), {})
+        assert events[:, 0].tolist() == expected
+        assert events[:, 1].tolist() == [0, 0, 1, 0]
 
 
 def test_higher_only_when_closed_and_future_mutation(tmp_path):
@@ -156,14 +169,10 @@ def test_macd_reference_after_warmup():
 
 
 def test_performance_uses_net_equity_once():
-    from quantlab.application.account import Account, performance
+    from quantlab.application.account import performance
 
-    account = Account(1000, 1, 0.001)
     assert performance(1000, 1000) == dict(initial=1000, final=1000, net_pnl=0, return_pct=0)
-    account.enter(100, 0)
-    account.exit("BTCUSDT", 100, 1)
-    summary = account.summary("BTCUSDT", "1m", 2)
-    assert summary["fees"] == 1.998002
-    assert summary["net_pnl"] == -1.998002
-    assert summary["return_pct"] == -0.1998
-    assert summary["trades"] == 1
+    result = trade(spec(fee_rate=0.001, slippage_bps=0), np.array([1, 0, 0, -1] + [0] * 26))
+    assert result.net_pnl == pytest.approx(-result.fees)
+    assert result.return_pct == pytest.approx(round(-result.fees / 10, 4))
+    assert result.trades == 1

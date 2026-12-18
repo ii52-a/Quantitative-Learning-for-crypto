@@ -32,7 +32,7 @@ def sample(count: int, start: int) -> pl.DataFrame:
 
 
 def import_file(path: Path, period: str):
-    """No user SQL, no writes to the legacy database."""
+    """No user SQL, no writes to the source database."""
     period = interval(period)
     if not path.is_file():
         raise FileNotFoundError(path)
@@ -43,19 +43,17 @@ def import_file(path: Path, period: str):
             raise ValueError(f"Malformed CSV: {exc}") from exc
     if path.suffix.lower() not in (".sqlite", ".sqlite3", ".db"):
         raise ValueError("Expected .csv, .db, .sqlite or .sqlite3")
-    legacy = {"1w": "1W", "1mo": "1ME"}.get(period, period.replace("m", "min"))
-    candidates = ["kline"] if period == "1m" else [f"kline_{legacy}", f"kline_{period}"]
+    table = "kline" if period == "1m" else f"kline_{period}"
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         conn.execute("PRAGMA query_only=ON")
         tables = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
-        for table in candidates:
-            if table in tables:
-                return "sqlite", pl.read_database(
-                    f'SELECT * FROM "{table}"', conn, infer_schema_length=None
-                )
-    raise ValueError(f"No legacy table for {period}, expected {candidates}")
+        if table not in tables:
+            raise ValueError(f"Missing candle table {table}")
+        return "sqlite", pl.read_database(
+            f'SELECT * FROM "{table}"', conn, infer_schema_length=None
+        )
 
 
 class Unavailable(RuntimeError):

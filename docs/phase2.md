@@ -25,11 +25,11 @@ uv run --locked quant data import Data/LocalData/ETHUSDT_base.db \
 uv run --locked quant data validate --dataset eth-local
 uv run --locked quant data aggregate --dataset eth-local --interval 5m --interval 30m --interval 4h
 uv run --locked quant data import Data/LocalData/ETHUSDT_aggerate.db \
-  --dataset eth-old-30 --symbol ETHUSDT --interval 30min
+  --dataset eth-old-30 --symbol ETHUSDT --interval 30m
 uv run --locked quant data import candles.csv --dataset eth-csv --symbol ETHUSDT --interval 1m
 ```
 
-以上命令需要已有文件。SQLite 用只读连接打开，1m 读取 `kline`，其他周期读取 `kline_30min` 等对应表。单个数据集有一个交易对、来源、基础周期和合成标记。导入合成文件请显式传入 `--synthetic`。本地文件的来源和交易对由调用方确认，未提供交易所信息时标记 local / unspecified。
+以上命令需要已有文件。SQLite 用只读连接打开，1m 读取 `kline`，其他周期读取 `kline_30m` 等对应表。单个数据集有一个交易对、来源、基础周期和合成标记。导入合成文件请显式传入 `--synthetic`。本地文件的来源和交易对由调用方确认，未提供交易所信息时标记 local / unspecified。
 
 旧聚合库只证明有聚合记录，无法从中判断原始分钟是否完整。优先从基础库重新生成。旧日线、周线、月线可能使用本地时区或周期末标签，未对齐 UTC 的记录会被拒绝。只有 1m 基础数据可继续聚合。
 
@@ -48,7 +48,7 @@ open_time,open,high,low,close,volume
 
 ## 查询与对齐
 
-周期支持 `1m 3m 5m 15m 30m 1h 2h 4h 6h 8h 12h 1d 3d 1w 1mo`，旧别名支持 `30min`、`1W` 和 `1ME`。周一 UTC 零点开始一周，月线按日历月，3d 以 Unix 纪元对齐。
+周期支持 `1m 3m 5m 15m 30m 1h 2h 4h 6h 8h 12h 1d 3d 1w 1mo`。周一 UTC 零点开始一周，月线按日历月，3d 以 Unix 纪元对齐。
 
 - `--from` 和 `--to` 按开盘时间左闭右开筛选，支持 ISO 8601 或毫秒整数。无时区按 UTC 处理。有起点取最早 N 根，无起点取最近 N 根，结果都按时间升序。默认 100 根，最多 10,000 根。
 - `--as-of` 限制可用时间。多次指定 `--align` 可关联多个已生成的高周期。每个决策点仅使用 `available_at <= 决策时间` 的最近高周期收盘价。高周期缺失时，旧值在下一应收盘时间失效。
@@ -80,7 +80,7 @@ quant experiment run --dataset eth-perp --symbol ETHUSDT --interval 1m --bars 60
 
 ## 实验与版本
 
-[配置示例](../configs/market.yaml)中的 market 可包含 dataset、symbol、interval、start、version。对应命令参数是 `--dataset`、`--symbol`、`--interval`、`--from`、`--dataset-version`，显式参数覆盖配置中的相应字段。省略 market 时沿用 Phase 0 的合成基准。指定数据集后默认周期为 1m。起点需要精确命中正式区间第一根开盘时间，省略时取最新窗口。正式区间前还要有 300 根连续预热行情。历史不足、窗口内缺口或延迟行情均会阻止旧撮合器运行。
+[配置示例](../configs/market.yaml)中的 market 可包含 dataset、symbol、interval、start、version。对应命令参数是 `--dataset`、`--symbol`、`--interval`、`--from`、`--dataset-version`，显式参数覆盖配置中的相应字段。省略 market 时使用明确标记的合成分钟行情。指定数据集后默认周期为 1m。起点需要精确命中正式区间第一根开盘时间，省略时取最新窗口。正式区间前还要有 300 根连续预热行情。历史不足、窗口内缺口或延迟行情均会阻止回测。
 
 一批实验固定同一清单和窗口。结果保存 `scenario.source`、`scenario.dataset_version`、`scenario.start` 和 `scenario.end_exclusive` 等字段。重复实验时应指定原版本和时间范围，不能仅依据父 ID。查询历史行情时使用 `data query --version`。多周期决策、逐周期预热和成交规则见 [Phase 3](phase3.md)。
 

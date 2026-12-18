@@ -15,7 +15,8 @@ from quantlab.infrastructure.exposure import (
 )
 from quantlab.infrastructure.search_store import SearchStore
 
-from .backtest import WARMUP, execute
+from .backtest import WARMUP
+from .directional import execute
 from .rules import Signals
 from .search import Execution, load
 
@@ -60,7 +61,7 @@ def verify(root, study, target, *, channel="cli"):
             raise ValueError("Cross-market testing requires a different symbol")
         plan = SearchPlan.model_validate(meta["plan"])
         costs = plan.costs
-        if costs.risk and costs.risk.funding:
+        if costs.risk.funding:
             if not target.funding or target.funding.symbol != symbol:
                 raise ValueError(
                     "Historical verification requires the target symbol funding series"
@@ -81,7 +82,7 @@ def verify(root, study, target, *, channel="cli"):
             end_exclusive=frame["available_at"][-1],
         )
         if unknown_sources(root):
-            raise ValueError("Unknown legacy exposure, cannot certify independence")
+            raise ValueError("Unknown data exposure, cannot certify independence")
         strategy = Strategy.model_validate(final["strategy"])
         higher = sorted(strategy.periods() - {interval})
         conflict = next(overlaps(root, {**market, "start": warm_start(market, higher)}), None)
@@ -94,7 +95,7 @@ def verify(root, study, target, *, channel="cli"):
         trace = {}
         from .directional import Minutes
 
-        tape = Minutes(snapshot, frame.tail(bars)) if strategy.direction else None
+        tape = Minutes(snapshot, frame.tail(bars))
         summary = execute(spec, frame.tail(bars), signals.events(strategy), trace=trace, tape=tape)
         receipt = dict(
             schema_version="quantlab.external.v1",

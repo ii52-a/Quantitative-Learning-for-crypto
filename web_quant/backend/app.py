@@ -5,7 +5,7 @@ from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -131,28 +131,6 @@ def job_result(identifier: str, request: Request):
     if not path.exists():
         raise HTTPException(409, "任务尚无完整结果")
     return read_json(path)
-
-
-@app.get("/api/jobs/{identifier}/trades")
-def trades(
-    identifier: str,
-    request: Request,
-    page: int = Query(1, ge=1),
-    size: int = Query(50, ge=1, le=200),
-):
-    path = manager(request).directory(identifier) / "trades.json"
-    if not path.exists():
-        return {"total": 0, "items": []}
-    rows = read_json(path)
-    return {"total": len(rows), "items": rows[(page - 1) * size : page * size]}
-
-
-@app.get("/api/jobs/{identifier}/report")
-def report(identifier: str, request: Request):
-    path = manager(request).directory(identifier) / "report.html"
-    if not path.exists():
-        raise HTTPException(404, "报告尚未生成")
-    return FileResponse(path, media_type="text/html", filename=f"backtest_{identifier[:8]}.html")
 
 
 @app.websocket("/api/ws/jobs/{identifier}")

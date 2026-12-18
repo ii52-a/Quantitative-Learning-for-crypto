@@ -12,5 +12,5 @@ def offline_market(tmp_path):
     data["open_time"] = data.index.as_unit("ms").asi8
     data["close_time"] = data["close_time"].dt.as_unit("ms").astype("int64")
     with closing(sqlite3.connect(tmp_path / "ETHUSDT_aggerate.db")) as db:
-        data.to_sql("kline_30min", db, index=False)
+        data.to_sql("kline_30m", db, index=False)
     return tmp_path

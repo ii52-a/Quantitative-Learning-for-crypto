@@ -61,7 +61,7 @@ def import_data(
     synthetic: bool = False,
     json_output: Compact = False,
 ):
-    """Merge CSV or a legacy SQLite table. --interval describes the input candles."""
+    """Merge CSV or a SQLite table. --interval describes the input candles."""
     from quantlab.data.catalog import ingest
     from quantlab.data.sources import import_file
 

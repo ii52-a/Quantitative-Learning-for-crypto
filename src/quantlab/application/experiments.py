@@ -8,7 +8,6 @@ from uuid import uuid4
 from quantlab.application.backtest import prepare_batch
 from quantlab.domain.experiments import (
     Experiment,
-    IsolatedRisk,
     MarketScenario,
     Rules,
     Trial,
@@ -63,8 +62,6 @@ def _batch(request, store, should_stop, trace):
         if should_stop and should_stop():
             raise InterruptedError("Experiment cancelled")
         options = request.model_dump(include=set(Rules.model_fields))
-        if request.strategy != "macd.long" or request.risk:
-            options.update(risk=request.risk or IsolatedRisk(), execution="isolated_minute_v2")
         spec = MarketScenario(
             strategy=request.strategy,
             bars=request.bars,

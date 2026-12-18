@@ -1,25 +1,19 @@
 import json
-from hashlib import sha256
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from quantlab.application import experiments
-from quantlab.domain.experiments import Experiment, Macd, Scenario
+from quantlab.domain.experiments import Experiment, Macd, MarketScenario
 from quantlab.infrastructure.settings import load_request
 from quantlab.infrastructure.store import TrialStore
 
 
-def test_same_scenario_id_as_phase0():
-    spec = Scenario(bars=2000, params=Macd())
-    historical = json.loads(Path("benchmarks/baselines/d88e0fe.json").read_text())["scenario"]
-    assert (
-        spec.fingerprint()
-        == sha256(
-            json.dumps(historical, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
-    )
+def test_reject_unversioned_or_old_scenario():
+    with pytest.raises(ValidationError):
+        MarketScenario.model_validate(
+            dict(schema_version="phase0.legacy.v1", bars=2000, params=Macd())
+        )
 
 
 @pytest.mark.parametrize(
@@ -68,40 +62,17 @@ def test_failed_trial_persists_and_cannot_be_reused(tmp_path, monkeypatch):
         list(experiments.run(retry, store))
 
 
-def test_old_trial_stays_readable_but_cannot_run_again(tmp_path):
-    from datetime import UTC, datetime
-
+def test_reject_old_trial_and_execution(tmp_path):
     from quantlab.domain.experiments import Trial
 
-    baseline = json.loads(Path("benchmarks/baselines/d88e0fe.json").read_text())
-    spec = Scenario(bars=2000, params=Macd())
-    now = datetime.now(UTC)
-    old = Trial(
-        study_id="old",
-        trial_id="a" * 32,
-        parent_trial_id=None,
-        origin="user",
-        hypothesis="historical",
-        scenario=spec,
-        scenario_id=spec.fingerprint(),
-        started_at=now,
-        status="running",
-    )
-    store = TrialStore(tmp_path)
-    store.start(old)
-    store.finish(
-        Trial.model_validate(
-            {
-                **old.model_dump(),
-                "completed_at": now,
-                "status": "completed",
-                "summary": baseline["summary"],
-            }
-        )
-    )
-    assert store.get(old.trial_id).summary.model_dump() == baseline["summary"]
-    with pytest.raises(ValidationError):
-        Experiment(study_id="old", origin="user", hypothesis="test", strategy=spec.strategy)
+    request = Experiment(study_id="test", origin="agent", hypothesis="schema", bars=50)
+    (trial,) = experiments.run(request, TrialStore(tmp_path))
+    for key, value in [
+        ("schema_version", "quantlab.trial.v1"),
+        ("scenario", {**trial.scenario.model_dump(), "execution": "next_open_linear_v1"}),
+    ]:
+        with pytest.raises(ValidationError):
+            Trial.model_validate({**trial.model_dump(), key: value})
 
 
 def test_default_experiment_is_pinned_and_replayable(tmp_path):
@@ -110,7 +81,7 @@ def test_default_experiment_is_pinned_and_replayable(tmp_path):
     req = Experiment(study_id="new", origin="agent", hypothesis="test", bars=500)
     (trial,) = experiments.run(req, TrialStore(tmp_path))
     assert trial.scenario.synthetic and trial.scenario.strategy == "macd.long"
-    assert trial.scenario.execution == "next_open_linear_v1"
+    assert trial.scenario.execution == "isolated_minute_v2"
     trace = experiment(tmp_path, trial.trial_id, 0, 500)
     assert trace["summary"] == trial.summary.model_dump()
     assert len(trace["times"]) == 500

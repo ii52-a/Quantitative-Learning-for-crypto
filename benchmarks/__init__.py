@@ -1,1 +1,1 @@
-"""Offline migration baselines for the legacy backtester."""
+"""Reproducible offline research benchmarks."""

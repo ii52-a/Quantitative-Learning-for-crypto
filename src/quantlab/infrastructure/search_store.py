@@ -12,6 +12,8 @@ from pydantic import TypeAdapter
 from quantlab.domain.experiments import StudyId
 from quantlab.domain.search import CandidateIndex
 
+from .research_schema import initialize, ready
+
 
 def encode(data):
     return json.dumps(data, allow_nan=False, ensure_ascii=False)
@@ -31,7 +33,7 @@ class SearchStore:
                 if immutable
                 else sqlite3.connect(path)
             ) as db:
-                if not SearchStore.ready(db):
+                if not ready(db, "search"):
                     continue
                 row = db.execute(
                     "SELECT metadata, final IS NOT NULL, (SELECT count(*) FROM results) FROM study"
@@ -41,20 +43,9 @@ class SearchStore:
                     plan = meta["plan"]
                     timing = {}
                     if activity:
-                        tracked = db.execute(
-                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='activity'"
+                        (timing["updated_at"],) = db.execute(
+                            "SELECT updated FROM activity"
                         ).fetchone()
-                        stamp = (
-                            db.execute("SELECT updated FROM activity").fetchone()
-                            if tracked
-                            else None
-                        )
-                        timing["updated_at"] = (
-                            stamp[0]
-                            if stamp
-                            else datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
-                        )
-                        timing["estimated"] = not stamp
                     yield dict(
                         **timing,
                         study_id=plan["study_id"],
@@ -62,22 +53,12 @@ class SearchStore:
                         method=plan["method"],
                         hypothesis=plan["hypothesis"],
                         origin=plan["origin"],
-                        created_via=meta.get("created_via", "unknown"),
+                        created_via=meta["created_via"],
                         budget=plan["budget"],
                         unique=meta["unique"],
                         completed=row[2],
                         finalized=bool(row[1]),
                     )
-
-    @staticmethod
-    def ready(db):
-        # Concurrent readers may see an empty file before the first schema commit.
-        return (
-            db.execute(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('study','results')"
-            ).fetchone()[0]
-            == 2
-        )
 
     @contextmanager
     def writer(self):
@@ -89,21 +70,25 @@ class SearchStore:
             raise ValueError(f"Search writer conflict: {self.path.stem} 正在写入") from exc
         with lease:
             with closing(sqlite3.connect(self.path)) as db:
-                db.executescript("""
-                    CREATE TABLE IF NOT EXISTS study (
+                initialize(
+                    db,
+                    "search",
+                    (
+                        """CREATE TABLE study (
                         id INTEGER PRIMARY KEY CHECK (id=1), metadata TEXT NOT NULL, final TEXT
-                    );
-                    CREATE TABLE IF NOT EXISTS activity (
+                    )""",
+                        """CREATE TABLE activity (
                         id INTEGER PRIMARY KEY CHECK (id=1), updated TEXT NOT NULL
-                    );
-                    CREATE TABLE IF NOT EXISTS candidate_index (
+                    )""",
+                        """CREATE TABLE candidate_index (
                         id INTEGER PRIMARY KEY CHECK(id=1), signature TEXT, checksum TEXT, payload BLOB
-                    );
-                    CREATE TABLE IF NOT EXISTS results (
+                    )""",
+                        """CREATE TABLE results (
                         trial_id TEXT PRIMARY KEY, candidate TEXT UNIQUE NOT NULL,
                         payload TEXT NOT NULL
-                    );
-                """)
+                    )""",
+                    ),
+                )
             yield
 
     def candidates(self, plan, plan_id):
@@ -208,7 +193,7 @@ class SearchStore:
             return None
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("BEGIN")
-            if not self.ready(db):
+            if not ready(db, "search"):
                 return None
             row = db.execute("SELECT metadata,final FROM study").fetchone()
             if not row:

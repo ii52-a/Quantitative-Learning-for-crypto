@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+from quantlab.infrastructure.settings import workspace
 from web_quant.backend.common import read_json
 from web_quant.backend.jobs import TERMINAL, JobManager
 
@@ -202,9 +203,10 @@ def test_restart_preserves_requested_cancellation_and_waiting_work(tmp_path):
         directory / "job.json",
         {
             "id": directory.name,
-            "kind": "backtest",
+            "kind": "experiment",
             "status": "cancelling",
             "version": 1,
+            "workspace": str(workspace()),
             "created_at": "2026-11-13T00:00:00+00:00",
             "logs": [],
         },
@@ -217,6 +219,7 @@ def test_restart_preserves_requested_cancellation_and_waiting_work(tmp_path):
             "kind": "search",
             "status": "queued",
             "version": 1,
+            "workspace": str(workspace()),
             "created_at": "2026-11-13T00:00:00+00:00",
             "logs": [],
             "config": {},

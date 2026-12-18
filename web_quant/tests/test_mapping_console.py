@@ -223,9 +223,8 @@ def test_preview_matches_other_studies_and_missing_registry(plan):
     root = workspace()
     search.run(root, plan)
     search.run(root, plan.model_copy(update=dict(study_id="other", budget=5)))
-    args = dict(study="alpha", max_bytes=(plan.split.development + 3) // 4)
+    args = dict(study="alpha", max_bytes=(plan.split.development + 1) // 2)
     queued = coverage.prepare(root, Scope(**args))
-    queued["options"].pop("family_id")  # Enqueued before the optional family filter.
     result = coverage.preview(root, queued)
     assert result["mapped"] == 5 and result["gaps"] == 4
     assert result["budget_cap"] == 1 and result["remaining"] == 3

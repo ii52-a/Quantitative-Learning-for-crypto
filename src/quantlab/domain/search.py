@@ -205,7 +205,7 @@ Condition = Annotated[Comparison | Group, Field(discriminator="op")]
 class Strategy(Model):
     entry: Condition | None = Field(None, exclude_if=lambda x: x is None)
     exit: Condition | None = Field(None, exclude_if=lambda x: x is None)
-    direction: Direction | None = Field(None, exclude_if=lambda x: x is None)
+    direction: Direction = "long"
     short_entry: Condition | None = Field(None, exclude_if=lambda x: x is None)
     short_exit: Condition | None = Field(None, exclude_if=lambda x: x is None)
 
@@ -217,8 +217,6 @@ class Strategy(Model):
             raise ValueError("Provide entry and exit together")
         if not self.entry and not (self.direction == "short" and self.short_entry):
             raise ValueError("Require entry and exit, or short-only rules")
-        if self.short_entry and not self.direction:
-            raise ValueError("Specify direction for short rules")
         return self
 
     def active(self):
@@ -278,7 +276,7 @@ class Split(Model):
 
 
 class Costs(Model):
-    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
+    risk: IsolatedRisk = IsolatedRisk()
     initial_usdt: Literal[1000] = 1000
     leverage: int = Field(1, ge=1, le=125, strict=True)
     fee_rate: float = Field(0.0004, ge=0, lt=1, strict=True)
@@ -371,11 +369,8 @@ class SearchPlan(Model):
         if self.split.development + self.split.test > 1_000_000:
             raise ValueError("At most 1,000,000 decision bars")
         mandatory = set(references(self.strategy))
-        if len(self.space) > 32 or (
-            not self.isolated
-            and prod(len(self.space[k]) for k in mandatory if k in self.space) > 50000
-        ):
-            raise ValueError("Maximum 50,000 active combinations across 32 axes")
+        if len(self.space) > 32:
+            raise ValueError("Maximum 32 axes")
         if prod(map(len, self.space.values())) > 50000:
             # A large conditional space is safe only when every axis is reachable.
             reachable = set(mandatory)
@@ -388,20 +383,13 @@ class SearchPlan(Model):
                 raise ValueError("Unused search parameters in conditional space")
         return self
 
-    @property
-    def isolated(self):
-        return "direction" in self.strategy
-
     def expand(self, indices):
         params = {name: self.space[name][index] for name, index in indices.items()}
-        direction = self.strategy.get("direction")
+        direction = self.strategy.get("direction", "long")
         if isinstance(direction, str) and direction.startswith("$"):
             direction = params.get(direction[1:])
         active, strategy = bind(self.active_template(direction), params)
-        if (self.costs.risk or self.isolated) and not strategy.direction:
-            raise ValueError("Set strategy.direction when using isolated risk")
-        if strategy.direction:
-            (self.costs.risk or IsolatedRisk()).check(self.costs)
+        self.costs.risk.check(self.costs)
         return active, strategy
 
     def assignments(self):
@@ -420,7 +408,7 @@ class SearchPlan(Model):
                 yield from walk((pending | set(references(value))) - indices.keys())
                 del indices[name]
 
-        direction = self.strategy.get("direction")
+        direction = self.strategy.get("direction", "long")
         if isinstance(direction, str) and direction.startswith("$"):
             name = direction[1:]
             if name not in self.space:
@@ -442,28 +430,23 @@ class SearchPlan(Model):
                 raise ValueError("Maximum 50,000 active combinations")
             params, strategy = self.expand(indices)
             used.update(params)
-            if strategy.direction:
-                key = digest(
-                    [strategy.direction, {k: v.model_dump() for k, v in strategy.active()}]
-                )
-            else:
-                key = digest(strategy.model_dump())
+            key = digest([strategy.direction, {k: v.model_dump() for k, v in strategy.active()}])
+
             values = tuple(indices.get(k, 0) for k in names)
             # Grid, random and TPE use the earliest Cartesian representative.
             if key not in unique or values < unique[key]:
                 unique[key] = values
             higher.update(strategy.periods(self.market.interval))
-        if self.isolated:
-            # A fixed direction may deliberately leave the other side's axes dormant.
-            pending = list(references(self.strategy))
-            seen = set()
-            while pending:
-                k = pending.pop()
-                if k in seen:
-                    continue
-                seen.add(k)
-                pending.extend(references(self.space.get(k, [])))
-            used.update(seen & set(names))
+        # A fixed direction may deliberately leave the other side's axes dormant.
+        pending = list(references(self.strategy))
+        seen = set()
+        while pending:
+            k = pending.pop()
+            if k in seen:
+                continue
+            seen.add(k)
+            pending.extend(references(self.space.get(k, [])))
+        used.update(seen & set(names))
         if used != set(names):
             raise ValueError("Unused search parameters: " + ", ".join(sorted(set(names) - used)))
         higher.discard(self.market.interval)

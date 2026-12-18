@@ -150,7 +150,6 @@ def capabilities(json_output: Compact = False):
                 "macd.short",
                 "macd.both",
                 "macd.reverse",
-                "rules.long",
                 "rules.directional",
             ],
             "directional_execution": dict(
@@ -174,10 +173,9 @@ def capabilities(json_output: Compact = False):
                 "predictive_model_training": False,
             },
             "evaluation_mapping": {
-                "strategy": "rules.long",
-                "directional_strategy": "rules.directional",
+                "strategy": "rules.directional",
                 "scope": "development",
-                "schema_version": 2,
+                "schema_version": 3,
                 "commands": [
                     name
                     for name in commands
@@ -203,14 +201,6 @@ def list_strategies(json_output: Compact = False):
     """Show the available strategy, default scenario and parameters."""
     emit(
         [
-            {
-                "strategy": "macd.long",
-                "execution": "next_open_linear_v1",
-                "params": Macd().model_dump(),
-                "confirm_modes": ["all", "any"],
-                "requires_market": False,
-                "default_input": "synthetic",
-            },
             *[
                 dict(
                     strategy=f"macd.{d}",
@@ -220,7 +210,7 @@ def list_strategies(json_output: Compact = False):
                     requires_market=False,
                     default_input="synthetic",
                 )
-                for d in ("short", "both", "reverse")
+                for d in ("long", "short", "both", "reverse")
             ],
             dict(
                 strategy="rules.directional",
@@ -231,12 +221,6 @@ def list_strategies(json_output: Compact = False):
                 risk=IsolatedRisk().model_dump(),
                 resolution="1m",
             ),
-            {
-                "strategy": "rules.long",
-                "command": "search run",
-                "schema": "strategy",
-                "requires_market": True,
-            },
         ],
         json_output,
     )

@@ -8,28 +8,28 @@ from hashlib import sha256
 
 from quantlab.infrastructure.settings import web_runtime
 
+from .research_schema import initialize, ready
+
 
 def trial_entries(root, identifier=None):
     path = root / "experiments.sqlite3"
     if not path.is_file():
         return
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        # Old trials have no channel binding. Never create tables on a catalog read.
-        owned = db.execute("SELECT 1 FROM sqlite_master WHERE name='trial_jobs'").fetchone()
-        owner = "job_id" if owned else "NULL"
-        join = "LEFT JOIN trial_jobs USING(trial_id)" if owned else ""
+        if not ready(db, "experiment"):
+            raise ValueError("Unsupported experiment schema")
         where = "WHERE trial_id=?" if identifier else ""
         payload = "payload" if identifier else "NULL"
         rows = db.execute(
             f"""
-            SELECT trial_id, study_id, status, {owner},
+            SELECT trial_id, study_id, status, job_id,
                 json_extract(payload,'$.hypothesis'),
                 json_extract(payload,'$.origin'),
                 coalesce(json_extract(payload,'$.completed_at'),json_extract(payload,'$.started_at')),
                 json_extract(payload,'$.scenario.symbol'),
                 json_extract(payload,'$.scenario.interval'),
                 json_extract(payload,'$.scenario.synthetic'), {payload}
-            FROM trials {join} {where}
+            FROM trials JOIN trial_jobs USING(trial_id) {where}
         """,
             (identifier,) if identifier else (),
         )
@@ -54,7 +54,7 @@ def trial_entries(root, identifier=None):
                 title=title,
                 status=status,
                 job_id=job or None,
-                channel="unknown" if job is None else "web" if job else "cli",
+                channel="web" if job else "cli",
                 origin=origin,
                 time=stamp,
                 symbol=symbol,
@@ -70,15 +70,14 @@ def job_entries(root, directory=None):
             state = json.loads(path.read_bytes())
             if not isinstance(state, dict) or not {"id", "kind", "status"} <= state.keys():
                 continue
-            if state["id"] != path.parent.name or state.get("workspace", str(root)) != str(root):
+            if state["id"] != path.parent.name or state.get("workspace") != str(root):
                 continue
-            # Early job journals can be missing timestamps, including during crash recovery.
-            if not state.get("created_at"):
-                state["created_at"] = (
-                    state.get("started_at")
-                    or datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
-                )
-                state["estimated_start"] = True
+            if not state.get("created_at") or state["kind"] not in (
+                "experiment",
+                "search",
+                "preview",
+            ):
+                continue
             yield state
         except (OSError, ValueError, KeyError):
             continue
@@ -91,13 +90,15 @@ class ReportStore:
     def entries(self):
         if self.path.exists():
             with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
-                if db.execute("SELECT 1 FROM sqlite_master WHERE name='reports'").fetchone():
+                if ready(db, "report"):
                     for (header,) in db.execute("SELECT header FROM reports"):
                         yield json.loads(header)
 
     def get(self, identifier):
         if self.path.exists():
             with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+                if not ready(db, "report"):
+                    raise LookupError("Unknown report")
                 row = db.execute(
                     "SELECT header, body FROM reports WHERE id=?", (identifier,)
                 ).fetchone()
@@ -109,7 +110,7 @@ class ReportStore:
 
     def archive(self, source, data, channel):
         body = json.dumps(
-            {"schema": "quantlab.report.v1", "source": source, "data": data},
+            {"schema": "quantlab.report.v2", "source": source, "data": data},
             ensure_ascii=False,
             allow_nan=False,
             sort_keys=True,
@@ -127,13 +128,16 @@ class ReportStore:
             synthetic=source.get("synthetic"),
             source_id=source["id"],
             source_type=source["type"],
-            job_kind=source.get("job_kind"),
             status="archived",
         )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, header TEXT, body TEXT)"
+            initialize(
+                db,
+                "report",
+                (
+                    "CREATE TABLE reports (id TEXT PRIMARY KEY, header TEXT NOT NULL, body TEXT NOT NULL)",
+                ),
             )
             db.execute(
                 "INSERT OR IGNORE INTO reports VALUES (?,?,?)",

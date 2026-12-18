@@ -72,7 +72,7 @@ class IsolatedRisk(Model):
 
 
 class Rules(Model):
-    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
+    risk: IsolatedRisk = IsolatedRisk()
     confirm: tuple[str, ...] = ()
     mode: Literal["all", "any"] = "all"
     fee_rate: float = Field(default=0.0004, ge=0, lt=1, strict=True)
@@ -100,8 +100,7 @@ class Experiment(Rules):
 
     @model_validator(mode="after")
     def check_strategy(self):
-        if self.strategy != "macd.long" or self.risk:
-            (self.risk or IsolatedRisk()).check(self)
+        self.risk.check(self)
         if any(p.slow + p.signal > 301 for p in self.candidates):
             raise ValueError("MACD needs a prior histogram value, require slow + signal <= 301")
         elif self.confirm and not self.market:
@@ -113,86 +112,32 @@ class Experiment(Rules):
         return self
 
 
-class Execution(Model):
-    strategy: Literal["legacy.macd_long"] = "legacy.macd_long"
+class MarketScenario(Rules):
+    schema_version: Literal["quantlab.market.v3"] = "quantlab.market.v3"
+    strategy: MacdStrategy
+    execution: Literal["isolated_minute_v2"] = "isolated_minute_v2"
     bars: BarCount
     warmup: Literal[300] = 300
     params: Macd
     initial_usdt: Literal[1000] = 1000
-    leverage: Literal[5] = 5
-    fee_rate: float = Field(default=0.0004, ge=0)
-    execution: Literal["legacy_same_close_entry_notional_fees"] = (
-        "legacy_same_close_entry_notional_fees"
-    )
-
-    def fingerprint(self) -> str:
-        # Reuse Phase 0 IDs even though the public v1 schema calls this key schema_version.
-        spec = self.model_dump()
-        spec["schema"] = spec.pop("schema_version")
-        return sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
-class Scenario(Execution):
-    """Read-only historical record. No legacy execution path."""
-
-    schema_version: Literal["phase0.legacy.v1"] = "phase0.legacy.v1"
-    dataset: Literal["synthetic-triangle-v1"] = "synthetic-triangle-v1"
-    synthetic: Literal[True] = True
-    symbol: Literal["ETHUSDT"] = "ETHUSDT"
-    interval: Literal["30min"] = "30min"
-
-
-class CatalogScenario(Execution):
-    schema_version: Literal["quantlab.market.v1"] = "quantlab.market.v1"
     dataset: DatasetName
     dataset_version: Version
-    source: str | None = None
+    source: str
     synthetic: bool
     symbol: str
     interval: str
     start: int
     end_exclusive: int
 
-
-class MarketScenario(CatalogScenario):
-    schema_version: Literal["quantlab.market.v2"] = "quantlab.market.v2"
-    strategy: MacdStrategy = "macd.long"
-    risk: IsolatedRisk | None = Field(None, exclude_if=lambda x: x is None)
-    execution: Literal["next_open_linear_v1", "isolated_minute_v2"] = "next_open_linear_v1"
-    confirm: tuple[str, ...]
-    mode: Literal["all", "any"]
-    slippage_bps: float = Field(ge=0, lt=10000)
-    leverage: int = Field(ge=1, le=125)
-    fee_rate: float = Field(ge=0, lt=1)
+    def fingerprint(self) -> str:
+        return sha256(
+            json.dumps(self.model_dump(), sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
 
     @model_validator(mode="after")
-    def consistent_execution(self):
-        if self.execution == "isolated_minute_v2":
-            if not self.risk:
-                raise ValueError("Isolated scenarios must pin risk settings")
-            self.risk.check(self)
-        elif self.strategy != "macd.long" or self.risk:
-            raise ValueError("Directional strategies require isolated_minute_v2")
+    def check_costs(self):
+        self.risk.check(self)
         return self
-
-
-class Summary(Model):
-    symbol: str
-    k_line: str
-    bars: int
-    initial: float
-    final: float
-    net_pnl: float
-    gross_pnl: float
-    fees: float
-    return_pct: float
-    trades: int
-    win: int
-    lose: int
-    breakeven: int
-    win_rate: float
-    avg_trade: float
-    stopped: bool
 
 
 class DirectionStats(Model):
@@ -210,26 +155,42 @@ class DirectionStats(Model):
     status: Literal["completed", "liquidated", "risk_stop"]
 
 
-class MarketSummary(Summary):
-    isolated: DirectionStats | None = Field(None, exclude_if=lambda x: x is None)
+class MarketSummary(Model):
+    symbol: str
+    k_line: str
+    bars: int
+    initial: float
+    final: float
+    net_pnl: float
+    gross_pnl: float
+    fees: float
+    return_pct: float
+    trades: int
+    win: int
+    lose: int
+    breakeven: int
+    win_rate: float
+    avg_trade: float
+    stopped: bool
+    isolated: DirectionStats
     max_drawdown_pct: float
     exposure_pct: float
     forced_exit: bool
 
 
 class Trial(Model):
-    schema_version: Literal["quantlab.trial.v1"] = "quantlab.trial.v1"
+    schema_version: Literal["quantlab.trial.v2"] = "quantlab.trial.v2"
     study_id: StudyId
     trial_id: TrialId
     parent_trial_id: TrialId | None
     origin: Origin
     hypothesis: str
-    scenario: Scenario | CatalogScenario | MarketScenario = Field(discriminator="schema_version")
+    scenario: MarketScenario
     scenario_id: str
     started_at: datetime
     completed_at: datetime | None = None
     status: Literal["running", "completed", "failed"]
-    summary: MarketSummary | Summary | None = None
+    summary: MarketSummary | None = None
     error: str | None = None
 
     @model_validator(mode="after")

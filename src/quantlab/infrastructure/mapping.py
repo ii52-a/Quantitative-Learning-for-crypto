@@ -36,20 +36,13 @@ class MappingStore:
 
     def prepare(self):
         self.locks.mkdir(parents=True, exist_ok=True)
-        backup = None
         with FileLock(self.locks / "schema.lock", timeout=300), self.session() as db, db:
             old = maintenance.version(db)
             if old != VERSION:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.execute("BEGIN IMMEDIATE")
-                if old == 1:
-                    backup = self.path.with_name(f"mapping.f01-{uuid4().hex}.sqlite3")
-                    with maintenance.reader(self.path) as source:
-                        maintenance.copy_database(source, backup, verify=False)
-                        maintenance.migrate(db, source)
-                else:
-                    create(db)
-        return dict(previous=old, version=VERSION, backup=str(backup) if backup else None)
+                create(db)
+        return dict(version=VERSION)
 
     @contextmanager
     def session(self):
@@ -64,7 +57,7 @@ class MappingStore:
         with maintenance.reader(self.path) as db:
             db.execute("BEGIN")
             if maintenance.version(db) != VERSION:
-                raise ValueError("Run quant mapping migrate to upgrade the mapping database")
+                raise ValueError("Unsupported mapping schema. Use a fresh workspace")
             yield db
 
     def check(self):
@@ -153,18 +146,11 @@ class MappingStore:
 
     def lookup(self, key):
         with self.read() as db:
-            alias = db.execute(
-                """SELECT e.hash,a.rules,a.costs FROM aliases a
-                JOIN evaluations e ON e.id=a.evaluation_id WHERE a.old_hash=?""",
-                (binary(key),),
-            ).fetchone()
-            current = alias[0].hex() if alias else key
-            row = load_evaluation(db, current)
+            binary(key)
+            row = load_evaluation(db, key)
             if not row:
                 raise LookupError("Unknown evaluation ID")
             details = read_strategy(db, row["strategy_id"])
-            if alias:
-                return maintenance.historical(key, row, details, *alias[1:])
             return {**row, **details}
 
     def windows(self, dataset, interval, start, end, limit, offset):

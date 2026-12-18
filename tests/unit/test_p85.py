@@ -10,6 +10,7 @@ import pytest
 from quantlab.application import paper
 from quantlab.domain.simulation import Order, Simulation
 from quantlab.infrastructure import exposure, settings, transfer
+from quantlab.infrastructure.records import ReportStore
 
 T = 1735689600000
 M = 60000
@@ -94,11 +95,14 @@ def test_wal_backup_rollback_and_corruption(tmp_path, monkeypatch):
     b = tmp_path / "new"
     (a / "workspace").mkdir(parents=True)
     (a / "workspace" / "skip.csv").write_text("skip")
+    reports = ReportStore(a)
+    reports.archive(dict(id="first", type="trial", title="initial"), {}, "cli")
     with closing(sqlite3.connect(a / "reports.sqlite3")) as db:
         db.execute("PRAGMA journal_mode=WAL")
-        db.execute("CREATE TABLE reports(id TEXT PRIMARY KEY)")
-        db.execute("INSERT INTO reports VALUES('item')")
+        db.execute("DELETE FROM reports")
         db.commit()
+        reports.archive(dict(id="item", type="trial", title="WAL test"), {}, "cli")
+        assert (a / "reports.sqlite3-wal").stat().st_size > 0
         proposal = transfer.plan([a], b)
         assert not b.exists() and not proposal["sources"][0]["unknown"]
         result = transfer.transfer([a], b, proposal["token"])

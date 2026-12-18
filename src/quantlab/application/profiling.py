@@ -10,6 +10,7 @@ import threading
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
+from functools import partial
 from hashlib import sha256
 from importlib.metadata import version
 from itertools import batched, islice
@@ -24,8 +25,7 @@ from quantlab.domain.search import SearchPlan, digest
 from quantlab.infrastructure.search_store import SearchStore
 
 from .accelerator import CudaRules
-from .backtest import execute
-from .linear import match
+from .directional import execute
 from .sampling import proposals
 from .search import Evaluator, pin, scheduled
 
@@ -50,7 +50,7 @@ class Meter(Evaluator):
         start = perf_counter()
         super().__init__(root, plan, market)
         self.times = Counter(load=elapsed(start))
-        self.engine = execute if mode == "reference" else match
+        self.engine = partial(execute, fast=mode != "reference")
         if mode == "reference":
             self.signals.evaluate = self.signals.evaluate.__wrapped__
         self.gpu = CudaRules() if mode == "cuda" else None

@@ -1,5 +1,7 @@
 # QuantLab 工程结构
 
+**[P8.5F · 统一研究标准](docs/p85f.md)**　项目遵循“非必要不兼容”原则。
+
 ## 运行边界
 
 从 [P6F03](docs/p6f03.md) 起，产品由 `quantlab` 和 `web_quant` 两个 Python 包组成。领域模型、行情、回测和持久化由 QuantLab 负责。FastAPI 管理 Web 任务，React 提供交互。CLI 和 Web 都使用同一套应用服务。
@@ -31,11 +33,11 @@ flowchart TD
 
 ## 回测与数据
 
-`experiments.run` 执行 `macd.long`。省略 market 时，`data.sources.experiment_sample` 为本批次固定一份合成 1m 行情。提供 market 时按 [行情契约](docs/phase2.md) 读取指定来源和版本。任何在线请求失败都不会触发合成行情替换。旧 SQLite K 线仍可只读导入。
+`experiments.run` 执行 MACD 四种方向。省略 market 时，`data.sources.experiment_sample` 为本批次固定一份合成 1m 行情。提供 market 时按 [行情契约](docs/phase2.md) 读取指定来源和版本。任何在线请求失败都不会触发合成行情替换。只读导入 SQLite 时要求标准表名和周期。
 
-`application.account.Account` 维护单仓做多的余额与交易统计。`application.backtest.execute` 作为标准路径处理实验与回放，`application.linear.match` 为搜索使用专门的批处理路径。两者按同一份 [成交契约](docs/phase3.md) 核对逐笔、净值、回撤和汇总。更改成交、指标或对齐语义时需同步升级映射的引擎标识。
+实验、搜索和回放在 `application.directional.execute` 汇合。仅多、仅空、双向和反手使用同一套逐仓规则。决策基于已收盘的主周期，撮合需要连续分钟线。优化路径与逐分钟参考路径核对成交、权益、回撤和汇总。更改成交、指标或对齐语义时同步升级评估身份。
 
-`TrialStore` 每次执行分配独立的 trial ID。旧的 `phase0.legacy.v1` 和 `quantlab.market.v1` 仅用于反序列化。新实验写入 `quantlab.market.v2`。研究按 study ID 独立保存候选、预算和最终封存结果。全局映射只共享开发段计算。独立研究仍保留分折汇总副本，归档报告保留生成时的正文。
+`TrialStore` 每次执行分配独立的 trial ID。实验只使用 `quantlab.trial.v2` 与 `quantlab.market.v3`。`infrastructure/research_schema.py` 原子初始化实验库、搜索库、补全库和报告库，四者的 SQLite user_version 均为 2，拒绝其他版本。研究按 study ID 独立保存候选、预算和最终封存结果。全局映射只共享开发段计算。独立研究仍保留分折汇总副本，归档报告保留生成时的正文。
 
 ## P6.5 记录和报告
 
@@ -49,7 +51,7 @@ flowchart TD
 
 `domain/search.py` 定义因子语法、预热与跨周期约束。`domain/mapping.py` 规范化规则并生成表达式、策略、家族和评估摘要。`application/library.py` 在 CLI 与 Web 提交时展开固定版本的因子，提供策略比较和开发段信号相似度。`application/rules.py` 在原生周期上计算并按 K 线可用时间对齐。
 
-`infrastructure/mapping_schema.py` 管理 SQLite v2 的因子依赖、策略、窗口、执行配置与分折报告，`mapping.py` 协调跨进程计算与复用，`registry.py` 负责版本注册和反查，`maintenance.py` 负责迁移和完整性校验。只有精确评估身份可以命中缓存。详见 [P6F02](docs/p6f02.md)。
+`infrastructure/mapping_schema.py` 管理 SQLite v3 的因子依赖、策略、窗口、执行配置与分折报告，`mapping.py` 协调跨进程计算与复用，`registry.py` 负责版本注册和反查，`maintenance.py` 负责版本和完整性校验。只有精确评估身份可以命中缓存。详见 [P6F02](docs/p6f02.md)。
 
 ## P6F04.1–.2 运行追踪
 
@@ -67,29 +69,29 @@ CLI 的 `runs` 命令与 `web_quant/backend/runs.py` 共用查询。React 研究
 
 `application/fill.py` 与预览共用规范化范围，在一次运行中按窗口、家族、策略位置分片。普通搜索与补全通过 `application/search.py` 的 `development_report` 共用开发段信号和分折计算。补全协调进程按顺序取得 `MappingStore` 的锁，在区间登记锁内复核留出、预占预算和登记占用。计算在事务外进行，子进程无写入权。
 
-`infrastructure/fills.py` 管理工作区的 `fills.sqlite3`。主库在第一次补全写入时增加可选的 `evaluation_receipts` 表，沿用 v2 评估身份和普通搜索读写契约。每次首次写入与凭据原子提交，账本按领取令牌结算。恢复时先在评估锁内对账，再重新检查全局缺口。备份和恢复要求见[补全指南](docs/p6f04-fill.md)。
+`infrastructure/fills.py` 管理工作区的 `fills.sqlite3`。主库在第一次补全写入时增加可选的 `evaluation_receipts` 表，使用当前评估身份和普通搜索读写契约。每次首次写入与凭据原子提交，账本按领取令牌结算。恢复时先在评估锁内对账，再重新检查全局缺口。备份和恢复要求见[补全指南](docs/p6f04-fill.md)。
 
 ## P6F04.5.3–.4 控制与恢复
 
 `cli/fills.py` 通过 `application/fill.py` 控制任务，`application/fill_planning.py` 与执行器复用相同的规范化、缺口清单和调度顺序。控制请求与领取共用账本短事务，暂停、取消不向 PID 发信号。任务使用本机进程锁验证唯一协调者。恢复命令仅接管持久状态仍在运行或等待控制、且无法发现持锁者的任务。主动中断须显式恢复。
 
-`infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加，普通搜索和既有 v2 映射仍可使用。指标口径见[补全指南](docs/p6f04-fill.md)。
+`infrastructure/fill_resources.py` 按批检查空间、锁等待和读取延迟，调整在途计算数。映射主库的 `fill_storage` 在写入评估的同一事务中记录累计计费字节，超限时整体回滚。独立任务库的 `fill_runtime` 保存运行指标、预算与接管次数。两个表均按需增加。指标口径见[补全指南](docs/p6f04-fill.md)。
 
 ## 多空研究与逐仓模拟
 
 [方向策略](docs/p8-directional.md)在领域层选择生效的多空规则和参数。`application/directional.py` 将四路收盘信号转换为下一开盘指令，与 P7 共用 `application/paper.py` 的逐仓撮合、资金费及风险处置。批量路径可跳过经检查无事件的分钟，逐分钟参考路径用于回放和一致性校验。
 
-P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐仓引擎版本和规范化风险参数计入上下文，方向与生效规则计入策略。SQLite 保存权威映射和信号，DuckDB 从可重建的 Parquet 投影按方向查询。旧版单多评估的标识和信号格式保持不变。
+P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐仓引擎版本和规范化风险参数计入上下文，方向与生效规则计入策略。SQLite 保存权威映射和信号，DuckDB 从可重建的 Parquet 投影按方向查询。所有方向使用每根四位的信号。
 
 ## P6F04.5.5 网页补全
 
-`web_quant/backend/fills.py` 通过预览 ID 校验范围配置、计算引擎与留出保护版本。Web 只协调显式提交和续跑的任务，执行与 CLI 共用 `fill.enqueue`、`run_fill` 和 `control`。作业管理器继续负责只读预览，补全运行 ID、状态和序号以 `fills.sqlite3` 为准。发起端写入首条事件，旧任务按 CLI 展示。
+`web_quant/backend/fills.py` 通过预览 ID 校验范围配置、计算引擎与留出保护版本。Web 只协调显式提交和续跑的任务，执行与 CLI 共用 `fill.enqueue`、`run_fill` 和 `control`。作业管理器继续负责只读预览，补全运行 ID、状态和序号以 `fills.sqlite3` 为准。发起端写入首条事件。
 
 `application/fill_view.py` 为当前精确范围建立一个临时 SQLite 明细索引。首次枚举前读取映射高水位，随后按主库自增 ID 增量合并已提交且有报告的评估。变更保护区、切换范围、替换主库或手动复核会重建索引。逐项状态按运行 ID 关联领取和结算，页面只展示开发段结果。索引随服务关闭释放，调度、去重与恢复始终直接核对主库。
 
 ## P8.5 统一契约
 
-- `domain/contract.py` 定义资金费序列和合约过滤器。配置经 IsolatedRisk 或 Simulation 进入 paper 账户。未配置的字段不参与旧记录的序列化。历史资金费使用分钟路径，跳过静默分钟的加速仅供固定费率使用。
+- `domain/contract.py` 定义资金费序列和合约过滤器。配置经 IsolatedRisk 或 Simulation 进入 paper 账户。历史资金费使用分钟路径，跳过静默分钟的加速仅供固定费率使用。
 - `infrastructure/settings.py` 解析工作区。服务启动时固定绝对路径，子进程继承同一路径。离线迁移由 `infrastructure/transfer.py` 生成计划与文件清单，Web 仅提供路径状态，不接受任意磁盘迁移指令。
 - `infrastructure/exposure.py` 汇总工作区记录、披露和隔离来源的保护区间。研究审计与模型接力读取同一时间范围。当前审计使用最新披露，历史回放按原决策时的阻断标记复算。
 - `application/relay.py` 负责证据审核与接力链核验。`simulation audit` 和网页经验审计共用同一结果。查看[迁移与验证流程](docs/p85.md)。

@@ -1,4 +1,4 @@
-"""Workspace-local exposure index. Include pre-P6 studies without migration."""
+"""Workspace-local exposure index."""
 
 import json
 import sqlite3
@@ -8,6 +8,8 @@ from filelock import FileLock
 
 from quantlab.data.catalog import atomic
 from quantlab.infrastructure.search_store import SearchStore, encode
+
+from .research_schema import ready
 
 
 def registry_lock(root):
@@ -35,7 +37,7 @@ def check_fill_overlap(root, market):
     if not path.is_file():
         return
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='claims'").fetchone():
+        if not ready(db, "fill"):
             return
         owner = db.execute(
             """SELECT run_id FROM claims WHERE symbol=? AND begin_ms<? AND end_ms>? LIMIT 1""",
@@ -63,7 +65,7 @@ def history(root, *, include_fills=True, immutable=False):
     fills = root / "fills.sqlite3"
     if include_fills and fills.is_file():
         with closing(sqlite3.connect(fills.resolve().as_uri() + mode, uri=True)) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='fill_exposures'").fetchone():
+            if ready(db, "fill"):
                 for owner, raw, start, end in db.execute(
                     "SELECT run_id,market,begin_ms,end_ms FROM fill_exposures"
                 ):
@@ -89,6 +91,8 @@ def history(root, *, include_fills=True, immutable=False):
     path = root / "experiments.sqlite3"
     if path.exists():
         with closing(sqlite3.connect(path.resolve().as_uri() + mode, uri=True)) as db:
+            if not ready(db, "experiment"):
+                return
             for (
                 study,
                 scenario,

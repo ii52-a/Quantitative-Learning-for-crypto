@@ -72,13 +72,11 @@ function buildPlan(preset, market, interval, space, mode, budget, settings) {
     leverage: Number(leverage),
     slippage_bps: Number(slippage),
   };
-  if (direction !== "legacy") {
-    const { entry, exit } = plan.strategy;
-    plan.strategy.direction = direction;
-    if (direction !== "long")
-      Object.assign(plan.strategy, { short_entry: exit, short_exit: entry });
-    costs.risk = settings.contract;
-  }
+  const { entry, exit } = plan.strategy;
+  plan.strategy.direction = direction;
+  if (direction !== "long")
+    Object.assign(plan.strategy, { short_entry: exit, short_exit: entry });
+  costs.risk = settings.contract;
   return {
     ...plan,
     space,
@@ -124,7 +122,7 @@ function Settings({ state, busy, launch, openConfig, go }) {
   const key = preset + "-" + tuning;
   const values = params[key] || presets[preset][tuning ? "ranges" : "single"];
   const { space, count, error } = combinations(values);
-  const direction = market.intervals["1m"] ? settings.direction : "legacy";
+  const direction = settings.direction;
   const available = market.intervals[interval]?.rows;
   const required =
     300 + Number(settings.train) + Number(settings.validation) + Number(settings.test);
@@ -237,7 +235,7 @@ function Settings({ state, busy, launch, openConfig, go }) {
               onChange={(e) => update({ ...settings, direction: e.target.value })}
             >
               {Object.entries(modes).map(([k, v]) => (
-                <option key={k} value={k} disabled={k !== "legacy" && !market.intervals["1m"]}>
+                <option key={k} value={k}>
                   {v}
                 </option>
               ))}
@@ -294,13 +292,11 @@ function Settings({ state, busy, launch, openConfig, go }) {
             {field("train", "训练 K 线数", 30, 1000000)}
             {field("test", "留出 K 线数", 30, 1000000)}
           </div>
-          {direction !== "legacy" && <ContractSettings key={market.dataset} />}
+          <ContractSettings key={market.dataset} />
           {contractError && <p role="alert">{contractError}</p>}
           <small>
             另需预热 300 根。留出段不参与选参或验证。
-            {direction === "legacy"
-              ? "旧版仅多不计资金费或强平。"
-              : "逐仓按 1m 撮合，资金费率默认 0。"}
+            {market.intervals["1m"] ? "逐仓按 1m 撮合，资金费率默认 0。" : "请在行情中心导入连续的 1m 行情。"}
           </small>
         </details>
         {(error || state.failure || tooLarge || shortage) && (
@@ -313,7 +309,7 @@ function Settings({ state, busy, launch, openConfig, go }) {
         )}
         <button
           className="primary"
-          disabled={!catalog || !!error || !!state.failure || !interval || shortage || tooLarge}
+          disabled={!market.intervals["1m"] || !catalog || !!error || !!state.failure || !interval || shortage || tooLarge}
         >
           <Play size={15} />
           {market.dataset ? "" : "创建示例并"}

@@ -1,5 +1,9 @@
 # QuantLab · 加密行情量化研究
 
+**[P8.5F · 统一研究标准](docs/p85f.md)**　项目遵循“非必要不兼容”原则。
+
+**当前版本有破坏性变更。** 实验、搜索、回放统一用 1m 逐仓撮合。使用新的空工作区，例如 `export QUANTLAB_WORKSPACE="$PWD/../quantlab-workspace-current"`。实验库、搜索库、补全库和报告库使用格式 2，映射库使用格式 3。旧库不升级、不合并，保持原目录不动。用 `uv run --locked python -m benchmarks.current` 可离线生成并验证[合成基线](benchmarks/baselines/isolated-macd.json)。
+
 **[P8.5.1–5 · 工作区与合约研究标准](docs/p85.md)**　用 `uv run --locked quant workspace status --json` 核对 CLI、Agent 与网页路径。支持离线迁移、历史资金费、合约精度、研究暴露检查和模拟经验审计。[合成回归示例](configs/p85-contract.yaml)
 
 **[P8F01 · 回测与调参](docs/p8f01.md)**　首页选择交易对和策略即可[运行回测](docs/screenshots/p8f01-single.png)或[机器学习调参](docs/screenshots/p8f01-tune.png)。[简版报告](docs/screenshots/p8f01-report.png)优先展示盈亏、收益率、回撤和交易次数。查看[启动方法](web_quant/README.md)。
@@ -23,9 +27,9 @@
 
 [F02.4 百万映射实测](docs/p6f02-4.md) 比较了精确查重、日期翻页、并发复用和 DuckDB 分析。
 
-**[P6F03 · 第三代独立运行](docs/p6f03.md)**。当前版本 0.3.0 只提供 QuantLab CLI 和 [Web 研究台](web_quant/README.md)。首次升级请重新同步依赖并构建前端。历史实验和报告可查阅，旧桌面、CTA 和传统优化任务已下线。
+**[P6F03 · 第三代独立运行](docs/p6f03.md)**。当前版本 0.3.0 只提供 QuantLab CLI 和 [Web 研究台](web_quant/README.md)。首次升级请重新同步依赖并构建前端。工作区只读取当前格式的实验和报告。
 
-[P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持 F01 映射库迁移、跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
+[P6F02.1–.3 策略库与自定义因子](docs/p6f02.md) 支持跨周期因子和策略去重。Agent 可以按指标反查、导出策略、比较家族和开发段信号。可直接运行[因子定义](configs/factor-strength.yaml)和[搜索示例](configs/search-factor.yaml)。
 
 [P6F01 交易所式研究台](docs/p6f01.md) 的 K 线与近期行情已移至「行情中心 → 行情看板」。Agent 可用 `search coverage`、`search next` 和 `search lookup` 查覆盖率、预览提案和追溯已复用的计算。[桌面截图](docs/screenshots/terminal.png) · [手机截图](docs/screenshots/terminal-mobile.png)
 
@@ -33,7 +37,7 @@
 
 [P6 性能与鲁棒性](docs/phase6.md) 支持逐笔性能对照、Pareto 排名、参数邻域与费用冲击、留出区间复用审计和跨市场独立验证。参阅 [基准实测](benchmarks/baselines/p6.cpu.json) 和 [压力情景配置](configs/robustness.yaml)。
 
-P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候选对比、固定版本回放和封存。参阅 [Web 启动与使用](web_quant/README.md)、[P5 跨端实验](docs/phase5.md) 和 [旧库迁移与回滚](docs/migration-p5.md)。
+P5 统一研究工作台支持 CLI 与 Web 接力搜索、条件树编辑、候选对比、固定版本回放和封存。参阅 [Web 启动与使用](web_quant/README.md)和 [P5 跨端实验](docs/phase5.md)。
 
 [Phase 4](docs/phase4.md) 支持自定义跨周期规则、网格和随机搜索、Optuna TPE、滚动验证与断点续跑。[配置示例](configs/search.yaml) 展示如何搜索完整的信号分支。
 
@@ -79,7 +83,7 @@ uv run --locked quant experiment run --dataset eth-perp --symbol ETHUSDT --bars 
   --study eth-example --origin agent --hypothesis "检查近期分钟线的成交次数" --jsonl
 ```
 
-[Phase 2.1 操作指南](docs/phase2.md) 包含旧库迁移、CSV 格式、下载与补缺、历史版本回放和性能测量。示例保存在本地工作区，数据可供后续实验复用。
+[Phase 2.1 操作指南](docs/phase2.md) 包含 SQLite 导入、CSV 格式、下载与补缺、历史版本回放和性能测量。示例保存在本地工作区，数据可供后续实验复用。
 
 ## 多周期策略
 
@@ -117,7 +121,7 @@ uv run --locked quant benchmark search --config configs/benchmark-p6.yaml --work
 
 - [Agent 操作与开发约定](AGENTS.md)
 - [模块依赖、数据和实验生命周期](ARCHITECTURE.md)
-- [基准测量与已知差异](docs/phase0.md)
+- [当前基线与复算步骤](docs/p85.md#当前合成验收)
 - [原项目学习记录](docs/history/learning.md)
 - [P4.1 工程整合计划与 P5、P6 展望](docs/phase4.1.md)
 - [P5 统一研究工作台与验收记录](docs/phase5.md)

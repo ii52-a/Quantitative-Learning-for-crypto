@@ -96,7 +96,7 @@ def test_identical_experiment_and_records(web):
         child["scenario"]["params"],
     ]
     trace = web.get(url + "/" + child["trial_id"] + "/replay").json()
-    assert trace["summary"] == child["summary"] and len(trace["conditions"]["5m"]) == 500
+    assert trace["summary"] == child["summary"] and len(trace["conditions"]["多 5m"]) == 500
 
 
 def test_shared_search_budget_and_seal(web):
@@ -298,7 +298,14 @@ def test_restart_closes_lost_trial(tmp_path):
     TrialStore(workspace(), job).start(lost)
     atomic_json(
         root / job / "job.json",
-        dict(id=job, kind="experiment", status="running", config={"study_id": "restart"}),
+        dict(
+            id=job,
+            kind="experiment",
+            workspace=str(workspace()),
+            created_at="2026-01-01T00:00:00Z",
+            status="running",
+            config={"study_id": "restart"},
+        ),
     )
     manager = JobManager(root)
     try:

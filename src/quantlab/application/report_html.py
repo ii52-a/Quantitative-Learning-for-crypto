@@ -40,10 +40,6 @@ DIRECTIONS = {"long": "仅做多", "short": "仅做空", "both": "双向", "reve
 KINDS = {
     "trial": "单次回测",
     "verification": "跨市场验证",
-    "backtest": "回测",
-    "optimization": "参数优化",
-    "holdout": "样本外测试",
-    "enhanced": "稳健性检验",
     "search": "参数搜索",
 }
 
@@ -86,11 +82,11 @@ def params(values):
 
 
 def metrics(summary):
-    trades = summary.get("trades", summary.get("total_trades"))
+    trades = summary["trades"]
     fields = [
-        ("净盈亏 USDT", summary.get("net_pnl"), ""),
-        ("净收益率", summary.get("return_pct", summary.get("total_return_pct")), "%"),
-        ("最大回撤", summary.get("max_drawdown_pct"), "%"),
+        ("净盈亏 USDT", summary["net_pnl"], ""),
+        ("净收益率", summary["return_pct"], "%"),
+        ("最大回撤", summary["max_drawdown_pct"], "%"),
         ("交易次数", trades, ""),
     ]
     cells = []
@@ -102,38 +98,33 @@ def metrics(summary):
             tone = "plus" if value > 0 else "minus"
         text = safe(value) if name == "交易次数" else number(value, unit)
         cells.append(f'<div>{name}<strong class="{tone}">{text}</strong></div>')
-    info = []
-    if "initial" in summary and "final" in summary:
-        info.append(f"资金 {number(summary['initial'])} → {number(summary['final'])} USDT")
-    if "fees" in summary:
-        info.append("手续费 " + number(summary["fees"], " USDT", 4))
-    if "win_rate" in summary:
-        info.append("胜率 " + (number(summary["win_rate"], "%") if trades else "—"))
-    if summary.get("forced_exit"):
+    side = summary["isolated"]
+    info = [
+        f"资金 {number(summary['initial'])} → {number(summary['final'])} USDT",
+        "手续费 " + number(summary["fees"], " USDT", 4),
+        "胜率 " + (number(summary["win_rate"], "%") if trades else "—"),
+        f"成交笔数 {safe(side['fills'])}",
+    ]
+    if summary["forced_exit"]:
         info.append("期末有强制平仓")
-    side = summary.get("isolated")
-    risk = ""
-    if side:
-        if "fills" in side:
-            info.append(f"成交笔数 {safe(side['fills'])}")
-        if side.get("status") == "liquidated":
-            info.append("已强平")
-        elif side.get("status") == "risk_stop":
-            info.append("风控终止")
-        risk = (
-            "<details><summary>多空损益与风控</summary><aside>"
-            + "".join(
-                f"<span>{v}</span>"
-                for v in [
-                    DIRECTIONS.get(side["direction"], safe(side["direction"])),
-                    f"多头 {safe(side['long_trades'])} 笔 · 净损益 {number(side['long_net'])} USDT",
-                    f"空头 {safe(side['short_trades'])} 笔 · 净损益 {number(side['short_net'])} USDT",
-                    f"资金费净支出 {number(side['funding_paid'], ' USDT', 4)}",
-                    f"强平 {safe(side['liquidations'])} 次 · 罚金 {number(side['liquidation_penalties'])} USDT",
-                ]
-            )
-            + "</aside></details>"
+    if side.get("status") == "liquidated":
+        info.append("已强平")
+    elif side.get("status") == "risk_stop":
+        info.append("风控终止")
+    risk = (
+        "<details><summary>多空损益与风控</summary><aside>"
+        + "".join(
+            f"<span>{v}</span>"
+            for v in [
+                DIRECTIONS.get(side["direction"], safe(side["direction"])),
+                f"多头 {safe(side['long_trades'])} 笔 · 净损益 {number(side['long_net'])} USDT",
+                f"空头 {safe(side['short_trades'])} 笔 · 净损益 {number(side['short_net'])} USDT",
+                f"资金费净支出 {number(side['funding_paid'], ' USDT', 4)}",
+                f"强平 {safe(side['liquidations'])} 次 · 罚金 {number(side['liquidation_penalties'])} USDT",
+            ]
         )
+        + "</aside></details>"
+    )
     return (
         "<section>"
         + "".join(cells)
@@ -189,7 +180,7 @@ def render(document):
     label = {True: "合成行情", False: "历史行情", None: "来源未标注"}.get(
         source.get("synthetic"), "来源未标注"
     )
-    kind = source.get("job_kind") or source["type"]
+    kind = source["type"]
     title = safe(header["title"])
     market = data.get("market") or data.get("scenario") or data.get("snapshot") or {}
     facts = [
@@ -198,8 +189,8 @@ def render(document):
         ("数据集", market.get("dataset")),
         ("快照版本", market.get("version") or market.get("dataset_version")),
     ]
-    caption = KINDS.get(kind, "研究报告")
-    if "ranking" in data:
+    caption = KINDS[kind]
+    if kind == "search":
         method = {"grid": "网格", "random": "随机", "tpe": "TPE 调参"}.get(
             data["plan"].get("method"), "参数搜索"
         )
@@ -211,20 +202,10 @@ def render(document):
         caption += " · " + ("测试段已封存" if data.get("final") else "测试段未启用")
         body = search_summary(data)
     else:
-        summary = data.get("summary") or data.get("test") or data.get("metrics") or {}
-        if data.get("fees") is not None:
-            summary = {"fees": data["fees"], **summary}
-        body = metrics(summary) if summary else ""
+        summary = data["summary"] if kind == "trial" else data["test"]
+        body = metrics(summary)
         if market.get("params"):
             body += f"<p>{params(market['params'])}</p>"
-        if data.get("top_results"):
-            rows = [
-                f'<tr><td>{i}</td><td class="params">{params(r.get("params"))}</td><td>{number(r.get("score"), digits=4)}</td></tr>'
-                for i, r in enumerate(data["top_results"], 1)
-            ]
-            body += "<h2>选参排名</h2>" + table(["名次", "参数", "得分"], rows)
-        if not body:
-            body = "<p>旧记录没有可展示的摘要，请展开归档明细。</p>"
     costs = (data.get("plan") or {}).get("costs") or market
     if "leverage" in costs:
         facts.extend(

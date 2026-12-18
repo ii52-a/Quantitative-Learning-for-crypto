@@ -1,4 +1,4 @@
-"""Closed-bar MACD signals and sparse next-open fills for linear long positions."""
+"""Closed-bar MACD decisions for isolated minute execution."""
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -8,7 +8,7 @@ import pandas as pd
 
 from quantlab.data.bars import bounds, gaps
 from quantlab.data.service import resolve, shift, window
-from quantlab.domain.experiments import Experiment, Macd, MarketScenario, MarketSummary
+from quantlab.domain.experiments import Experiment, Macd
 
 WARMUP = 300
 
@@ -83,83 +83,6 @@ class Confirmation:
         return values < 0 if short else values > 0
 
 
-def signals(hist, confirmations, params, mode):
-    events = crossings(hist)[WARMUP:]
-    if confirmations:
-        allowed = np.full(len(events), mode == "all", dtype=bool)
-        for item in confirmations:
-            if mode == "all":
-                allowed &= item.bullish(params)
-            else:
-                allowed |= item.bullish(params)
-        events[(events > 0) & ~allowed] = 0
-    return events
-
-
-def execute(spec: MarketScenario, frame, events, *, trace=None, tape=None):
-    if events.ndim == 2:
-        from . import directional
-
-        return directional.execute(spec, frame, events, trace=trace, tape=tape, fast=False)
-    from .account import Account
-
-    account = Account(spec.initial_usdt, spec.leverage, spec.fee_rate)
-    opens = frame["open"].to_numpy()
-    closes = frame["close"].to_numpy()
-    times = frame["open_time"].to_numpy()
-    slip = spec.slippage_bps / 10000
-    equity = np.empty(len(frame) + 1)
-    equity[0] = spec.initial_usdt
-    held = 0
-    start = 0
-
-    def mark(stop):
-        nonlocal held
-        segment = equity[1 + start : 1 + stop]
-        segment[:] = account.all_usdt
-        if account.status:
-            position = account
-            segment += (closes[start:stop] / position.avg_price - 1) * position.nominal
-            held += stop - start
-
-    def fill(buy, price, time):
-        price = float(price) * (1 + slip if buy else 1 - slip)
-        if buy:
-            account.enter(price, int(time))
-        else:
-            account.exit(spec.symbol, price, int(time))
-
-    # A signal on the last candle has no executable open within the experiment.
-    for i in np.flatnonzero(events[:-1]):
-        buy = events[i] > 0
-        if buy == account.status or (buy and account.all_usdt <= 0):
-            continue
-        stop = i + 1
-        mark(stop)
-        fill(buy, opens[stop], times[stop])
-        start = stop
-    mark(len(frame))
-    forced = account.status
-    if forced:
-        fill(False, closes[-1], frame["close_time"][-1])
-        equity[-1] = account.all_usdt
-    drawdown = 1 - equity / np.maximum.accumulate(equity)
-    if trace is not None:
-        trace.update(
-            trades=account.trades,
-            equity=equity[1:],
-            drawdown=drawdown[1:] * 100,
-            events=events,
-            frame=frame,
-        )
-    return MarketSummary(
-        **account.summary(spec.symbol, spec.interval, len(frame)),
-        max_drawdown_pct=round(float(drawdown.max()) * 100, 6),
-        exposure_pct=round(held * 100 / len(frame), 6),
-        forced_exit=forced,
-    )
-
-
 def prepare_batch(root, request: Experiment):
     market = request.market
     if market is None:
@@ -174,43 +97,14 @@ def prepare_batch(root, request: Experiment):
     main = Indicators(history["close"].to_numpy())
     confirmations = [Confirmation.read(snapshot, tf, first, decisions) for tf in request.confirm]
 
-    tape = None
-    if request.strategy != "macd.long" or request.risk:
-        from .directional import Minutes
+    from .directional import Minutes, execute
 
-        tape = Minutes(snapshot, frame)
+    tape = Minutes(snapshot, frame)
 
     def run(spec, *, trace=None):
-        if spec.execution == "isolated_minute_v2":
-            from .directional import masks
 
-            direction = spec.strategy.split(".")[1]
-            raw = crossings(main.histogram(spec.params))[WARMUP:]
-            conditions = {}
-
-            def allowed(short):
-                flags = [item.bullish(spec.params, short=short) for item in confirmations]
-                for tf, mask in zip(request.confirm, flags, strict=True):
-                    conditions[("空 " if short else "多 ") + tf] = mask
-                return (np.all if spec.mode == "all" else np.any)(flags, axis=0) if flags else True
-
-            actions = {}
-            if direction != "short":
-                actions.update(entry=(raw > 0) & allowed(False), exit=raw < 0)
-            if direction != "long":
-                actions.update(short_entry=(raw < 0) & allowed(True), short_exit=raw > 0)
-            if trace is not None:
-                trace["conditions"] = conditions
-            from .directional import execute as isolated
-
-            return isolated(spec, frame, masks(direction, actions), tape=tape, trace=trace)
-        events = signals(main.histogram(spec.params), confirmations, spec.params, spec.mode)
-        if trace is not None:
-            trace["conditions"] = {
-                tf: item.bullish(spec.params)
-                for tf, item in zip(request.confirm, confirmations, strict=True)
-            }
-        return execute(spec, frame, events, trace=trace)
+        events = signal_masks(main.histogram(spec.params), confirmations, spec, trace)
+        return execute(spec, frame, events, tape=tape, trace=trace)
 
     return run, dict(
         dataset=snapshot.meta["dataset"],
@@ -222,3 +116,26 @@ def prepare_batch(root, request: Experiment):
         start=first,
         end_exclusive=int(decisions[-1]),
     )
+
+
+def signal_masks(hist, confirmations, spec, trace):
+    from .directional import masks
+
+    direction = spec.strategy.split(".")[1]
+    raw = crossings(hist)[WARMUP:]
+    conditions = {}
+
+    def allowed(short):
+        flags = [item.bullish(spec.params, short=short) for item in confirmations]
+        for tf, mask in zip(spec.confirm, flags, strict=True):
+            conditions[("空 " if short else "多 ") + tf] = mask
+        return (np.all if spec.mode == "all" else np.any)(flags, axis=0) if flags else True
+
+    actions = {}
+    if direction != "short":
+        actions.update(entry=(raw > 0) & allowed(False), exit=raw < 0)
+    if direction != "long":
+        actions.update(short_entry=(raw < 0) & allowed(True), short_exit=raw > 0)
+    if trace is not None:
+        trace["conditions"] = conditions
+    return masks(direction, actions)

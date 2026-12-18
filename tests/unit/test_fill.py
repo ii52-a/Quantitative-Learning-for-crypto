@@ -63,6 +63,16 @@ def test_fixed_scope_budget_resume_and_search_reuse(tmp_path, plan, monkeypatch)
     assert MappingStore(root).check()["counts"]["signals"] == 9
 
 
+def test_journal_requires_explicit_channel(tmp_path, plan):
+    saved, _ = save(tmp_path, plan=plan)
+    with FillStore(tmp_path).session() as ledger:
+        run, _ = ledger.create(saved, 1, 1, "grid", "channel-test", channel="web")
+        assert ledger.status(run)["channel"] == "web"
+        ledger.db.execute("UPDATE fill_events SET detail='{}' WHERE run_id=?", (run,))
+        with pytest.raises(ValueError, match="channel"):
+            ledger.status(run)
+
+
 def test_quota_and_pinned_variants(tmp_path, plan):
     saved, preview = save(tmp_path, plan=plan)
     family = preview["families"][0]["family_id"]

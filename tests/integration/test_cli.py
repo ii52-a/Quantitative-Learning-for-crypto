@@ -52,7 +52,7 @@ def test_user_agent_lineage_and_baseline(tmp_path):
         "12,26,9",
         "--json",
     )
-    baseline = json.loads((ROOT / "benchmarks/baselines/p6-macd.json").read_text())
+    baseline = json.loads((ROOT / "benchmarks/baselines/isolated-macd.json").read_text())
     assert root["summary"] == baseline["summary"]
     assert root["origin"] == "user" and root["parent_trial_id"] is None
     children = invoke(
@@ -212,7 +212,7 @@ def test_multiframe_replay_and_mode(tmp_path):
     args = ["experiment", "run", "--config", "configs/multiframe.yaml", "--jsonl"]
     first, second = invoke(tmp_path, *args)
     assert first["scenario"]["confirm"] == ["5m", "15m"]
-    assert first["scenario"]["execution"] == "next_open_linear_v1"
+    assert first["scenario"]["execution"] == "isolated_minute_v2"
     assert first["summary"]["max_drawdown_pct"] >= 0
     assert first["scenario_id"] != second["scenario_id"]
     assert invoke(tmp_path, "experiment", "inspect", first["trial_id"]) == first

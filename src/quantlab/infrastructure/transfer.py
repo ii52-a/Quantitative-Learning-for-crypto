@@ -15,6 +15,7 @@ from quantlab.data.catalog import atomic
 
 from . import settings
 from .exposure import history, unknown_sources
+from .research_schema import ready
 from .simulation import digest, encode
 
 RECEIPT = ".quantlab-import.json"
@@ -79,7 +80,6 @@ def discover():
     found = []
     todo = [
         settings.BASE / "workspace",
-        settings.BASE.parent / "quant-p7" / "workspace",
         settings.workspace(),
     ]
     seen = set()
@@ -214,10 +214,22 @@ def inspect_db(path, normalize=False):
             raise ValueError(f"Broken database references {path}")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError(f"Corrupt database {path}")
-        if path.name == "mapping.sqlite3" and normalize:
-            from .maintenance import check
+        kind = {
+            "reports.sqlite3": "report",
+            "experiments.sqlite3": "experiment",
+            "fills.sqlite3": "fill",
+        }.get(path.name)
+        if path.parent.name == "search":
+            kind = "search"
+        if kind and not ready(db, kind):
+            raise ValueError(f"Empty {kind} database")
+        if path.name == "mapping.sqlite3":
+            from .maintenance import check, version
 
-            check(db)
+            if not version(db):
+                raise ValueError("Empty mapping database")
+            if normalize:
+                check(db)
         tables = {}
         for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
             q = '"' + name.replace('"', '""') + '"'

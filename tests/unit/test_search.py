@@ -82,8 +82,15 @@ def test_nested_vote_and_exit_priority():
     signals = Signals(None, history, "1m", [])
     vote = dict(op="vote", minimum=2, rules=[UP, dict(op="not", rules=[DOWN]), DOWN])
     strategy = Strategy(entry=dict(op="all", rules=[vote, UP]), exit=dict(op="any", rules=[DOWN]))
-    np.testing.assert_array_equal(signals.events(strategy), [0, 0, 1, 0, -1])
-    np.testing.assert_array_equal(signals.events(Strategy(entry=UP, exit=UP)), [0, 0, -1, 0, 0])
+    events = signals.events(strategy)
+    assert events.shape == (5, 5)
+    np.testing.assert_array_equal(events[:, 0], [0, 0, 1, 0, 0])
+    np.testing.assert_array_equal(events[:, 1], [0, 0, 0, 0, 1])
+    from quantlab.application.directional import decision
+
+    ambiguous = signals.events(Strategy(entry=UP, exit=UP))[2]
+    assert ambiguous.tolist() == [1, 1, 0, 0, 0]
+    assert decision(None, {"qty": 0}, ambiguous, 1) is None
 
 
 @pytest.mark.parametrize(

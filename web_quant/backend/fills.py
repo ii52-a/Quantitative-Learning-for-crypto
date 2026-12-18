@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from quantlab.application import coverage, fill
 from quantlab.application.fill_view import FillView
-from quantlab.domain.mapping import execution_engine
+from quantlab.domain.mapping import ISOLATED_ENGINE
 from quantlab.domain.search import SearchPlan, digest
 from quantlab.infrastructure.fills import FillStore
 from quantlab.infrastructure.settings import workspace
@@ -99,7 +99,7 @@ def validate_preview(spec, result, payload):
     if result["scope_id"] != payload.scope_id:
         raise HTTPException(409, "所选范围与预览范围不同，请重新预览")
     plan = SearchPlan.model_validate(spec["plan"])
-    engine = execution_engine(plan)
+    engine = ISOLATED_ENGINE
     if result.get("preview_id") != payload.preview_id or result["engine"] != engine:
         raise HTTPException(409, "预览版本或计算引擎已变化，请重新预览")
     guards = coverage.protections(

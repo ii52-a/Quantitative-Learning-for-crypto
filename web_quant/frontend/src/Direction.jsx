@@ -2,14 +2,12 @@ import React from "react";
 import { numberText as num } from "./api";
 
 export const modes = {
-  legacy: "旧版仅多",
   long: "仅做多",
   short: "仅做空",
   both: "双向",
   reverse: "反手",
 };
 const hints = {
-  legacy: "沿用原单多收益口径，未计算资金费和强平。",
   long: "仅开多仓。使用逐仓保证金，按分钟检查风险。",
   short: "仅开空仓。下跌盈利，上涨亏损，买入平空。",
   both: "先按本侧退出条件平仓。同轮反向入场最多等一根，出现新信号即取消等待。",
@@ -30,14 +28,12 @@ const fields = [
 export function ExecutionPanel({ plan, change, experiment = false }) {
   const { strategy, costs = {}, space = {} } = plan;
   const risk = experiment ? plan.risk : costs.risk;
-  const mode = experiment
-    ? typeof strategy === "string" && strategy !== "macd.long" ? strategy.split(".")[1] : risk ? "long" : "legacy"
-    : strategy.direction || "legacy";
+  const mode = experiment ? (strategy || "macd.long").split(".")[1] : strategy.direction ?? "long";
   const axis = mode.startsWith("$") ? mode : "$direction";
   function select(value) {
-    const nextRisk = value === "legacy" ? undefined : risk || {};
+    const nextRisk = risk || {};
     if (experiment) {
-      change({strategy: "macd." + (value === "legacy" ? "long" : value), risk: nextRisk});
+      change({strategy: "macd." + value, risk: nextRisk});
       return;
     }
     const next = {...strategy};
@@ -48,16 +44,10 @@ export function ExecutionPanel({ plan, change, experiment = false }) {
       next.entry = next.short_exit;
       next.exit = next.short_entry;
     }
-    if (value === "legacy") {
-      delete next.direction;
-      delete next.short_entry;
-      delete next.short_exit;
-    } else {
-      next.direction = value;
-      if (value !== "long" && !next.short_entry) {
-        next.short_entry = next.exit;
-        next.short_exit = next.entry;
-      }
+    next.direction = value;
+    if (value !== "long" && !next.short_entry) {
+      next.short_entry = next.exit;
+      next.short_exit = next.entry;
     }
     change({strategy: next, costs: {...costs, risk: nextRisk}, space: axes});
   }
@@ -72,11 +62,10 @@ export function ExecutionPanel({ plan, change, experiment = false }) {
             {!experiment && <option value={axis}>搜索多个方向</option>}
           </select>
         </label>
-        <span>{mode === "legacy" ? "线性回测" : "逐仓 · 1m 撮合"}</span>
+        <span>逐仓 · 1m 撮合</span>
       </div>
       <div className="muted">{hints[mode] || hints.$direction}</div>
-      {mode !== "legacy" && (
-        <details>
+      <details>
           <summary>逐仓风控与资金费</summary>
           <p className="muted">需要连续的 1m 行情。比例使用小数，0.01 表示 1%。资金费按 UTC 固定结算，正值由多头支付。</p>
           <div className="exec-grid">
@@ -90,14 +79,12 @@ export function ExecutionPanel({ plan, change, experiment = false }) {
               </label>
             ))}
           </div>
-        </details>
-      )}
+      </details>
     </section>
   );
 }
 
 export function SideStats({ data }) {
-  if (!data) return null;
   return <div className="side-stats">
     <span>{modes[data.direction]}</span>
     <span>多 {data.long_trades} 笔 · {num(data.long_net, 4)}</span>

@@ -5,7 +5,8 @@ from quantlab.domain.search import Factor, Group, SearchPlan, Series
 from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.store import TrialStore
 
-from .backtest import WARMUP, execute, prepare_batch
+from .backtest import WARMUP, prepare_batch
+from .directional import execute
 from .search import Evaluator, load
 
 
@@ -67,7 +68,7 @@ def candidate(root, study, trial_id, fold, segment, offset, limit):
 
     labels = dict(entry="多头入场", exit="多头退出", short_entry="空头入场", short_exit="空头退出")
     for k, node in strategy.active():
-        collect(node, labels[k] if strategy.direction else ("入场" if k == "entry" else "退出"))
+        collect(node, labels[k])
     summary = execute(
         evaluator.spec, evaluator.frame[region], events[region], trace=trace, tape=evaluator.tape
     )
@@ -81,7 +82,7 @@ def experiment(root, trial_id, offset, limit):
     trial = TrialStore(root).get(trial_id)
     spec = trial.scenario
     if trial.status != "completed" or not isinstance(spec, MarketScenario):
-        raise ValueError("Only completed market v2 experiments can be replayed")
+        raise ValueError("Only completed market experiments can be replayed")
     request = Experiment(
         study_id=trial.study_id,
         origin=trial.origin,

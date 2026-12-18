@@ -6,7 +6,7 @@ from numba import njit
 from quantlab.application import paper
 from quantlab.application.account import Account
 from quantlab.data.bars import MINUTE
-from quantlab.domain.experiments import IsolatedRisk, MarketSummary
+from quantlab.domain.experiments import MarketSummary
 from quantlab.domain.simulation import Order, Reverse, Simulation
 
 DIRECTIONS = ("long", "short", "both", "reverse")
@@ -78,7 +78,7 @@ def quiet(
 
 
 def settings(spec, frame):
-    risk = spec.risk or IsolatedRisk()
+    risk = spec.risk
     risk.check(spec)
     if risk.funding:
         risk.funding.check(frame["open_time"][0], frame["available_at"][-1], spec.symbol)
@@ -191,7 +191,7 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
     c = settings(spec, frame)
     if tape is None:
         raise ValueError("Minute tape required for isolated execution")
-    allocation = (spec.risk or IsolatedRisk()).allocation
+    allocation = spec.risk.allocation
     s = paper.opening(c, frame["open"][0])
     s["leverage"] = spec.leverage
     ledger = Ledger(spec)
