@@ -10,6 +10,8 @@ from quantlab.infrastructure.exposure import (
     overlaps,
     registry_lock,
     save_external,
+    unknown_sources,
+    warm_start,
 )
 from quantlab.infrastructure.search_store import SearchStore
 
@@ -24,10 +26,17 @@ def audit(root, study):
     tests = list(overlaps(root, {**m, "start": m["test_start"]}, study=study))
     development = [
         r
-        for r in overlaps(root, {**m, "end_exclusive": m["test_start"]}, study=study)
-        if r["phase"] in ("external", "reserved", "sealed")
+        for r in overlaps(
+            root, {**m, "start": warm_start(m), "end_exclusive": m["test_start"]}, study=study
+        )
+        if r["phase"] in ("external", "reserved", "sealed", "manual")
     ]
+    unknown = unknown_sources(root)
     return dict(
+        unknown_sources=unknown,
+        independent=bool(
+            final and not m.get("synthetic") and not tests and not development and not unknown
+        ),
         study_id=study,
         finalized=bool(final),
         holdout_overlaps=tests,
@@ -50,26 +59,38 @@ def verify(root, study, target, *, channel="cli"):
         if symbol == meta["market"]["symbol"]:
             raise ValueError("Cross-market testing requires a different symbol")
         plan = SearchPlan.model_validate(meta["plan"])
+        costs = plan.costs
+        if costs.risk and costs.risk.funding:
+            if not target.funding or target.funding.symbol != symbol:
+                raise ValueError(
+                    "Historical verification requires the target symbol funding series"
+                )
+            risk = costs.risk.model_copy(update=dict(funding=target.funding))
+            costs = costs.model_copy(update=dict(risk=risk))
+        elif target.funding:
+            raise ValueError("Sealed study uses fixed funding")
         interval = plan.market.interval
         bars = plan.split.test
         frame = window(snapshot, interval, bars, WARMUP, target.start)
         market = dict(
-            **target.model_dump(),
+            **target.model_dump(exclude={"funding"}),
             symbol=symbol,
             interval=interval,
             source=snapshot.meta["source"],
             synthetic=snapshot.meta["synthetic"],
             end_exclusive=frame["available_at"][-1],
         )
-        conflict = next(overlaps(root, market), None)
+        if unknown_sources(root):
+            raise ValueError("Unknown legacy exposure, cannot certify independence")
+        strategy = Strategy.model_validate(final["strategy"])
+        higher = sorted(strategy.periods() - {interval})
+        conflict = next(overlaps(root, {**market, "start": warm_start(market, higher)}), None)
         if conflict:
             raise ValueError(
                 f"Independent window overlaps {conflict['study_id']} ({conflict['phase']})"
             )
-        strategy = Strategy.model_validate(final["strategy"])
-        higher = sorted(strategy.periods() - {interval})
         signals = Signals(snapshot, frame, interval, higher)
-        spec = Execution(**plan.costs.model_dump(), symbol=symbol, interval=interval)
+        spec = Execution(**costs.model_dump(), symbol=symbol, interval=interval)
         trace = {}
         from .directional import Minutes
 
@@ -84,7 +105,7 @@ def verify(root, study, target, *, channel="cli"):
             market=market,
             higher=higher,
             warmup=WARMUP,
-            costs=plan.costs.model_dump(),
+            costs=costs.model_dump(mode="json"),
             strategy=final["strategy"],
             test=summary.model_dump(),
             ledger=digest(trace["trades"]),

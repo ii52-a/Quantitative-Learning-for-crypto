@@ -19,6 +19,7 @@ def simulate(spec, frame, events, assumptions, *, tape=None):
                 **(spec.risk or IsolatedRisk()).model_dump(),
                 "maintenance": maintenance,
                 "liquidation_fee": penalty,
+                "funding": None,
                 "funding_rate": funding,
                 "participation": cap,
             }

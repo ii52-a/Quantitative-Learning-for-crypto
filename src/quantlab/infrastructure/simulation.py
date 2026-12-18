@@ -19,7 +19,7 @@ def digest(value):
 
 
 @contextmanager
-def journal(root, sid, *, create=False, write=False):
+def journal(root, sid, *, create=False, write=False, immutable=False):
     if not re.fullmatch("[a-f0-9]{32}", sid):
         raise LookupError("Invalid session ID")
     folder = root / "simulations" / sid
@@ -28,7 +28,14 @@ def journal(root, sid, *, create=False, write=False):
         folder.mkdir(parents=True, exist_ok=False)
     elif not path.is_file():
         raise LookupError("Unknown simulation")
-    with closing(sqlite3.connect(path, timeout=30)) as db, db:
+    with (
+        closing(
+            sqlite3.connect(path.resolve().as_uri() + "?immutable=1", uri=True)
+            if immutable
+            else sqlite3.connect(path, timeout=30)
+        ) as db,
+        db,
+    ):
         db.row_factory = sqlite3.Row
         db.execute("BEGIN IMMEDIATE" if write or create else "BEGIN")
         if create:
@@ -64,11 +71,11 @@ def append(db, request, state):
     )
 
 
-def entries(root):
+def entries(root, *, immutable=False):
     for path in (root / "simulations").glob("*/journal.sqlite3"):
         if not re.fullmatch("[a-f0-9]{32}", path.parent.name):
             continue
-        with journal(root, path.parent.name) as db:
+        with journal(root, path.parent.name, immutable=immutable) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='manifest'").fetchone():
                 continue
             meta = manifest(db)

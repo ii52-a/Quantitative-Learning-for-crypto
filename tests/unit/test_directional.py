@@ -364,3 +364,92 @@ def test_rejected_reversal_leaves_no_pending_order(tmp_path):
         if i:
             assert s["qty"] == 0 and not s["orders"]
             assert s["metrics"]["rejections"] == 1
+
+
+def test_p85_history_replay_and_import(tmp_path):
+    from quantlab.infrastructure import transfer
+
+    root = tmp_path / "original"
+    snap, frame, tape = minute_market(root, [100] * 4, start=T - 2 * MINUTE)
+    spec = execution(
+        risk=dict(
+            allocation=0.5,
+            funding=dict(
+                source="fixture", symbol="ETHUSDT", points=[dict(at=T, rate=0.001, mark=110)]
+            ),
+            filters=dict(tick=0.01, step=0.1, min_notional=10),
+        )
+    )
+    signals = events(4, "long", (0, 0))
+    summary = execute(spec, frame, signals, tape=tape)
+    assert summary == execute(spec, frame, signals, tape=tape, fast=False)
+    assert summary.isolated.funding_paid == 0.55 and summary.trades == 1
+    c = settings(spec, frame).model_copy(
+        update=dict(dataset="x", version=snap.version, window=2, warmup=3)
+    )
+    s = simulation.create(root, c)
+    assert "funding" not in s["config"]
+    for i in range(4):
+        s = simulation.apply(
+            root,
+            s["id"],
+            Step(
+                round=i,
+                key=f"m{i}",
+                actor="human",
+                reason="test",
+                risk="test",
+                minutes=1,
+                actions=[dict(op="order", side="buy", qty=5)] if i == 1 else [],
+            ),
+        )
+    assert round(s["cash"], 6) == summary.final
+    original = simulation.replay(root, s["id"])
+    target = tmp_path / "target"
+    plan = transfer.plan([root], target)
+    assert plan["sources"][0]["exposures"][0][1] == "simulation"
+    transfer.transfer([root], target, plan["token"])
+    assert simulation.replay(target, s["id"]) == original
+    assert transfer.verify(target)["token"] == plan["token"]
+
+
+def test_workspace_preserves_mapping_and_ranking(tmp_path):
+    from quantlab.infrastructure import transfer
+
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    publish(source)
+    p = plan()
+    search.run(source, p, actor="agent")
+    before = search.report(source, p.study_id)["ranking"]
+    proposal = transfer.plan([source], target)
+    receipt = transfer.transfer([source], target, proposal["token"])
+    assert receipt["databases"]["mapping.sqlite3"]["evaluations"]["rows"] == 4
+    assert search.report(target, p.study_id)["ranking"] == before
+    assert MappingStore(target).check()["counts"]["signals"] == 4
+
+
+def test_history_identity_and_independent_symbol(tmp_path):
+    publish(tmp_path)
+
+    def rates(symbol, rate):
+        return dict(
+            source="fixture",
+            symbol=symbol,
+            points=[dict(at=T + i * 480 * MINUTE, mark=100, rate=rate) for i in range(11)],
+        )
+
+    p = plan(costs=dict(risk=dict(funding=rates("ETHUSDT", 0.001))))
+    search.run(tmp_path, p, actor="agent")
+    search.finalize(tmp_path, p.study_id)
+    other = publish(tmp_path, "btc", "BTCUSDT")
+    args = dict(dataset="btc", version=other.version, start=T + 2000 * MINUTE)
+    with pytest.raises(ValueError, match="target symbol"):
+        verify(tmp_path, p.study_id, ExternalMarket(**args))
+    verified = verify(tmp_path, p.study_id, ExternalMarket(**args, funding=rates("BTCUSDT", 0.002)))
+    assert verified["costs"]["risk"]["funding"]["symbol"] == "BTCUSDT"
+    assert "funding" not in verified["market"]
+    changed = plan(costs=dict(risk=dict(funding=rates("ETHUSDT", 0.003))))
+    assert (
+        coverage.preview(tmp_path, coverage.prepare(tmp_path, Scope(plan=changed)))["mapped"] == 0
+    )

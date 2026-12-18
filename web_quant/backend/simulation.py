@@ -35,3 +35,10 @@ def history(sid: str, limit: int = 25, before: int | None = None):
 @router.post("/{sid}/replay")
 def replay(sid: str):
     return simulation.replay(workspace(), sid)
+
+
+@router.post("/{sid}/audit")
+def audit(sid: str):
+    from quantlab.application.relay import evidence_audit
+
+    return evidence_audit(workspace(), sid)

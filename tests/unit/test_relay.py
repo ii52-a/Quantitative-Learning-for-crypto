@@ -316,3 +316,17 @@ def test_resets_clock_and_does_not_inject_old_opinions(tmp_path):
     assert s["clock"] == T + M and not s["events"]
     assert s["reference"]["account"]["recent_fills"][0]["qty"] == -1
     assert "forever" not in json.dumps(s) and "nothing matters" not in json.dumps(s)
+
+
+def test_evidence_audit_tracks_later_disclosure(tmp_path):
+    from quantlab.infrastructure.exposure import disclose
+
+    c = config(tmp_path, n=2)
+    s = sim.create(tmp_path, c)
+    s = step(tmp_path, s, minutes=2, inquiry=dict(probes=[PROBE]))
+    receipt = relay.evidence_audit(tmp_path, s["id"])
+    assert receipt["checksum"] == sim.replay(tmp_path, s["id"])["checksum"]
+    assert receipt["studies"][0]["n"] == 0 and not receipt["blockers"]
+    disclose(tmp_path, "ETHUSDT", T, T + M, "review")
+    again = relay.evidence_audit(tmp_path, s["id"])
+    assert again["blockers"] == ["overlap"] and again["checksum"] == receipt["checksum"]

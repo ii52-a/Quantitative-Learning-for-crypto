@@ -20,8 +20,33 @@ def resolve_path(value):
     return (BASE / Path(value).expanduser()).resolve()
 
 
+def selection():
+    path = BASE / ".quantlab-selection.json"
+    return json.loads(path.read_bytes()) if path.exists() else {}
+
+
 def workspace() -> Path:
-    return resolve_path(os.getenv("QUANTLAB_WORKSPACE") or "workspace")
+    value = os.getenv("QUANTLAB_WORKSPACE")
+    if value:
+        return resolve_path(value)
+    chosen = selection().get("path")
+    if chosen and not Path(chosen).is_dir():
+        raise ValueError("Selected workspace missing. Run workspace rollback")
+    return resolve_path(chosen or "workspace")
+
+
+def workspace_status():
+    from hashlib import sha256
+
+    path = workspace()
+    selected = selection().get("path")
+    return dict(
+        workspace=str(path),
+        workspace_id=sha256(str(path).encode()).hexdigest()[:16],
+        selected=selected,
+        override=bool(os.getenv("QUANTLAB_WORKSPACE")),
+        mismatch=bool(selected and path != resolve_path(selected)),
+    )
 
 
 def load_request(path: Path | None, candidates: list[str] | None, **overrides) -> Experiment:

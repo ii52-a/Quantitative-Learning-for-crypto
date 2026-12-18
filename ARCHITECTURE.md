@@ -86,3 +86,10 @@ P6F 的搜索、覆盖预览、补全与维护使用同一评估上下文。逐�
 `web_quant/backend/fills.py` 通过预览 ID 校验范围配置、计算引擎与留出保护版本。Web 只协调显式提交和续跑的任务，执行与 CLI 共用 `fill.enqueue`、`run_fill` 和 `control`。作业管理器继续负责只读预览，补全运行 ID、状态和序号以 `fills.sqlite3` 为准。发起端写入首条事件，旧任务按 CLI 展示。
 
 `application/fill_view.py` 为当前精确范围建立一个临时 SQLite 明细索引。首次枚举前读取映射高水位，随后按主库自增 ID 增量合并已提交且有报告的评估。变更保护区、切换范围、替换主库或手动复核会重建索引。逐项状态按运行 ID 关联领取和结算，页面只展示开发段结果。索引随服务关闭释放，调度、去重与恢复始终直接核对主库。
+
+## P8.5 统一契约
+
+- `domain/contract.py` 定义资金费序列和合约过滤器。配置经 IsolatedRisk 或 Simulation 进入 paper 账户。未配置的字段不参与旧记录的序列化。历史资金费使用分钟路径，跳过静默分钟的加速仅供固定费率使用。
+- `infrastructure/settings.py` 解析工作区。服务启动时固定绝对路径，子进程继承同一路径。离线迁移由 `infrastructure/transfer.py` 生成计划与文件清单，Web 仅提供路径状态，不接受任意磁盘迁移指令。
+- `infrastructure/exposure.py` 汇总工作区记录、披露和隔离来源的保护区间。研究审计与模型接力读取同一时间范围。当前审计使用最新披露，历史回放按原决策时的阻断标记复算。
+- `application/relay.py` 负责证据审核与接力链核验。`simulation audit` 和网页经验审计共用同一结果。查看[迁移与验证流程](docs/p85.md)。

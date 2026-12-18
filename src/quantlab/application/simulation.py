@@ -37,6 +37,8 @@ def observe(snap, c, s):
 
 def create(root, c: Simulation, channel="cli"):
     snap = Snapshot(root, c.dataset, c.version)
+    if c.funding:
+        c.funding.check(c.start, c.end, snap.meta["symbol"])
     first = c.start - c.warmup * MINUTE
     frame = snap.read("1m", first, c.end)
     times = frame["open_time"]
@@ -92,8 +94,15 @@ def view(meta, state):
         symbol=market["symbol"],
         synthetic=market["synthetic"],
         source=market["source"],
+        **(
+            {"funding_source": meta["config"]["funding"]["source"]}
+            if meta["config"].get("funding")
+            else {}
+        ),
         config={
-            k: v for k, v in meta["config"].items() if k not in ("dataset", "version", "disclosure")
+            k: v
+            for k, v in meta["config"].items()
+            if k not in ("dataset", "version", "disclosure", "funding")
         },
         **{k: v for k, v in state.items() if k != "_ledger"},
     )
@@ -297,5 +306,6 @@ def report(root, sid):
             **meta,
             summary=summary,
             timeline=timeline,
-            assumptions="1m OHLC trade-price proxy, UTC 8h fixed funding, isolated margin, adverse path, simulated fills",
+            assumptions="1m OHLC trade-price proxy, isolated margin, adverse path, simulated fills, "
+            + ("historical funding" if c.funding else "UTC 8h fixed funding"),
         )

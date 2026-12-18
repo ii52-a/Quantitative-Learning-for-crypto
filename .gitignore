@@ -40,3 +40,6 @@ saved_params/desktop-session.json
 /archived_strategies/
 /LocalData/
 /saved_params/
+
+# Local workspace selection
+/.quantlab-selection*

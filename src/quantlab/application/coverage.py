@@ -123,6 +123,13 @@ def check_input(root, market, plan, periods):
     if plan.isolated:
         from .directional import Minutes
 
+        if plan.costs.risk and plan.costs.risk.funding:
+            try:
+                plan.costs.risk.funding.check(
+                    market["start"], market["end_exclusive"], snap.meta["symbol"]
+                )
+            except ValueError:
+                return "missing_funding", errors
         try:
             Minutes(snap, frame.tail(bars))
         except (FileNotFoundError, LookupError, ValueError) as exc:

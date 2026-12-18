@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from .contract import Funding as Settlements
 from .experiments import Model
 from .market import DatasetName, Version
 
@@ -53,6 +54,7 @@ class Review(Model):
 
 
 class ExternalMarket(Model):
+    funding: Settlements | None = Field(None, exclude_if=lambda v: v is None)
     dataset: DatasetName
     version: Version
     start: int = Field(ge=0, strict=True)

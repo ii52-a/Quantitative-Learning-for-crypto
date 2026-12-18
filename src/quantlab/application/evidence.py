@@ -28,6 +28,7 @@ def definition(c, p):
         taker=c.taker,
         slippage_bps=c.slippage_bps,
         funding_rate=c.funding_rate,
+        **({"funding_hash": digest(c.funding.model_dump())} if c.funding else {}),
     )
 
 
@@ -133,7 +134,7 @@ def sample(study, policy, t, at, net, stress, adverse, vol_bps):
             study["blocks"].pop(-3)
 
 
-def measure(f, j, spec):
+def measure(f, j, spec, history=None):
     # One unit, next open to horizon close, unlevered price benchmark only.
     rows = f.slice(j, spec["horizon"])
     entry, close = rows["open"][0], rows["close"][-1]
@@ -147,6 +148,10 @@ def measure(f, j, spec):
         * sign
         * spec["funding_rate"]
     )
+    if history:
+        funding = sign * sum(
+            p.mark * p.rate for t in rows["open_time"][1:] if (p := history.point(t))
+        )
     worst = rows["low"].min() if sign == 1 else rows["high"].max()
     adverse = max(0.0, sign * (entry - worst) / entry * 10000)
 
@@ -181,7 +186,7 @@ def update(snap, c, study, now):
             point = dict(zip(NAMES, vector.tolist(), strict=True))
             if not applies(spec["when"], point):
                 continue
-            sample(study, c.relay, t, at, *measure(f, j, spec), point["vol_bps"])
+            sample(study, c.relay, t, at, *measure(f, j, spec, c.funding), point["vol_bps"])
             if study["grade"] == "L5":
                 break
     if study["grade"] != "L5" and study.get("expires", now + 1) <= now:

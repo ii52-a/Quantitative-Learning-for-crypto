@@ -1,0 +1,26 @@
+# Synthetic ETHUSDT candles and fabricated settlements for software checks only.
+study_id: p85-contract-example
+origin: agent
+hypothesis: 在固定合成快照上复核逐仓撮合、资金费和数量精度
+market: {dataset: demo, interval: 1m, start: "2025-01-01T05:00:00Z"}
+costs:
+  leverage: 2
+  fee_rate: 0.0004
+  slippage_bps: 2
+  risk:
+    filters: {tick: 0.01, step: 0.001, min_notional: 5}
+    funding:
+      source: synthetic-fixture
+      symbol: ETHUSDT
+      interval_hours: 8
+      points:
+        - {at: 1735718400000, rate: 0.0001, mark: 3000}
+split: {train: 240, validation: 60, folds: 1, test: 60}
+strategy:
+  direction: reverse
+  entry: {op: cross_up, left: {indicator: close}, right: {indicator: ema, period: $span}}
+  exit: {op: cross_down, left: {indicator: close}, right: {indicator: ema, period: $span}}
+space: {span: [8, 12]}
+method: grid
+budget: 2
+min_trades: 0

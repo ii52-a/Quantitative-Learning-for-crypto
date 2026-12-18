@@ -21,6 +21,7 @@ const label = { mapped: "已覆盖", gap: "待算", blocked: "阻塞", protected
 const reasons = {
   holdout_overlap: "与留出区间重叠",
   missing_minutes: "缺少完整 1m 撮合行情",
+  missing_funding: "历史资金费未覆盖该品种或区间",
   missing_market: "缺行情或快照",
   missing_candles: "K 线或预热不足",
   missing_confirmation: "高周期数据或预热不足",

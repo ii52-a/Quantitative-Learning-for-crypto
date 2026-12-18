@@ -91,6 +91,7 @@ export function Robustness({ report, notify }) {
   const [markets, setMarkets] = useState([]);
   const [dataset, setDataset] = useState("");
   const [start, setStart] = useState("");
+  const [funding, setFunding] = useState(null);
   const [confirmation, setConfirmation] = useState("");
   const path = "/research/searches/" + report.plan.study_id;
   const target = markets.find((m) => m.dataset === dataset);
@@ -120,7 +121,10 @@ export function Robustness({ report, notify }) {
       const body = verify
         ? {
             confirm_study: confirmation,
-            market: { dataset, version: target.version, start: Date.parse(start + "Z") },
+            market: {
+              dataset, version: target.version, start: Date.parse(start + "Z"),
+              ...(report.plan.costs?.risk?.funding && funding ? { funding: JSON.parse(await funding.text()) } : {}),
+            },
           }
         : {
             min_total_trades: Number(total),
@@ -195,6 +199,9 @@ export function Robustness({ report, notify }) {
         </span>
         <button onClick={() => setPoll((n) => n + 1)}>重新核对</button>
       </div>
+      {audit?.unknown_sources?.length > 0 && <p className="negative">
+        有 {audit.unknown_sources.length} 份历史文件来源待核对，无法确认独立性。
+      </p>}
       {overlaps?.length > 0 && (
         <details>
           <summary>存在样本复用风险，请核对后再解释测试结果</summary>
@@ -233,6 +240,11 @@ export function Robustness({ report, notify }) {
               ))}
             </select>
             <code>{target?.version}</code>
+            {report.plan.costs?.risk?.funding && (
+              <label>目标合约历史资金费 JSON
+                <input type="file" accept=".json" onChange={e => setFunding(e.target.files[0])} />
+              </label>
+            )}
             <label>
               测试起点 UTC
               <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />

@@ -6,7 +6,7 @@ from quantlab.application.context import facts, record
 from quantlab.application.evidence import references, register, update
 from quantlab.data.bars import MINUTE
 from quantlab.domain.simulation import Simulation, Step
-from quantlab.infrastructure.exposure import overlaps
+from quantlab.infrastructure.exposure import overlaps, unknown_sources
 from quantlab.infrastructure.simulation import journal, latest, manifest
 
 
@@ -31,7 +31,7 @@ def seed(root, c):
         or c.version != previous.version
         or any(
             getattr(c, k) != getattr(previous, k)
-            for k in ("taker", "slippage_bps", "funding_rate", "engine")
+            for k in ("taker", "slippage_bps", "funding_rate", "funding", "filters", "engine")
         )
         or c.relay.model_dump(exclude=settings) != previous.relay.model_dump(exclude=settings)
     ):
@@ -46,11 +46,35 @@ def seed(root, c):
     return ledger
 
 
-def contaminated(root, meta, now):
-    market = {**meta["market"], "start": meta["config"]["start"], "end_exclusive": now}
-    return any(
-        x["study_id"] != meta["id"] or x["phase"] != "simulation" for x in overlaps(root, market)
+def lineage(root, meta, *, verify=False):
+    from quantlab.application.simulation import replay
+
+    ids = {meta["id"]}
+    start = meta["market"]["start"]
+    while parent := (meta["config"].get("relay") or {}).get("parent"):
+        if parent in ids:
+            raise ValueError("Circular session lineage")
+        ids.add(parent)
+        if verify and replay(root, parent)["checksum"] != meta["seed"]["parent_checksum"]:
+            raise ValueError("Predecessor checksum mismatch")
+        with journal(root, parent) as db:
+            meta = manifest(db)
+        start = min(start, meta["market"]["start"])
+    return ids, start
+
+
+def conflicts_for(root, meta, now, *, verify=False):
+    sessions, start = lineage(root, meta, verify=verify)
+    market = {**meta["market"], "start": start, "end_exclusive": now}
+    return (
+        x
+        for x in overlaps(root, market)
+        if x["phase"] != "simulation" or x["study_id"] not in sessions
     )
+
+
+def contaminated(root, meta, now):
+    return bool(unknown_sources(root)) or any(conflicts_for(root, meta, now))
 
 
 def detach(c, s, req):
@@ -158,4 +182,80 @@ def audit(root, sid):
             policy=meta["config"]["relay"],
             as_of=s["clock"],
             **ledger,
+        )
+
+
+def evidence_audit(root, sid):
+    """Replay the journal, then reconcile evidence with current disclosure history."""
+    import json
+    from collections import Counter
+
+    from quantlab.application.simulation import replay
+    from quantlab.infrastructure.exposure import registry_lock
+    from quantlab.infrastructure.simulation import digest
+
+    with registry_lock(root):
+        receipt = replay(root, sid)
+        with journal(root, sid) as db:
+            meta = manifest(db)
+            state = latest(db)
+            counts = Counter()
+            for row in db.execute("SELECT request FROM turns ORDER BY seq"):
+                req = json.loads(row[0]) or {}
+                inquiry = req.get("inquiry") or {}
+                counts.update(x["stance"] for x in inquiry.get("citations", []))
+        ledger = state.get("_ledger", {})
+        market = {**meta["market"], "end_exclusive": state["clock"]}
+        conflicts = list(conflicts_for(root, meta, state["clock"], verify=True))
+        unknown = unknown_sources(root)
+        blockers = []
+        if market["synthetic"]:
+            blockers.append("synthetic")
+        if conflicts or ledger.get("blocked"):
+            blockers.append("overlap")
+        if unknown:
+            blockers.append("unknown_source")
+        if state["status"] != "completed":
+            blockers.append("incomplete")
+        items = []
+        for key, item in sorted(ledger.get("studies", {}).items()):
+            if digest(item["spec"]) != key:
+                raise ValueError("Evidence definition mismatch")
+            eligible = (
+                not blockers
+                and item["grade"] in {"L3", "L4"}
+                and item["available"] <= state["clock"] < item["expires"]
+            )
+            items.append(
+                dict(
+                    id=key,
+                    eligible=eligible,
+                    **{k: v for k, v in item.items() if k not in {"blocks", "regimes"}},
+                )
+            )
+        return dict(
+            schema="evidence.audit.v1",
+            session=sid,
+            market=market,
+            checksum=receipt["checksum"],
+            as_of=state["clock"],
+            costs_hash=digest(
+                {
+                    k: meta["config"].get(k)
+                    for k in (
+                        "maker",
+                        "taker",
+                        "slippage_bps",
+                        "funding_rate",
+                        "funding",
+                        "filters",
+                    )
+                }
+            ),
+            blockers=blockers,
+            overlaps=conflicts,
+            unknown_sources=unknown,
+            citations=dict(counts),
+            studies=items,
+            eligible=sum(x["eligible"] for x in items),
         )

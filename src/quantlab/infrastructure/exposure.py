@@ -47,14 +47,22 @@ def check_fill_overlap(root, market):
 
 def protected_ranges(root, symbol):
     for _, phase, market, start, end in history(root, include_fills=False):
-        if phase in {"reserved", "external", "sealed"} and market["symbol"] == symbol:
+        if (
+            phase in {"reserved", "external", "sealed", "manual"}
+            and market["symbol"].upper() == symbol.upper()
+        ):
             yield start, end
 
 
-def history(root, *, include_fills=True):
+def history(root, *, include_fills=True, immutable=False):
+    mode = "?immutable=1" if immutable else "?mode=ro"
+    for entry in disclosures(root):
+        for row in entry["rows"]:
+            if include_fills or row[1] != "fill":
+                yield tuple(row)
     fills = root / "fills.sqlite3"
     if include_fills and fills.is_file():
-        with closing(sqlite3.connect(fills.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        with closing(sqlite3.connect(fills.resolve().as_uri() + mode, uri=True)) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='fill_exposures'").fetchone():
                 for owner, raw, start, end in db.execute(
                     "SELECT run_id,market,begin_ms,end_ms FROM fill_exposures"
@@ -62,32 +70,38 @@ def history(root, *, include_fills=True):
                     yield owner, "fill", json.loads(raw), start, end
     from quantlab.infrastructure.simulation import entries
 
-    for session in entries(root):
+    for session in entries(root, immutable=immutable):
         yield session["id"], "simulation", session, session["start"], session["end_exclusive"]
-    for study in SearchStore.studies(root):
+    for study in SearchStore.studies(root, immutable=immutable):
         market = study["market"]
-        yield study["study_id"], "development", market, market["start"], market["test_start"]
+        yield study["study_id"], "development", market, warm_start(market), market["test_start"]
         phase = "sealed" if study["finalized"] else "reserved"
         yield study["study_id"], phase, market, market["test_start"], market["end_exclusive"]
     for receipt in external_results(root):
         market = receipt["market"]
-        yield receipt["study_id"], "external", market, market["start"], market["end_exclusive"]
+        yield (
+            receipt["study_id"],
+            "external",
+            market,
+            warm_start(market, receipt.get("higher", ())),
+            market["end_exclusive"],
+        )
     path = root / "experiments.sqlite3"
     if path.exists():
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        with closing(sqlite3.connect(path.resolve().as_uri() + mode, uri=True)) as db:
             for (
                 study,
                 scenario,
             ) in db.execute("""SELECT DISTINCT study_id,json_extract(payload,'$.scenario')
                 FROM trials WHERE json_extract(payload,'$.scenario.start') IS NOT NULL"""):
                 market = json.loads(scenario)
-                yield study, "experiment", market, market["start"], market["end_exclusive"]
+                yield study, "experiment", market, warm_start(market), market["end_exclusive"]
 
 
 def overlaps(root, market, *, study=None):
     """Compare UTC ranges even across dataset aliases, versions and timeframes."""
     for owner, phase, other, left, right in history(root):
-        if other["symbol"] != market["symbol"]:
+        if other["symbol"].upper() != market["symbol"].upper():
             continue
         if owner == study and phase in ("development", "reserved", "sealed"):
             continue
@@ -102,3 +116,56 @@ def overlaps(root, market, *, study=None):
                 start=begin,
                 end_exclusive=end,
             )
+
+
+def disclosures(root):
+    for path in sorted((root / "disclosures").glob("*.json")):
+        yield json.loads(path.read_bytes())
+
+
+def unknown_sources(root, files=None):
+    if files is None:
+        files = (
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.suffix.lower() in {".csv", ".jsonl"}
+        )
+    found = {name for name in files if name.lower().endswith((".csv", ".jsonl"))}
+    for item in disclosures(root):
+        found.update(item.get("unknown", []))
+    return sorted(found)
+
+
+def disclose(root, symbol, begin, end, source):
+    from quantlab.infrastructure.simulation import digest
+
+    if not symbol.strip() or not source.strip() or not 0 <= begin < end:
+        raise ValueError("Expected symbol, source and UTC [begin,end) milliseconds")
+    m = dict(symbol=symbol.upper().strip(), dataset=source.strip(), start=begin, end_exclusive=end)
+    key = digest(m)
+    with registry_lock(root):
+        atomic(
+            root / "disclosures" / (key + ".json"),
+            encode(dict(rows=[[key, "manual", m, begin, end]])).encode(),
+        )
+    return dict(id=key, market=m)
+
+
+def warm_start(market, higher=()):
+    from quantlab.data.bars import bounds
+    from quantlab.data.service import shift
+    from quantlab.domain.market import interval
+
+    start = market["start"]
+    if "interval" not in market:
+        return start
+    periods = {
+        interval(x)
+        for x in (
+            market["interval"],
+            *market.get("higher", ()),
+            *market.get("confirm", ()),
+            *higher,
+        )
+    }
+    return min(shift(bounds(start, start, tf)[0], tf, -300) for tf in periods)

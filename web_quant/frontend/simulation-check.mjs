@@ -58,6 +58,9 @@ try {
 
   page.setDefaultTimeout(8000);
   await page.goto(url + "/#simulation");
+  await page.getByText("历史资金费与合约精度").click();
+  await label("按合约步长撮合").check();
+  await label("最小开仓金额 USDT").fill("0");
   await button("创建模拟会话").click();
   await button("买入").click();
   await label("数量（基础币）").fill("0.01");
@@ -89,6 +92,9 @@ try {
   expect(cli("simulation", "inspect", id).qty).toBe(-0.02);
   await button("校验回放").click();
   await expect(page.getByText(/账本校验一致/)).toBeVisible();
+  await button("经验审计").click();
+  await expect(page.getByText(/回放一致 · 可用经验/)).toBeVisible();
+  expect(cli("simulation", "audit", id).blockers).toContain("synthetic");
   await page.mouse.move(0, 0);
   if (process.env.QUANTLAB_SCREENSHOTS)
     await page.screenshot({

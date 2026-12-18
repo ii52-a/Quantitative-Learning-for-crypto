@@ -80,6 +80,8 @@ def quiet(
 def settings(spec, frame):
     risk = spec.risk or IsolatedRisk()
     risk.check(spec)
+    if risk.funding:
+        risk.funding.check(frame["open_time"][0], frame["available_at"][-1], spec.symbol)
     return Simulation(
         dataset="evaluation",
         version="0" * 64,
@@ -112,6 +114,8 @@ def decision(c, s, signal, allocation):
     equity = paper.account(c, s)["equity"]
     notional = min(c.max_notional, allocation * equity / (1 / s["leverage"] + c.taker))
     size = min(1e10, notional / s["price"])
+    if c.filters:
+        size = c.filters.quantity(size)
     if size < 1e-8:
         return
     if reverse:
@@ -224,7 +228,7 @@ def execute(spec, frame, events, *, tape=None, trace=None, fast=True):
                         )
         skip_until = stop - int(k == n - 1)
         while i < stop and s["status"] == "active":
-            if fast and not s["orders"] and i < skip_until:
+            if fast and not c.funding and not s["orders"] and i < skip_until:
                 m = s["metrics"]
                 if s["qty"]:
                     j, s["peak"], m["max_drawdown_pct"] = quiet(

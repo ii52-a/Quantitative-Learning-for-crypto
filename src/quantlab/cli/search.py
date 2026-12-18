@@ -254,6 +254,7 @@ def verify(
     dataset: Annotated[str, typer.Option()],
     version: Annotated[str, typer.Option()],
     start: Annotated[str, typer.Option("--from")],
+    funding_file: Path | None = None,
     json_output: Compact = False,
 ):
     """Test a sealed winner on a pinned independent symbol and record the result."""
@@ -261,7 +262,12 @@ def verify(
     from quantlab.domain.market import timestamp
     from quantlab.domain.robustness import ExternalMarket
 
-    target = ExternalMarket(dataset=dataset, version=version, start=timestamp(start))
+    target = ExternalMarket(
+        dataset=dataset,
+        version=version,
+        start=timestamp(start),
+        funding=yaml.safe_load(funding_file.read_text(encoding="utf-8")) if funding_file else None,
+    )
     emit(check_market(workspace(), study, target), json_output)
 
 

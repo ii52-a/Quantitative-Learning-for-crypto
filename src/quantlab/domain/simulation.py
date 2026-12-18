@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from quantlab.domain.market import DatasetName, Version, timestamp
 from quantlab.domain.relay import Inquiry, Relay
 
+from .contract import Filters, Funding
+
 Actor = Literal["human", "model", "script"]
 Price = Annotated[float, Field(gt=0, le=1e12)]
 Fraction = Annotated[float, Field(gt=0, le=1)]
@@ -37,6 +39,15 @@ class Simulation(Contract):
     slippage_bps: float = Field(2, ge=0, le=500)
     maintenance: float = Field(0.005, ge=0, lt=0.2)
     liquidation_fee: float = Field(0.005, ge=0, lt=0.2)
+    funding: Funding | None = Field(None, exclude_if=lambda v: v is None)
+    filters: Filters | None = Field(None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def one_funding_source(self):
+        if self.funding and self.funding_rate:
+            raise ValueError("Choose historical or fixed funding")
+        return self
+
     funding_rate: float = Field(0, ge=-0.1, le=0.1)
     participation: Fraction = 0.1
     max_leverage: int = Field(10, ge=1, le=125)

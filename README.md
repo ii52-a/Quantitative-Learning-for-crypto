@@ -1,5 +1,7 @@
 # QuantLab · 加密行情量化研究
 
+**[P8.5.1–5 · 工作区与合约研究标准](docs/p85.md)**　用 `uv run --locked quant workspace status --json` 核对 CLI、Agent 与网页路径。支持离线迁移、历史资金费、合约精度、研究暴露检查和模拟经验审计。[合成回归示例](configs/p85-contract.yaml)
+
 **[P8F01 · 回测与调参](docs/p8f01.md)**　首页选择交易对和策略即可[运行回测](docs/screenshots/p8f01-single.png)或[机器学习调参](docs/screenshots/p8f01-tune.png)。[简版报告](docs/screenshots/p8f01-report.png)优先展示盈亏、收益率、回撤和交易次数。查看[启动方法](web_quant/README.md)。
 
 **[P8.4.1–6 · 多空回测和逐仓风控](docs/p8-directional.md)**　研究台与 Agent 可分别配置开多、平多、开空、平空，在同一份行情中比较仅多、仅空、双向和反手。支持按方向预览缺口、补全、复用和回放。[四方向搜索示例](configs/p8-directional.yaml)

@@ -35,6 +35,10 @@ def pin(root, plan, higher):
         from .directional import Minutes
 
         Minutes(snapshot, frame.tail(count))
+        if plan.costs.risk and plan.costs.risk.funding:
+            plan.costs.risk.funding.check(
+                frame["open_time"][WARMUP], frame["available_at"][-1], snapshot.meta["symbol"]
+            )
     # A broken higher interval must not permanently pin an unusable version.
     for tf in higher:
         aligned_history(

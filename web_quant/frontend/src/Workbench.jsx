@@ -29,7 +29,15 @@ export const views = Object.assign({}, ...sections.map((s) => s[2]));
 export const researchViews = ["research", "robust", "editor", "experiments"];
 export function Shell({ view, go, running, connected, clock, children, controls, start }) {
   const [path,setPath] = useState("");
-  useEffect(()=>{api("/workspace").then(r=>setPath(r.workspace)).catch(()=>setPath("工作区读取失败"))},[]);
+  useEffect(() => {
+    const check = () => api("/workspace").then(r =>
+      setPath((r.mismatch ? "路径与选择不一致，请核对环境变量并重启 · " : "") +
+        r.workspace_id + " · " + r.workspace)
+    ).catch(() => setPath("工作区读取失败"));
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [view]);
   const [mobile, show] = useState(false);
   const [section, , tabs] = sections.find((s) => view in s[2]);
   useEffect(() => {

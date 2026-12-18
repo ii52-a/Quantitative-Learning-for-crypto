@@ -1,3 +1,4 @@
+import { ContractSettings, contract } from "./ContractSettings";
 import React, { useState, useEffect } from "react";
 import { Clock3, ArrowRight, Archive, ShieldCheck, RefreshCw, Plus } from "lucide-react";
 import { api, numberText as num, statusNames } from "./api";
@@ -41,6 +42,7 @@ function Setup({ markets, submit, busy, go }) {
   const sources = (markets.catalog || []).filter(
     (m) => m.base === "1m" && m.intervals["1m"].rows > 300,
   );
+  const [error, setError] = useState("");
   const [choice, select] = useState("");
   const m = sources.find((x) => x.dataset === choice) || sources[0];
   if (!m)
@@ -54,9 +56,17 @@ function Setup({ markets, submit, busy, go }) {
       </div>
     );
   const span = m.intervals["1m"];
-  function create(e) {
+  async function create(e) {
     e.preventDefault();
     const form = Object.fromEntries(new FormData(e.currentTarget));
+    for (const key of ["settlements", "tick", "step", "min_notional"]) delete form[key];
+    try {
+      setError("");
+      Object.assign(form, await contract(e.currentTarget));
+    } catch (err) {
+      setError(err.message);
+      return;
+    }
     submit("/simulations", {
       dataset: m.dataset,
       version: m.version,
@@ -111,6 +121,8 @@ function Setup({ markets, submit, busy, go }) {
           </Field>
         ))}
       </div>
+      <ContractSettings />
+      {error && <p role="alert">{error}</p>}
       <div className="muted">
         预热 300 根 · 版本 {m.version.slice(0, 16)} ·
         模拟交易使用成交价近似标记价格，不连接交易账户。
@@ -320,6 +332,7 @@ export function Simulation({ intent, markets, go, notify }) {
     [old, review] = useState(null),
     [before, page] = useState(null),
     [note, show] = useState("");
+  const [audit, setAudit] = useState(null);
   const [refresh, ping] = useState(0);
   useEffect(() => {
     if (!id) return;
@@ -357,11 +370,13 @@ export function Simulation({ intent, markets, go, notify }) {
   }
   async function submit(path, body) {
     if (busy) return;
+    setAudit(null);
     lock(true);
     show("");
     try {
       const result = await api(path, { method: "POST", body, timeoutMs: 120000 });
-      if (path.endsWith("/replay")) show("账本校验一致 · " + result.checksum.slice(0, 16));
+      if (path.endsWith("/audit")) setAudit(result);
+      else if (path.endsWith("/replay")) show("账本校验一致 · " + result.checksum.slice(0, 16));
       else if (path === "/records/reports") go("reports");
       else {
         if (id !== result.id) choose(result.id);
@@ -410,6 +425,7 @@ export function Simulation({ intent, markets, go, notify }) {
               <ShieldCheck size={15} />
               校验回放
             </button>
+            <button disabled={busy} onClick={() => submit(base + id + "/audit")}>经验审计</button>
             <button
               disabled={busy}
               onClick={() => submit("/records/reports", { kind: "simulation", identifier: id })}
@@ -420,6 +436,17 @@ export function Simulation({ intent, markets, go, notify }) {
           </>
         )}
       </div>
+      {audit?.session === id && audit.as_of === s?.clock && (
+        <details open className="panel sim-box">
+          <summary>回放一致 · 可用经验 {audit.eligible} / {audit.studies.length}</summary>
+          <p>区间重叠 {audit.overlaps.length} · 未知来源 {audit.unknown_sources.length} ·
+            {audit.blockers.map(k => ({synthetic:"合成行情",overlap:"样本复用",incomplete:"尚未结束",unknown_source:"来源待核对"})[k]).join("、") || "无阻断项"}
+          </p>
+          <details><summary>核对样本与引用明细</summary>
+            <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere"}}>{JSON.stringify(audit,null,2)}</pre>
+          </details>
+        </details>
+      )}
       {note && (
         <div role="status" className="positive">
           {note}

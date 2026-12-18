@@ -184,3 +184,11 @@ def compare(baseline: str, variant: str, json_output: Compact = False):
     from quantlab.application.decision_review import compare as paired
 
     emit(paired(workspace(), baseline, variant), json_output)
+
+
+@simulation.command()
+def audit(session: str, json_output: Compact = False):
+    """Recompute and audit all experience including later disclosures."""
+    from quantlab.application.relay import evidence_audit
+
+    emit(evidence_audit(workspace(), session), json_output)

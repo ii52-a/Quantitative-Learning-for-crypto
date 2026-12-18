@@ -28,3 +28,7 @@ uv run --locked --extra web python -m web_quant.start
 ## 验收
 
 先构建前端，再运行 `npm --prefix web_quant/frontend run check:research`。可设置 `CHROMIUM_PATH` 指向本地 Chromium。脚本启动隔离工作区并检查桌面和移动视口、回测、报告、CLI 接续和跨市场验证。
+
+## P8.5 工作区与交易成本
+
+研究记录页显示工作区 ID 和绝对路径。切换后请重启服务，并与 `quant workspace status --json` 对照。首页「费用与样本设置」和新建历史模拟中的「历史资金费与合约精度」支持导入结算文件及设置步长。模拟页可通过「经验审计」重新核对回放、样本和后续披露。详见[操作指南](../docs/p85.md)。

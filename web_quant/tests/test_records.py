@@ -214,3 +214,28 @@ def test_workspace_ignores_launch_directory(tmp_path, monkeypatch):
             == cli("capabilities")["workspace"]
             == str(tmp_path / "isolated")
         )
+
+
+def test_workspace_selection_pinned_until_restart(tmp_path, monkeypatch):
+    from quantlab.infrastructure import settings, transfer
+    from web_quant.backend.app import app
+
+    monkeypatch.delenv("QUANTLAB_WORKSPACE")
+    monkeypatch.setattr(settings, "BASE", tmp_path)
+    root = tmp_path / "workspace"
+    root.mkdir(exist_ok=True)
+    (root / "test.txt").write_text("original")
+    target = tmp_path / "target"
+    token = transfer.plan([root], target)["token"]
+    transfer.transfer([root], target, token)
+    with TestClient(app) as client:
+        before = client.get("/api/workspace").json()
+        transfer.select(target)
+        pinned = client.get("/api/workspace").json()
+        assert pinned["workspace_id"] == before["workspace_id"] and pinned["mismatch"]
+    assert workspace() == target
+    with TestClient(app) as client:
+        assert client.get("/api/workspace").json()["workspace"] == str(target)
+        transfer.select()
+        assert workspace() == target
+    assert workspace() == root

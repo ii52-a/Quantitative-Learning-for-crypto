@@ -1,3 +1,4 @@
+import { ContractSettings, contract } from "./ContractSettings";
 import React, { useEffect, useState } from "react";
 import { ArrowUpRight, Play, FileText, ChevronRight } from "lucide-react";
 import { active, api, numberText as num, statusNames, timeText } from "./api";
@@ -76,7 +77,7 @@ function buildPlan(preset, market, interval, space, mode, budget, settings) {
     plan.strategy.direction = direction;
     if (direction !== "long")
       Object.assign(plan.strategy, { short_entry: exit, short_exit: entry });
-    costs.risk = {};
+    costs.risk = settings.contract;
   }
   return {
     ...plan,
@@ -118,6 +119,7 @@ function Settings({ state, busy, launch, openConfig, go }) {
     slippage: 2,
     direction: "long",
   });
+  const [contractError, setContractError] = useState("");
   const { market, interval, intervals, catalog } = state;
   const key = preset + "-" + tuning;
   const values = params[key] || presets[preset][tuning ? "ranges" : "single"];
@@ -151,10 +153,19 @@ function Settings({ state, busy, launch, openConfig, go }) {
     e.preventDefault();
     if (error || busy) return;
     const editOnly = e.nativeEvent.submitter?.value === "edit";
+    let terms;
+    try {
+      setContractError("");
+      terms = await contract(e.currentTarget);
+    } catch (err) {
+      setContractError(err.message);
+      return;
+    }
     const snapshot = market.dataset ? market : await state.create();
     if (!snapshot) return;
     const plan = buildPlan(preset, snapshot, interval, space, tuning, requested, {
       ...settings,
+      contract: terms,
       direction,
     });
     if (editOnly) openConfig(plan, !tuning);
@@ -283,6 +294,8 @@ function Settings({ state, busy, launch, openConfig, go }) {
             {field("train", "训练 K 线数", 30, 1000000)}
             {field("test", "留出 K 线数", 30, 1000000)}
           </div>
+          {direction !== "legacy" && <ContractSettings key={market.dataset} />}
+          {contractError && <p role="alert">{contractError}</p>}
           <small>
             另需预热 300 根。留出段不参与选参或验证。
             {direction === "legacy"

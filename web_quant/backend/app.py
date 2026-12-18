@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
@@ -10,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from quantlab.infrastructure.audit import AUDIT_DIR, recover_interrupted_runs
+from quantlab.infrastructure.settings import workspace_status
 from web_quant.backend.common import WEB_ROOT, read_json
 from web_quant.backend.fills import FillManager
 from web_quant.backend.fills import router as fills_router
@@ -25,6 +27,22 @@ VERSION = version("quantlab-crypto")
 
 @asynccontextmanager
 async def lifespan(app):
+    status = workspace_status()
+    app.state.workspace_at_start = status
+    previous = os.environ.get("QUANTLAB_WORKSPACE")
+    os.environ["QUANTLAB_WORKSPACE"] = status["workspace"]
+    try:
+        async with managers(app):
+            yield
+    finally:
+        if previous is None:
+            os.environ.pop("QUANTLAB_WORKSPACE", None)
+        else:
+            os.environ["QUANTLAB_WORKSPACE"] = previous
+
+
+@asynccontextmanager
+async def managers(app):
     recover_interrupted_runs()
     manager = JobManager()
     app.state.manager = manager
@@ -80,9 +98,11 @@ def manager(request):
 
 @app.get("/api/workspace")
 def current_workspace():
-    from quantlab.infrastructure.settings import workspace
-
-    return {"workspace": str(workspace())}
+    status = workspace_status()
+    initial = getattr(app.state, "workspace_at_start", status)
+    status["override"] = initial["override"]
+    status["mismatch"] |= initial["selected"] != status["selected"]
+    return status
 
 
 @app.get("/api/health")

@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .contract import Filters, Funding
 from .market import INTERVALS, DatasetName, MarketInput, Version, interval
 
 
@@ -48,6 +49,15 @@ class IsolatedRisk(Model):
     allocation: float = Field(0.9, gt=0, le=1)
     maintenance: float = Field(0.005, ge=0, lt=0.2)
     liquidation_fee: float = Field(0.005, ge=0, lt=0.2)
+    funding: Funding | None = Field(None, exclude_if=lambda v: v is None)
+    filters: Filters | None = Field(None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def one_funding_source(self):
+        if self.funding and self.funding_rate:
+            raise ValueError("Choose historical or fixed funding")
+        return self
+
     funding_rate: float = Field(0, ge=-0.1, le=0.1)
     participation: float = Field(0.1, gt=0, le=1)
     max_loss: float = Field(1, gt=0, le=1)

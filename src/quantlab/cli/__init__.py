@@ -14,13 +14,19 @@ from pydantic import ValidationError
 from typer.exceptions import Abort, TyperException
 
 from quantlab.application.experiments import TrialFailed, run
+from quantlab.domain.contract import Filters, Funding
 from quantlab.domain.experiments import Experiment, IsolatedRisk, Macd, Trial
 from quantlab.domain.market import INTERVALS, SOURCES, MarketInput
 from quantlab.domain.robustness import ExternalMarket, Review
 from quantlab.domain.scope import Scope
 from quantlab.domain.search import FactorDefinition, SearchPlan, Strategy
 from quantlab.domain.simulation import Control, Simulation, Step
-from quantlab.infrastructure.settings import configure_logging, load_request, workspace
+from quantlab.infrastructure.settings import (
+    configure_logging,
+    load_request,
+    workspace,
+    workspace_status,
+)
 from quantlab.infrastructure.store import TrialStore
 
 from .data import data
@@ -31,6 +37,7 @@ from .records import records
 from .runs import Actor, runs
 from .search import search
 from .simulation import simulation
+from .workspaces import group as workspace_group
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -41,6 +48,7 @@ app = typer.Typer(
 experiments = typer.Typer(help="Run or read persistent offline trials.")
 benchmarks = typer.Typer(help="Benchmark QuantLab research workloads.")
 config = typer.Typer(help="Validate inputs without executing a trial.")
+app.add_typer(workspace_group, name="workspace")
 app.add_typer(search, name="search")
 app.add_typer(runs, name="runs")
 app.add_typer(mapping, name="mapping")
@@ -55,6 +63,8 @@ app.add_typer(config, name="config")
 
 MODELS = {
     "risk": IsolatedRisk,
+    "funding": Funding,
+    "filters": Filters,
     "simulation": Simulation,
     "step": Step,
     "control": Control,
@@ -98,7 +108,7 @@ def doctor(json_output: Compact = False):
             "status": "ok",
             "python": platform.python_version(),
             "sqlite": sqlite3.sqlite_version,
-            "workspace": str(root),
+            **workspace_status(),
             "packages": packages,
         },
         json_output,
@@ -118,7 +128,7 @@ def capabilities(json_output: Compact = False):
         {
             "version": version("quantlab-crypto"),
             "commands": commands,
-            "workspace": str(workspace()),
+            **workspace_status(),
             "schemas": list(MODELS),
             "intervals": list(INTERVALS),
             "offline_by_default": True,
@@ -148,6 +158,8 @@ def capabilities(json_output: Compact = False):
                 directions=["long", "short", "both", "reverse"],
                 resolution="1m",
                 risk_schema="risk",
+                historical_funding="funding",
+                order_filters="filters",
                 search_field="strategy.direction",
                 experiment_field="strategy",
                 short_rules=["short_entry", "short_exit"],

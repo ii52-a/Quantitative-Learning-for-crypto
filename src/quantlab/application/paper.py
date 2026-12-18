@@ -1,6 +1,7 @@
 """Deterministic isolated linear perpetual. Prices are trade-bar proxies, not marks."""
 
 from copy import deepcopy
+from decimal import Decimal
 
 from quantlab.domain.simulation import Order, Simulation
 
@@ -109,6 +110,17 @@ def reserve(c, s):
 
 def submit(c, s, action):
     op = action.op
+    if c.filters and op in ("protect", "order", "reverse"):
+        for key in ("limit", "stop", "take"):
+            c.filters.validate_price(getattr(action, key, None))
+        if op != "protect" and c.filters.quantity(action.qty) != action.qty:
+            raise ValueError("Quantity off step grid")
+        if (
+            op == "order"
+            and not action.reduce_only
+            and action.qty * (action.limit or s["price"]) < c.filters.min_notional
+        ):
+            raise ValueError("Below minimum notional")
     if op == "reverse":
         if not s["qty"] or any(o["op"] == "order" for o in s["orders"]):
             raise ValueError("Reverse requires a position and no other trading orders")
@@ -174,7 +186,11 @@ class Bar:
     def __init__(self, c, s, row):
         self.c, self.s = c, s
         self.time = row["open_time"]
-        self.volume = row["volume"] * c.participation
+        self.volume = (
+            float(Decimal(str(row["volume"])) * Decimal(str(c.participation)))
+            if c.filters
+            else row["volume"] * c.participation
+        )
         self.held = bool(s["qty"])
         self.tried = set()
 
@@ -186,6 +202,8 @@ class Bar:
         sign = 1 if s["qty"] > 0 else -1
         size = min(abs(s["qty"]), qty or abs(s["qty"]))
         fill = price if maker else price * (1 - sign * c.slippage_bps / 10000)
+        if c.filters:
+            fill = c.filters.price(price, -sign, 0 if maker else c.slippage_bps)
         if limit:
             fill = max(limit, fill) if sign > 0 else min(limit, fill)
         pnl = sign * size * (fill - s["entry"])
@@ -209,7 +227,10 @@ class Bar:
             penalty=penalty,
             isolated_credit=adjustment,
         )
-        s["qty"] -= sign * size
+        if c.filters:
+            s["qty"] = float(Decimal(str(s["qty"])) - sign * Decimal(str(size)))
+        else:
+            s["qty"] -= sign * size
         if abs(s["qty"]) < EPS:
             for o in s["orders"]:
                 if o["op"] == "order":
@@ -265,16 +286,25 @@ class Bar:
         size = min(o["qty"], self.volume)
         if o["reduce_only"]:
             size = min(size, abs(s["qty"]))
+        if c.filters:
+            size = c.filters.quantity(size)
         if size > EPS:
             if o["reduce_only"]:
                 self.exit("reduce", price, size, maker, limit, o["id"])
             else:
                 fill = price if maker else price * (1 + sign * c.slippage_bps / 10000)
+                if c.filters:
+                    fill = c.filters.price(price, sign, 0 if maker else c.slippage_bps)
                 if limit:
                     fill = min(limit, fill) if sign > 0 else max(limit, fill)
+                if c.filters and fill * o["qty"] < c.filters.min_notional and o["new"]:
+                    reject("Below minimum notional")
+                    return
                 fee = size * fill * (c.maker if maker else c.taker)
                 n = abs(s["qty"]) * s["entry"] + size * fill
                 qty = s["qty"] + sign * size
+                if c.filters:
+                    qty = float(Decimal(str(s["qty"])) + sign * Decimal(str(size)))
                 candidate = {
                     **s,
                     "qty": qty,
@@ -292,7 +322,11 @@ class Bar:
                     s.update(stop=o["stop"], take=o["take"])
                 self.held = True
                 self.record("entry", sign * size, price, fill, fee, maker, o["id"])
-            self.volume -= size
+            self.volume = (
+                float(Decimal(str(self.volume)) - Decimal(str(size)))
+                if c.filters
+                else self.volume - size
+            )
         if "reverse_qty" in o and not s["qty"]:
             self.check(price)
             if s["status"] == "active":
@@ -303,7 +337,9 @@ class Bar:
                 else:
                     self.match(s["orders"][-1], price)
             return
-        remaining = o["qty"] - size
+        remaining = (
+            float(Decimal(str(o["qty"])) - Decimal(str(size))) if c.filters else o["qty"] - size
+        )
         if remaining > EPS and (not o["reduce_only"] or s["qty"]):
             if not limit:
                 reject("Unfilled market remainder")
@@ -359,7 +395,15 @@ class Bar:
         # At a gap only the open is executable. Traverse each later segment in price order.
         c, s = self.c, self.s
         p = points[0]
-        if s["qty"] and self.time % 28800000 == 0 and c.funding_rate:
+        point = c.funding.point(self.time) if c.funding else None
+        if s["qty"] and point:
+            cost = s["qty"] * point.mark * point.rate
+            s["cash"] -= cost
+            s["metrics"]["funding"] += cost
+            self.emit(
+                "funding", cost=cost, rate=point.rate, mark=point.mark, source=c.funding.source
+            )
+        elif s["qty"] and self.time % 28800000 == 0 and c.funding_rate:
             cost = s["qty"] * p * c.funding_rate
             s["cash"] -= cost
             s["metrics"]["funding"] += cost

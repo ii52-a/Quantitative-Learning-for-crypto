@@ -24,9 +24,13 @@ class SearchStore:
         self.path = root / "search" / f"{name}.sqlite3"
 
     @staticmethod
-    def studies(root, *, activity=False):
+    def studies(root, *, activity=False, immutable=False):
         for path in sorted((root / "search").glob("*.sqlite3")):
-            with closing(sqlite3.connect(path)) as db:
+            with closing(
+                sqlite3.connect(path.resolve().as_uri() + "?immutable=1", uri=True)
+                if immutable
+                else sqlite3.connect(path)
+            ) as db:
                 if not SearchStore.ready(db):
                     continue
                 row = db.execute(
