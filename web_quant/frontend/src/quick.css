@@ -447,3 +447,22 @@
 .quick-table tr[data-selected="true"] b {
   color: var(--accent);
 }
+
+.saved-library { display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.saved-library .panel { padding:18px; min-width:0; overflow-wrap:anywhere; }
+.saved-library h2 { font-size:17px; margin:0 0 10px; }
+.saved-library p,.saved-library summary { font-size:14px; line-height:1.6; }
+.saved-library summary { cursor:pointer; padding:7px 0; }
+.saved-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:9px; margin:14px 0; }
+.saved-list button { display:grid; justify-items:start; text-align:left; gap:6px; white-space:normal; padding:15px; height:auto; font-size:13px; }
+.saved-list button[aria-pressed=true] { border-color:var(--accent); }
+.saved-list strong,.saved-detail [role=status] { color:var(--accent); }
+.saved-detail { padding-top:18px; border-top:1px solid var(--line); }
+.saved-detail pre { max-height:300px; overflow:auto; white-space:pre-wrap; }
+.saved-library .quick-line,.saved-library .quick-actions,.save-candidate,.unlock { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-block:8px; }
+.save-candidate { flex-basis:100%; }
+.save-candidate label,.unlock label { display:flex; align-items:center; gap:6px; font-size:13px; max-width:100%; }
+.save-candidate input { width:160px; }
+.unlock input[type=number] { width:82px; }
+.unlock input[type=checkbox] { width:16px; accent-color:var(--accent); }
+.saved-library [role=alert] { color:var(--red); }

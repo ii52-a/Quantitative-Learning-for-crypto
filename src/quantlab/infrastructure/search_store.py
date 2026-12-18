@@ -28,15 +28,15 @@ class SearchStore:
 
     @staticmethod
     def studies(root, *, activity=False, immutable=False):
-        for path in sorted((root / "search").glob("*.sqlite3")):
-            if activity and not immutable:
-                # Only accelerate catalog reads. Exposure and migration checks always read disk.
-                key = _generation(path)
-                result = _catalog_summary(path, key) if key else _summary(path, True, False)
-            else:
-                result = _summary(path, activity, immutable)
+        directory = root / "search"
+        paths = sorted(directory.glob("*.sqlite3"))
+        if activity and not immutable:
+            yield from _catalog(directory, paths)
+            return
+        for path in paths:
+            result = _summary(path, activity, immutable)
             if result:
-                yield {**result, "market": dict(result["market"])}
+                yield result
 
     @contextmanager
     def writer(self):
@@ -333,3 +333,40 @@ def _summary(path, activity, immutable):
                 completed=row[2],
                 finalized=bool(row[1]),
             )
+
+
+def _catalog(directory, paths):
+    """Disposable display index. Never consulted for exposure, replay or execution."""
+    from quantlab.data.catalog import atomic
+
+    path = directory / ".catalog-v1"
+    cached = {}
+    if path.is_file():
+        try:
+            checksum, body = path.read_bytes().split(b"\n", 1)
+            if sha256(body).hexdigest().encode() == checksum:
+                cached = json.loads(body)
+        except (OSError, ValueError):
+            pass
+    updated = {}
+    for study in paths:
+        try:
+            stamp = _generation(study)
+            if not stamp:
+                result = _summary(study, True, False)
+            else:
+                key = list(stamp)
+                entry = cached.get(study.name)
+                result = entry[1] if entry and entry[0] == key else _catalog_summary(study, stamp)
+                if result:
+                    updated[study.name] = [key, result]
+        except FileNotFoundError:
+            continue
+        if result:
+            yield {**result, "market": dict(result["market"])}
+    if updated != cached:
+        body = encode(updated).encode()
+        try:
+            atomic(path, sha256(body).hexdigest().encode() + b"\n" + body)
+        except OSError:
+            pass  # A read-only workspace can still display the authoritative records.

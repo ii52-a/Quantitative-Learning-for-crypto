@@ -193,7 +193,7 @@ try {
   await expect(page.locator(".rule-summary").first()).toContainText("并且");
   await button("移除").last().click();
   await button("取消分组").first().click();
-  await button("保存策略版本").click();
+  await button("保存本机草稿").click();
   await page.locator(".section-tabs").getByText("我的版本").click();
   await button("打开副本").click();
   await expect(page.getByLabel("假设")).toHaveValue(/RSI/);

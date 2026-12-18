@@ -315,6 +315,10 @@ def same_plan(meta, key):
 
 def preflight(root, plan):
     """Check the immutable plan, lock and cumulative budget before queuing."""
+    if plan.parent_version:
+        from .versions import check_parent
+
+        check_parent(root, plan)
     store = SearchStore(root, plan.study_id)
     with store.writer():
         state = store.read(ranked=True, limit=0)
@@ -344,6 +348,10 @@ def run(
 ):
     if not 1 <= workers <= 32 or (plan.method in ("tpe", "anneal", "auto") and workers != 1):
         raise ValueError("Choose 1..32 workers, or 1 for TPE, annealing or auto")
+    if plan.parent_version:
+        from .versions import check_parent
+
+        check_parent(root, plan)
     store = SearchStore(root, plan.study_id)
     key_id = identity(plan)
     run = Run(

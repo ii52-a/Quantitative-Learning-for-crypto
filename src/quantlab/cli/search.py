@@ -340,3 +340,67 @@ def desk(config: Path | None = None, json_output: Compact = False):
     else:
         request = Desk.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
         emit(compile_plan(workspace(), request), json_output)
+
+
+@search.command("save")
+def save_version(
+    study: Study,
+    trial_id: Annotated[str, typer.Option()],
+    name: Annotated[str, typer.Option()],
+    request_key: Annotated[str, typer.Option()],
+    note: str = "",
+    json_output: Compact = False,
+):
+    """Freeze one candidate by trial ID. Retry with the same request key."""
+    from quantlab.application.versions import Save, save
+
+    emit(
+        save(
+            workspace(),
+            Save(study_id=study, trial_id=trial_id, name=name, note=note, request_key=request_key),
+            "cli",
+        ),
+        json_output,
+    )
+
+
+@search.command("versions")
+def list_versions(
+    limit: int = typer.Option(25, min=1, max=100),
+    offset: int = typer.Option(0, min=0),
+    json_output: Compact = False,
+):
+    from quantlab.infrastructure.versions import Versions
+
+    emit(Versions(workspace()).listing(limit, offset), json_output)
+
+
+@search.command("version")
+def read_version(identifier: str, json_output: Compact = False):
+    from quantlab.infrastructure.versions import Versions
+
+    emit(Versions(workspace()).get(identifier), json_output)
+
+
+@search.command("reproduce")
+def reproduce(identifier: str, force: bool = False, json_output: Compact = False):
+    """Replay the pinned development folds or reuse the saved result."""
+    from quantlab.application.versions import backtest
+
+    emit(backtest(workspace(), identifier, force), json_output)
+
+
+@search.command("tune")
+def tune_version(identifier: str, config: Path, json_output: Compact = False):
+    """Produce a child search plan. Only the requested axes are unlocked."""
+    from quantlab.application.versions import Tune, tune
+
+    request = Tune.model_validate(yaml.safe_load(config.read_text(encoding="utf8")))
+    emit(tune(workspace(), identifier, request)["plan"], json_output)
+
+
+@search.command("version-report")
+def version_report(identifier: str, json_output: Compact = False):
+    from quantlab.application.versions import archive
+
+    emit(archive(workspace(), identifier, "cli"), json_output)

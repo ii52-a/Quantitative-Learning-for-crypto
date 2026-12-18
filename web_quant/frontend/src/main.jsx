@@ -1,3 +1,4 @@
+import {SavedStrategies} from "./SavedStrategies";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, RefreshCw, X } from "lucide-react";
@@ -97,7 +98,7 @@ function App() {
       const updated = [{ at: Date.now(), config }, ...versionsLocal];
       localStorage.setItem("ql.versions", JSON.stringify(updated));
       setVersionsLocal(updated);
-      success("策略版本已保存到此浏览器");
+      success("配置草稿已保存到此浏览器");
     } catch (e) {
       notify(e);
     }
@@ -165,7 +166,7 @@ function App() {
           <MarketCenter state={markets} start={start} backtest={prepareBacktest} />
         )}
         {view === "strategies" && <StrategyCenter start={start} />}
-        {view === "saved" && <Versions versions={versionsLocal} open={openConfig} go={setView} />}
+        {view === "saved" && <><SavedStrategies initial={intent?.version} versions={versionsLocal} open={openConfig} go={setView}/><Versions versions={versionsLocal} open={openConfig} go={setView} /></>}
         {researchViews.includes(view) && (
           <Research
             mode={view}

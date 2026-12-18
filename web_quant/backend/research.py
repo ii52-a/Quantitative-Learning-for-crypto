@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from quantlab.application import versions
 from quantlab.domain.experiments import Experiment, StudyId
 from quantlab.domain.market import DatasetName, Version
 from quantlab.domain.robustness import ExternalMarket, Review
@@ -12,6 +13,7 @@ from quantlab.domain.workbench import Desk
 from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.settings import workspace
 from quantlab.infrastructure.store import TrialStore
+from quantlab.infrastructure.versions import Versions
 
 router = APIRouter(prefix="/api/research")
 
@@ -356,3 +358,47 @@ def desk_plan(payload: Desk):
     from quantlab.application.workbench import compile_plan
 
     return compile_plan(workspace(), payload)
+
+
+@router.get("/versions")
+def saved_versions(limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
+    return Versions(workspace()).listing(limit, offset)
+
+
+@router.post("/versions")
+def save_version(payload: versions.Save):
+    return versions.save(workspace(), payload, "web")
+
+
+@router.get("/versions/{identifier}")
+def version_detail(identifier: str):
+    return Versions(workspace()).get(identifier)
+
+
+@router.post("/versions/{identifier}/backtest")
+def version_test(identifier: str, force: bool = False):
+    return versions.backtest(workspace(), identifier, force)
+
+
+@router.post("/versions/{identifier}/tune")
+def version_tune(identifier: str, payload: versions.Tune):
+    return versions.tune(workspace(), identifier, payload)
+
+
+@router.post("/versions/{identifier}/archive")
+def version_archive(identifier: str):
+    return versions.archive(workspace(), identifier, "web")
+
+
+@router.post("/drafts")
+def import_draft(payload: SearchPlan, source: str = Query(min_length=1, max_length=150)):
+    from quantlab.application.library import resolve_plan
+
+    plan = resolve_plan(workspace(), payload)
+    plan.candidates()
+    return Versions(workspace()).import_draft(plan.model_dump(mode="json"), source)
+
+
+@router.get("/drafts")
+def workspace_drafts():
+    return Versions(workspace()).drafts()

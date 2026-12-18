@@ -1,3 +1,4 @@
+import {SaveCandidate} from "./SavedStrategies";
 import React, { useEffect, useState } from "react";
 import { ArrowUpRight, FileText, ChevronRight } from "lucide-react";
 import { active, api, numberText as num, statusNames, timeText } from "./api";
@@ -75,6 +76,8 @@ function QuickResult({ report, go }) {
         <Heatmap report={report} />
       )}
       <div className="quick-actions">
+        {row&&<SaveCandidate key={row.trial_id} row={row} go={go}/>}
+        <button onClick={() => go("saved")}>我的版本</button>
         <button onClick={() => go("research", { study: plan.study_id })}>
           查看详情与回放
           <ChevronRight size={14} />

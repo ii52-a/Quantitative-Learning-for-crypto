@@ -101,7 +101,9 @@ try {
   await page.getByText("用其他标准重排 · 不重新回测").click();
   await label("重排标准").selectOption("sharpe");
   await button("比较前十名").click();
-  await expect(page.locator(".score-details").last()).toContainText("样本标准差");
+  await expect(page.locator(".score-details").last()).toContainText(
+    "样本标准差",
+  );
   await page.locator(".quick-table tbody tr").nth(1).click();
   await expect(page.locator(".quick-output .outcome")).toHaveCount(1);
   await label("曲线样本").selectOption("train");
@@ -128,10 +130,56 @@ try {
   await label("净收益率 %下限").fill("9999");
   await expect(page.locator(".quick-form")).toContainText("2 × 最大回撤");
   await button("开始调参").click();
-  await expect(page.locator(".near-results")).toContainText("无合格组合", {timeout:30000});
+  await expect(page.locator(".near-results")).toContainText("无合格组合", {
+    timeout: 30000,
+  });
   await expect(page.locator(".near-results")).toContainText("9999");
   await expect(page.locator(".quick-table")).toHaveCount(0);
   await expect(page.locator(".near-results button")).toHaveCount(3);
+  await page.locator(".near-results button").nth(2).click();
+  await button("保存策略").click();
+  await label("策略名称").fill("第三组 · 风控");
+  await button("确认保存").click();
+  await expect(page.locator(".saved-detail")).toContainText("第三组 · 风控");
+  const fresh = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await fresh.goto(url + "/#saved");
+  await expect(fresh.locator(".saved-list button").first()).toContainText(
+    "第三组 · 风控",
+  );
+  await fresh.locator(".saved-list button").first().click();
+  await expect(fresh.locator(".saved-detail")).toContainText("未测试");
+  expect(
+    await fresh.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await fresh.close();
+  await page.reload();
+  await page.locator(".saved-list button").first().click();
+  await button("强制复算").click();
+  await expect(page.locator(".saved-detail")).toContainText("复算一致", {
+    timeout: 30000,
+  });
+  await page.getByText("继续调参", { exact: true }).click();
+  await label("解锁止损").check();
+  await label("微调止损最小").fill("1");
+  await label("微调止损最大").fill("5");
+  await label("微调止损步长").fill("0.2");
+  await button("预览微调").click();
+  await expect(button("开始微调 · 21 组")).toBeVisible();
+  await button("开始微调 · 21 组").click();
+  await expect(page.locator(".quick-output")).toContainText("已算 21 组", {
+    timeout: 90000,
+  });
+  await button("保存策略").click();
+  await label("策略名称").fill("止损微调");
+  await button("确认保存").click();
+  await expect(page.locator(".saved-detail")).toContainText("止损微调 · v2");
+  await expect(page.locator(".saved-detail")).toContainText("父版本");
+  await button("导出版本报告").click();
+  await expect(
+    page.frameLocator("iframe").getByText("策略版本 2"),
+  ).toBeVisible();
   expect(failures).toEqual([]);
   console.log("Workbench smoke passed.");
 } catch (e) {

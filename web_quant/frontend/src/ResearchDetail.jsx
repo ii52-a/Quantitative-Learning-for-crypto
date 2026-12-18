@@ -1,3 +1,4 @@
+import { SaveCandidate } from "./SavedStrategies";
 import { SideStats, modes } from "./Direction";
 import { Breakdown } from "./Scoring";
 import { Outcome, Validation, describeParams, methodName } from "./Results";
@@ -566,6 +567,7 @@ export function SearchDetail({
                   {r.folds.map((f,j) => (
                     <div className="rule-line" key={j}>验证 {j+1}<SideStats data={f.validation.isolated} /></div>
                   ))}
+                  <SaveCandidate row={r} go={go}/>
                   <details>
                     <summary>原始记录</summary>
                     <code>{r.trial_id}</code>

@@ -43,5 +43,6 @@ jobs:
           npm ci
           npm run build
           npx playwright install --with-deps chromium
+          node workbench-check.mjs
           node simulation-check.mjs
           node research-check.mjs

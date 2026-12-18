@@ -11,10 +11,11 @@ from quantlab.infrastructure.records import ReportStore, trial_entries
 from quantlab.infrastructure.search_store import SearchStore
 from quantlab.infrastructure.store import TrialStore
 from quantlab.infrastructure.transfer import inspect_db
+from quantlab.infrastructure.versions import Versions
 
 
 @pytest.mark.parametrize("version", [0, 1, 99])
-@pytest.mark.parametrize("kind", ["experiment", "search", "report", "fill"])
+@pytest.mark.parametrize("kind", ["experiment", "search", "report", "fill", "strategy"])
 def test_reject_foreign_research_journal(tmp_path, version, kind):
     search = SearchStore(tmp_path, "demo")
     reports = ReportStore(tmp_path)
@@ -22,6 +23,7 @@ def test_reject_foreign_research_journal(tmp_path, version, kind):
         "experiment": tmp_path / "experiments.sqlite3",
         "search": search.path,
         "report": reports.path,
+        "strategy": Versions(tmp_path).path,
         "fill": tmp_path / "fills.sqlite3",
     }[kind]
     path.parent.mkdir(exist_ok=True)
@@ -33,7 +35,9 @@ def test_reject_foreign_research_journal(tmp_path, version, kind):
     with pytest.raises(ValueError, match=f"Unsupported {kind}"):
         inspect_db(path)
     with pytest.raises(ValueError, match=f"Unsupported {kind}"):
-        if kind == "search":
+        if kind == "strategy":
+            Versions(tmp_path).listing(10, 0)
+        elif kind == "search":
             search.read()
         elif kind == "fill":
             list(history(tmp_path))
@@ -42,7 +46,9 @@ def test_reject_foreign_research_journal(tmp_path, version, kind):
         else:
             list(trial_entries(tmp_path))
     with pytest.raises(ValueError, match=f"Unsupported {kind}"):
-        if kind == "search":
+        if kind == "strategy":
+            Versions(tmp_path).import_draft({}, "test")
+        elif kind == "search":
             with search.writer():
                 pytest.fail("writer opened a foreign journal")
         elif kind == "fill":

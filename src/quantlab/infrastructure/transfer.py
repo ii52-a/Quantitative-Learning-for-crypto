@@ -22,6 +22,7 @@ RECEIPT = ".quantlab-import.json"
 ACTIVE = {"running", "pausing", "cancelling", "queued", "starting"}
 DATABASES = (".sqlite3", ".sqlite", ".db")
 MARKERS = {
+    "strategies.sqlite3",
     "market",
     "simulations",
     "search",
@@ -63,6 +64,8 @@ def inventory(root):
             dirs.clear()
             continue
         for name in sorted(names):
+            if parts == ("search",) and name == ".catalog-v1":
+                continue
             if name.endswith((".lock", "-shm")):
                 continue
             path = base / name
@@ -141,6 +144,15 @@ def snapshots(source):
 
 def dependencies(root, rows):
     refs = {(m["dataset"], m.get("version", m.get("dataset_version"))) for _, _, m, _, _ in rows}
+    saved = root / "strategies.sqlite3"
+    if saved.is_file():
+        with closing(sqlite3.connect(saved.as_uri() + "?immutable=1", uri=True)) as db:
+            if ready(db, "strategy"):
+                refs.update(
+                    db.execute(
+                        "SELECT json_extract(body,'$.market.dataset'),json_extract(body,'$.market.version') FROM versions"
+                    )
+                )
     db_path = root / "mapping.sqlite3"
     if db_path.is_file():
         with closing(sqlite3.connect(db_path.as_uri() + "?immutable=1", uri=True)) as db:
@@ -216,6 +228,7 @@ def inspect_db(path, normalize=False):
             raise ValueError(f"Corrupt database {path}")
         kind = {
             "reports.sqlite3": "report",
+            "strategies.sqlite3": "strategy",
             "experiments.sqlite3": "experiment",
             "fills.sqlite3": "fill",
         }.get(path.name)

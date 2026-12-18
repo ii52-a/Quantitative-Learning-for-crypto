@@ -608,3 +608,54 @@ def test_shared_workbench(web, tmp_path):
     assert comparison == cli("search", "rerank", "--study", "pairdesk", "--scoring", str(path))
     assert comparison["read_only"] and len(comparison["closest"]) == 2
     assert web.get(url + "/pairdesk").json() == result
+
+
+def test_workspace_versions_across_clients(web, tmp_path):
+    url = "/api/research/versions"
+    plan = web.post(
+        "/api/research/desk",
+        json=dict(
+            study_id="persist",
+            market=dict(dataset="demo"),
+            train=120,
+            validation=120,
+            axes=dict(stop=[1, 2, 3]),
+            budget=3,
+            min_trades=0,
+        ),
+    ).json()["plan"]
+    drafts = "/api/research/drafts"
+    for created in [True, False]:
+        assert web.post(drafts + "?source=browser", json=plan).json()["created"] is created
+    assert web.get(drafts).json()[0]["source"] == "browser"
+    result = complete(web, web.post("/api/research/searches", json=plan))
+    trial = result["ranking"][2]["trial_id"]
+    payload = dict(study_id="persist", trial_id=trial, name="MACD", request_key="retry")
+    saved = web.post(url, json=payload).json()
+    key = saved["id"]
+    assert (
+        cli(
+            "search",
+            "save",
+            "--study",
+            "persist",
+            "--trial-id",
+            trial,
+            "--name",
+            "MACD",
+            "--request-key",
+            "retry",
+        )
+        == saved
+    )
+    assert cli("search", "versions") == web.get(url).json()
+    assert cli("search", "version", key) == web.get(url + "/" + key).json()
+    assert cli("search", "reproduce", key, "--force")["folds"] == saved["selected"]["folds"]
+    config = tmp_path / "tune.json"
+    body = dict(study_id="fresh", ranges=dict(stop=dict(start=1, stop=5, step=0.2)))
+    config.write_text(json.dumps(body))
+    assert (
+        cli("search", "tune", key, str(config))
+        == web.post(url + "/" + key + "/tune", json=body).json()["plan"]
+    )
+    assert cli("search", "version-report", key) == web.post(url + "/" + key + "/archive").json()

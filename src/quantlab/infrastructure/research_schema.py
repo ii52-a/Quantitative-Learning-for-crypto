@@ -1,6 +1,7 @@
 """Research journals are created atomically and never upgraded in place."""
 
 SCHEMAS = {
+    "strategy": (1, {"versions", "executions", "drafts", "simulations"}),
     "fill": (
         2,
         {

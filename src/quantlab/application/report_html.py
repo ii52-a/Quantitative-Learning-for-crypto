@@ -286,6 +286,31 @@ def render(document):
         )
         caption += " · " + ("测试段已封存" if data.get("final") else "测试段未启用")
         body = search_summary(data)
+        if version := data.get("saved_version"):
+            start, end = [
+                datetime.fromtimestamp(market[k] / 1000, UTC).isoformat()
+                for k in ("start", "test_start")
+            ]
+            body += (
+                f"<h2>策略版本 {safe(version['revision'])}</h2><p>{safe(version['id'])} · {safe(version['note'])}</p>"
+                f"<p>学习区间 {start} 至 {end}（不含结束）</p>"
+                f"<p>方向 {safe(version['rules']['direction'])} · 保护 {safe(version['rules'].get('protection') or '未设置')}</p>"
+                "<p>学习区间结果仅供样本内比较，不能作为独立测试证据。</p>"
+            )
+            body += "<h2>测试期模拟</h2>"
+            if not version["tests"]:
+                body += "<p>× 未测试</p>"
+            for test in version["tests"]:
+                dates = [
+                    datetime.fromtimestamp(test[k] / 1000, UTC).isoformat()
+                    for k in ("start", "end")
+                ]
+                status = {"completed": "已完成", "failed": "失败", "cancelled": "已取消"}[
+                    test["status"]
+                ]
+                result = number(test["return_pct"], "%") if test["return_pct"] is not None else "—"
+                overlap = " · 区间重叠" if test["overlap"] else ""
+                body += f"<p>{dates[0]} 至 {dates[1]} · {status} · {result}{overlap}</p>"
     else:
         summary = data["summary"] if kind == "trial" else data["test"]
         body = metrics(summary)

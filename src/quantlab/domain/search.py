@@ -373,6 +373,9 @@ class Relation(Model):
 
 
 class SearchPlan(Model):
+    parent_version: str | None = Field(
+        None, pattern="^[a-f0-9]{32}$", exclude_if=lambda x: x is None
+    )
     relations: tuple[Relation, ...] = Field((), max_length=32, exclude_if=lambda v: not v)
     schema_version: Literal["quantlab.search.v1"] = "quantlab.search.v1"
     study_id: StudyId

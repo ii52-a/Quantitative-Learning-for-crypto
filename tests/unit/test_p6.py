@@ -349,9 +349,15 @@ def test_catalog_refresh_and_rollback(tmp_path, monkeypatch):
     seed(tmp_path, 2)
     first = records(tmp_path, limit=1)
     assert first["total"] == 2
+    index = tmp_path / "search" / ".catalog-v1"
+    assert index.is_file()
+    search_store._catalog_summary.cache_clear()
     with monkeypatch.context() as m:
         m.setattr(search_store, "_summary", Mock(side_effect=AssertionError("unexpected db read")))
         assert records(tmp_path, limit=1, offset=1)["items"] != first["items"]
+    index.write_bytes(b"truncated")
+    assert records(tmp_path, limit=1) == first
+    assert index.read_bytes() != b"truncated"
     with closing(sqlite3.connect(store.path)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("UPDATE study SET final='{}'")

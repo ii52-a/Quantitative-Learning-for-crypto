@@ -237,13 +237,13 @@ export function Versions({ versions, open, go }) {
   return (
     <section className="panel">
       <div className="panel-heading">
-        <h2>策略版本 · {versions.length}</h2>
+        <h2>本机配置草稿 · {versions.length}</h2>
         <span>保存在此浏览器，打开时创建新草稿</span>
       </div>
       {!versions.length && (
         <div className="blank">
           <BookOpen size={28} />
-          在规则编辑器中保存第一份策略版本。<button onClick={() => go("editor")}>打开编辑器</button>
+          在规则编辑器中保存第一份草稿。<button onClick={() => go("editor")}>打开编辑器</button>
         </div>
       )}
       {versions.map(({ config, at }, i) => (

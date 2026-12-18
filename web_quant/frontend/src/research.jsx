@@ -483,7 +483,7 @@ export function Research({ jobs, notify, onSubmit, mode, go, intent, marketsStat
                       disabled={!parsed || Object.values(badAxes).some(Boolean)}
                       onClick={() => saveVersion(parsed)}
                     >
-                      保存策略版本
+                      保存本机草稿
                     </button>
                   )}
                 </div>
