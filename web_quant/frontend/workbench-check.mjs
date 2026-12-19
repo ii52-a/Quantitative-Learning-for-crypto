@@ -60,12 +60,62 @@ try {
   await page.goto(url);
   await page.setViewportSize({width:1280,height:720});
   await expect(button("创建示例并开始回测")).toBeInViewport();
-  if (process.env.CHECK_FIRST_RUN) {
+  if (process.env.CHECK_AGENT) {
+    const agent = spawn(python, ["-c", `
+import time
+from quantlab.data.preview import create_preview
+from quantlab.application.plans import generate
+from quantlab.application.search import run
+from quantlab.infrastructure.settings import workspace
+root=workspace()
+create_preview(root)
+plan=generate("agent-f07","web-demo",None,"1m",[],["ema"],range(6,12),"grid",24,42)
+run(root,plan,actor="agent",on_result=lambda row: time.sleep(0.35))
+`],{cwd,env,stdio:["ignore","ignore","inherit"]});
+    const finished=once(agent,"exit");
+    try {
+      const monitor=page.locator(".agent-monitor");
+      await expect(monitor).toContainText("运行中",{timeout:60000});
+      await monitor.click();
+      await expect(page.locator(".run-title")).toContainText("agent-f07");
+      await expect(page.locator(".run-event.checkpoint").first()).toBeVisible({timeout:60000});
+      await button("参数散点").click();
+      await expect(page.locator(".run-plot circle").first()).toBeVisible();
+      if(process.env.QUANTLAB_SCREENSHOTS) {
+        await expect(page.locator(".run-plot circle").nth(10)).toBeVisible({timeout:60000});
+        await page.setViewportSize({width:1500,height:900});
+        await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"f07-agent.png")});
+      }
+      expect((await finished)[0]).toBe(0);
+      expect(failures).toEqual([]);
+      console.log("Agent visualization passed.");
+    } finally {
+      if(agent.exitCode===null) agent.kill();
+    }
+  } else if (process.env.CHECK_FIRST_RUN) {
+    await expect(page.locator(".qt-metrics strong")).toHaveCount(6);
+    await expect(button("导出报告")).toBeDisabled();
+    await expect(button("取消")).toBeDisabled();
+    if(process.env.QUANTLAB_SCREENSHOTS) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"f07-home.png")});
+    }
+    await button("Agent 可视化").click();
+    await expect(label("全部执行者")).toHaveValue("agent");
+    await page.goto(url+"/#home");
     const equity = page.getByRole("img",{name:"净权益"});
     await button("创建示例并开始回测").click();
     await expect(equity).toBeVisible({timeout:90000});
-    await page.getByText("查看行情、信号与成交明细").click();
+    await expect(page.locator(".qt-metrics strong").first()).toContainText("%");
+    if(process.env.QUANTLAB_SCREENSHOTS) await page.screenshot({path:join(process.env.QUANTLAB_SCREENSHOTS,"f07-report.png")});
+    const exported = page.waitForEvent("download",{timeout:30000});
+    await button("导出报告").click();
+    expect((await exported).suggestedFilename()).toMatch(/html$/);
+    await button("交易记录").click();
     await expect(page.getByText(/当前页成交/)).toBeVisible({timeout:30000});
+    await button("日志").click();
+    await expect(page.locator(".qt-log")).toContainText("已评估");
+    await button("回测报告").click();
     await label("快线").fill("11");
     const trial = await page.locator(".desk-analysis[data-trial]").getAttribute("data-trial");
     await button("开始回测").click();

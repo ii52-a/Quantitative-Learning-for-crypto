@@ -108,7 +108,7 @@ export function ScoreSettings({ s, update, data, field }) {
       <div className="quick-pair">
         {field("minimum", "每折最少交易", 0, 1000000)}
         {field("risk_dd", "每段最大回撤 %", 0.01, 100, "any")}
-        {field("leverage", "杠杆倍数", 1, 125)}
+
         {field("leverage_cap", "杠杆上限", 1, 125)}
       </div>
       {s.objective === "custom" && (

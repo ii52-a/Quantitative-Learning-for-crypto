@@ -70,12 +70,12 @@ function Plot({ title, data, field, cursor }) {
   );
 }
 
-export function Replay({ paths, folds = 0 }) {
+export function Replay({ paths, folds = 0, initialFold = 0 }) {
   const [data, setData] = useState([]);
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
   const [segment, setSegment] = useState("validation");
-  const [fold, setFold] = useState(0);
+  const [fold, setFold] = useState(initialFold);
   const [page, setPage] = useState(0);
   const base = paths.join(",");
   useEffect(() => {

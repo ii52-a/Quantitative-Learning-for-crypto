@@ -104,8 +104,8 @@ export function AgentMonitor({ go }) {
       title={error || run?.study_id || "查看智能体执行进度与图表"}
       onClick={() => go("runs", run ? { id: run.run_id } : { actor: "agent" })}
     >
-      <Radio size={15} /> Agent{" "}
-      {error ? "重连中" : run ? (run.stale ? "心跳超时" : "运行中") : "控制台"}
+      <Radio size={15} /> Agent 可视化{" "}
+      {error ? "重连中" : run ? (run.stale ? "心跳超时" : "运行中") : ""}
       {run && !error && (
         <b>
           {data.total > 1

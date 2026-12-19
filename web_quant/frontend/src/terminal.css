@@ -1,0 +1,346 @@
+/* P9F07 · desktop workstation */
+.studio:has(.quick-desk) {
+  --panel: #1e232d;
+  --raised: #282e39;
+  --line: #343b48;
+  --accent: #f6be16;
+  --muted: #a5afc0;
+  background: #0b0e12;
+}
+.studio .topbar .agent-monitor {
+  color: #ffcf43;
+  border-color: #78622b;
+  background: #2c281e;
+}
+.studio:has(.quick-desk) .wordmark {
+  color: var(--accent);
+}
+.quick-desk {
+  max-width: none;
+  gap: 12px;
+}
+.quick-desk [hidden] {
+  display: none !important;
+}
+.quick-desk :is(input, select) {
+  background: #191e27;
+  border-color: #383f4b;
+}
+.quick-form,
+.qt-body,
+.qt-metrics {
+  border-radius: 7px;
+  background: var(--panel);
+}
+.quick-form {
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quick-form fieldset {
+  gap: 9px;
+  align-content: start;
+  scrollbar-width: thin;
+}
+.quick-form fieldset > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-size: 15px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 3px 0;
+}
+.quick-form fieldset > h3 svg {
+  color: #94b4c9;
+}
+.quick-form .quick-pair {
+  align-items: center;
+}
+.quick-form .qt-count button {
+  justify-self: start;
+}
+.qt-actions {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 0.8fr 1.15fr;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.qt-actions button,
+.qt-actions .primary {
+  padding: 5px 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  min-height: 40px;
+  gap: 4px;
+}
+.qt-actions button:not(.primary),
+.qt-tabs button {
+  background: #292f3b;
+}
+.quick-form .quick-switch button {
+  padding: 6px;
+  font-size: 14px;
+}
+.quick-form .qt-source {
+  font-size: 12px;
+}
+.quick-main {
+  gap: 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.qt-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 12px;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.qt-metrics div {
+  border: 1px solid #303541;
+  border-radius: 6px;
+  padding: 13px 10px;
+  display: grid;
+  gap: 9px;
+}
+.qt-metrics span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.qt-metrics strong {
+  font-size: clamp(14px, 1.3vw, 21px);
+  overflow-wrap: anywhere;
+}
+.qt-tabs {
+  display: flex;
+  gap: 4px;
+}
+.qt-tabs button {
+  padding: 10px 19px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 0;
+  border-radius: 5px 5px 0 0;
+}
+.qt-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--panel);
+  box-shadow: inset 0 2px var(--accent);
+}
+.qt-body {
+  border-top-left-radius: 0;
+  min-width: 0;
+  padding: 15px;
+  scrollbar-width: thin;
+}
+.qt-body .quick-output,
+.qt-body .quick-recent {
+  padding: 0;
+}
+.qt-empty {
+  text-align: center;
+  padding: clamp(55px, 18vh, 230px) 8px;
+  color: var(--muted);
+}
+.qt-empty h2 {
+  font-size: 18px;
+  color: #e3e8f2;
+}
+.qt-log {
+  font: 13px/1.65 monospace;
+  overflow-wrap: anywhere;
+}
+.qt-log p {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+@media (min-width: 901px) {
+  .studio main .page:has(.quick-desk) {
+    padding: 12px;
+    margin: 0;
+    max-width: none;
+  }
+  .quick-desk {
+    grid-template-columns: clamp(390px, 33vw, 510px) minmax(0, 1fr);
+    height: calc(100dvh - 78px);
+    min-height: 510px;
+    align-items: stretch;
+  }
+  .quick-form {
+    grid-area: 1/1;
+    min-height: 0;
+  }
+  .quick-form fieldset {
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+    padding: 2px 6px 3px 1px;
+  }
+  .quick-main {
+    grid-area: 1/2;
+    min-height: 0;
+  }
+  .qt-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .quick-form .quick-pair > label,
+  .qt-count > label,
+  .qt-single .desk-axis {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    font-size: 14px;
+    gap: 7px;
+  }
+  .quick-form .qt-single > .quick-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 12px;
+  }
+  .qt-single .desk-axis .quick-line {
+    min-width: 66px;
+  }
+  .quick-form .quick-pair > label input,
+  .quick-form .quick-pair > label select,
+  .quick-form .qt-single .desk-axis input {
+    height: 34px;
+  }
+  .quick-form .quick-pair {
+    gap: 10px;
+  }
+  .quick-form .desk-axes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qt-tune .desk-axis .quick-line {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .qt-tune .desk-axis .quick-values {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .qt-tune .desk-axis input {
+    padding: 3px;
+  }
+  .quick-form .qt-count label {
+    grid-column: 1;
+  }
+  .quick-form .qt-count button {
+    justify-self: end;
+  }
+  .quick-form .quick-pair > label {
+    overflow-wrap: anywhere;
+  }
+  .quick-form .qt-tune .quick-pair > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .qt-metrics {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    padding: 7px;
+  }
+  .qt-metrics div {
+    padding: 8px;
+  }
+  .qt-tabs button {
+    padding: 9px 5px;
+    flex: 1;
+    font-size: 13px;
+  }
+  .qt-actions {
+    order: -1;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 0;
+    border: 0;
+  }
+  .qt-body {
+    padding: 10px;
+  }
+  .quick-main {
+    margin-top: 8px;
+  }
+}
+.quick-form fieldset > details {
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+}
+@media (min-width: 901px) and (max-height: 810px) {
+  .quick-form fieldset {
+    gap: 6px;
+  }
+  .quick-form fieldset > h3 {
+    margin: 0;
+    padding-top: 7px;
+    font-size: 14px;
+  }
+  .quick-form .quick-pair > label input,
+  .quick-form .quick-pair > label select,
+  .quick-form .qt-single .desk-axis input {
+    height: 30px;
+    padding-block: 3px;
+  }
+  .quick-form .quick-switch button {
+    font-size: 13px;
+    padding: 3px;
+    min-height: 25px;
+  }
+  .quick-form .qt-single > .quick-values {
+    gap: 6px 10px;
+  }
+}
+@media (min-width: 901px) {
+  .quick-output .outcome {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 8px 0;
+  }
+  .quick-output .outcome dl {
+    display: flex;
+    padding: 0;
+    background: transparent;
+    margin: 0;
+  }
+  .quick-output .outcome dl > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .quick-output .outcome dl > div:not(:first-child) {
+    display: none;
+  }
+  .quick-output .outcome dd {
+    margin: 0;
+    font-size: 18px;
+  }
+  .quick-output .outcome-meta {
+    gap: 4px 10px;
+  }
+  .quick-output .side-info {
+    width: 100%;
+    border: 0;
+  }
+  .quick-output details,
+  .quick-output .desk-analysis {
+    padding-top: 4px;
+    margin: 4px 0;
+  }
+  .quick-output summary {
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .quick-output .result-caption {
+    margin: 5px 0;
+  }
+  .quick-form .qt-tune .desk-axis .quick-values input {
+    font-size: 13px;
+  }
+}

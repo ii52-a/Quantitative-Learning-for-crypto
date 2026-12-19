@@ -28,6 +28,7 @@ import "./runs.css";
 import "./mapping.css";
 import "./fills.css";
 import "./quick.css";
+import "./terminal.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";

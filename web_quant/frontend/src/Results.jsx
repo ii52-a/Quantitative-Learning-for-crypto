@@ -122,8 +122,9 @@ export function Outcome({ data }) {
   );
 }
 
-export function Validation({ row }) {
-  const [part, change] = useState(0);
+export function Validation({ row, part: selected, onPart }) {
+  const [localPart, change] = useState(0);
+  const part = selected ?? localPart;
   const fold = row.folds[part] || row.folds[0];
   return (
     <>
@@ -133,7 +134,7 @@ export function Validation({ row }) {
           <select
             aria-label="验证段"
             value={part}
-            onChange={(e) => change(Number(e.target.value))}
+            onChange={(e) => (onPart || change)(+e.target.value)}
           >
             {row.folds.map((f, i) => (
               <option key={i} value={i}>

@@ -1,5 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { ArrowUpRight, Play } from "lucide-react";
+import {
+  ArrowUpRight,
+  Play,
+  ShieldCheck,
+  Settings2,
+  SlidersHorizontal,
+  Download,
+  Square,
+} from "lucide-react";
 import { ContractSettings, contract } from "./ContractSettings";
 import { modes } from "./Direction";
 import { ScoreSettings, scoreRequest } from "./Scoring";
@@ -28,8 +36,23 @@ function Axis({ spec, name, tuning, value, edit, atr }) {
         <span>
           {label} <small>{unit}</small>
         </span>
-        {tuning && <input type="checkbox" aria-label={"优化"+label}
-          checked={value.mode!=="fixed"} onChange={e=>change("mode",e.target.checked?(spec.values.length>1?"list":"range"):"fixed")}/>}
+        {tuning && (
+          <input
+            type="checkbox"
+            aria-label={"优化" + label}
+            checked={value.mode !== "fixed"}
+            onChange={(e) =>
+              change(
+                "mode",
+                e.target.checked
+                  ? spec.values.length > 1
+                    ? "list"
+                    : "range"
+                  : "fixed",
+              )
+            }
+          />
+        )}
         {tuning && (
           <select
             aria-label={label + "输入方式"}
@@ -117,7 +140,16 @@ const initial = {
   budget: 10,
   crossing: true,
 };
-export function Settings({ state, busy, launch, openConfig, go }) {
+export function Settings({
+  state,
+  busy,
+  launch,
+  openConfig,
+  go,
+  stop,
+  download,
+  exporting,
+}) {
   const [s, set] = useState(() => {
     try {
       return { ...initial, ...JSON.parse(sessionStorage.getItem("desk.v1")) };
@@ -188,7 +220,10 @@ export function Settings({ state, busy, launch, openConfig, go }) {
           scoring: scoreRequest(s),
           min_trades: s.minimum,
           folds: s.folds,
-          safety: {leverage_cap: Number(s.leverage_cap), drawdown_pct: s.risk_dd},
+          safety: {
+            leverage_cap: Number(s.leverage_cap),
+            drawdown_pct: s.risk_dd,
+          },
           drawdown_weight: s.penalty,
           seed: s.seed,
         }
@@ -300,12 +335,13 @@ export function Settings({ state, busy, launch, openConfig, go }) {
       </div>
     );
   }
-  async function submit(e) {
+  async function submit(e, edit = false) {
     e.preventDefault();
     if (sending || busy) return;
-    const edit = e.nativeEvent.submitter?.value === "edit";
+
     try {
-      const form = e.currentTarget;
+      const form = edit ? e.currentTarget.form : e.currentTarget;
+      if (!form.reportValidity()) return;
       const extra = contract(form);
       send(true);
       fail("");
@@ -325,8 +361,13 @@ export function Settings({ state, busy, launch, openConfig, go }) {
       if (edit) openConfig(plan, !tuning);
       else {
         if (tuning) {
-          const baseline = Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.fixed]));
-          sessionStorage.setItem("baseline."+plan.study_id, JSON.stringify(baseline));
+          const baseline = Object.fromEntries(
+            Object.entries(inputs).map(([key, v]) => [key, v.fixed]),
+          );
+          sessionStorage.setItem(
+            "baseline." + plan.study_id,
+            JSON.stringify(baseline),
+          );
         }
         await launch(plan);
       }
@@ -336,6 +377,27 @@ export function Settings({ state, busy, launch, openConfig, go }) {
       send(false);
     }
   }
+  function switchMode(i) {
+    if (!!i === tuning) return;
+    const next = Object.fromEntries(
+      Object.entries(inputs).map(([key, v]) => {
+        const previous =
+          params[preset + "." + !!i]?.[key] || axisDefault(fields[key], !!i);
+        const changed = !!i && String(v.fixed) !== String(fields[key].default);
+        return [
+          key,
+          {
+            ...previous,
+            fixed: v.fixed,
+            ...(changed && !params[preset + ".true"]?.[key]
+              ? { mode: "fixed" }
+              : {}),
+          },
+        ];
+      }),
+    );
+    update({ tuning: !!i, params: { ...params, [preset + "." + !!i]: next } });
+  }
   const stats = market.intervals[interval];
   const count = plan?.budget || 1;
   const eta = w
@@ -344,44 +406,10 @@ export function Settings({ state, busy, launch, openConfig, go }) {
   if (!info) return <p role="status">{failure || "读取策略参数…"}</p>;
   return (
     <form className="quick-form" onSubmit={submit}>
-      <fieldset disabled={busy || state.pending || sending}>
-        <div className="quick-switch">
-          {["单组回测", "机器学习调参"].map((title, i) => (
-            <button
-              type="button"
-              key={title}
-              aria-pressed={tuning === !!i}
-              onClick={() => {
-                if (!!i===tuning) return;
-                const next=Object.fromEntries(Object.entries(inputs).map(([key,v])=>{
-                  const previous=params[preset+"."+!!i]?.[key] || axisDefault(fields[key],!!i);
-                  const changed=!!i && String(v.fixed)!==String(fields[key].default);
-                  return [key,{...previous,fixed:v.fixed,...(changed && !params[preset+".true"]?.[key]?{mode:"fixed"}:{})}];
-                }));
-                update({tuning:!!i,params:{...params,[preset+"."+!!i]:next}});
-              }}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-        <small>{tuning ? "勾选要一起优化的参数，未勾选的保持当前值。" : !market.dataset ? "首次使用？直接点击下方按钮，离线试跑合成行情，无需密钥。" : "可直接运行，修改参数后再次点击回测。"}</small>
-        {error && <span role="alert">{error}</span>}
-        <button type="submit"
-          className="primary"
-          disabled={
-            !interval ||
-            !catalog ||
-            !!localError ||
-            !!data?.error ||
-            !!state.failure ||
-            (!!market.dataset && !plan)
-          }
-        >
-          <Play size={15} />
-          {market.dataset ? "" : "创建示例并"}
-          {sending ? "准备中…" : tuning ? "开始调参" : "开始回测"}
-        </button>
+      <fieldset
+        className={tuning ? "qt-tune" : "qt-single"}
+        disabled={busy || state.pending || sending}
+      >
         <div className="quick-pair">
           <label>
             交易对
@@ -420,7 +448,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             </select>
           </label>
         </div>
-        <small>
+        <small className="qt-source">
           {market.source} · {market.synthetic ? "合成行情" : "真实行情"}
           {stats?.rows
             ? " · " +
@@ -432,71 +460,117 @@ export function Settings({ state, busy, launch, openConfig, go }) {
               " UTC"
             : " · 可创建 35 天离线示例"}
         </small>
-        <div className="quick-line">
-          <label>最近 K 线根数
-            <input type="number" aria-label="最近 K 线根数" min="60" max="1000000" required disabled={!!(s.start_day||s.end_day)}
-              value={Number(s.train)+Number(s.validation)||""}
-              onChange={e=>{const n=Number(e.target.value);update({train:Math.floor(n/2),validation:Math.ceil(n/2)})}}/>
+        <div className="quick-pair qt-count">
+          <label>
+            最近 K 线根数
+            <input
+              type="number"
+              aria-label="最近 K 线根数"
+              min="60"
+              max="1000000"
+              required
+              disabled={!!(s.start_day || s.end_day)}
+              value={Number(s.train) + Number(s.validation) || ""}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                update({
+                  train: Math.floor(n / 2),
+                  validation: Math.ceil(n / 2),
+                });
+              }}
+            />
           </label>
-          <button type="button" className="bare" onClick={()=>{
-            const n=Math.min(2000,Math.max(60,(stats?.rows||2350)-schema.warmup));
-            update({start_day:"",end_day:"",test:0,train:Math.floor(n/2),validation:Math.ceil(n/2)});
-          }}>恢复最近区间</button>
-        </div>
-        <details><summary>{s.start_day||s.end_day?"已指定日期 · 修改":"自选日期与时区"}</summary>
-        <div className="quick-pair">
-          {[
-            ["start_day", "学习起日"],
-            ["end_day", "学习止日（含）"],
-          ].map(([k, t]) => (
-            <label key={k}>
-              {t}
-              <input
-                type="date"
-                value={s[k]}
-                onChange={(e) => update({ [k]: e.target.value })}
-              />
-            </label>
-          ))}
-        </div>
-        <div className="quick-line">
-          <select
-            aria-label="学习时区"
-            value={s.offset_minutes}
-            onChange={(e) => update({ offset_minutes: +e.target.value })}
-          >
-            {Array.from({ length: 27 }, (_, i) => i - 12).map((h) => (
-              <option value={h * 60} key={h}>
-                UTC{h > 0 ? "+" : ""}
-                {h || ""}
-              </option>
-            ))}
-          </select>
           <button
             type="button"
             className="bare"
-            onClick={() => update({ start_day: "", end_day: "" })}
+            onClick={() => {
+              const n = Math.min(
+                2000,
+                Math.max(60, (stats?.rows || 2350) - schema.warmup),
+              );
+              update({
+                start_day: "",
+                end_day: "",
+                test: 0,
+                train: Math.floor(n / 2),
+                validation: Math.ceil(n / 2),
+              });
+            }}
           >
-            使用最近 K 线
+            恢复最近区间
           </button>
         </div>
+        <details>
+          <summary>
+            {s.start_day || s.end_day ? "已指定日期 · 修改" : "自选日期与时区"}
+          </summary>
+          <div className="quick-pair">
+            {[
+              ["start_day", "学习起日"],
+              ["end_day", "学习止日（含）"],
+            ].map(([k, t]) => (
+              <label key={k}>
+                {t}
+                <input
+                  type="date"
+                  value={s[k]}
+                  onChange={(e) => update({ [k]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="quick-line">
+            <select
+              aria-label="学习时区"
+              value={s.offset_minutes}
+              onChange={(e) => update({ offset_minutes: +e.target.value })}
+            >
+              {Array.from({ length: 27 }, (_, i) => i - 12).map((h) => (
+                <option value={h * 60} key={h}>
+                  UTC{h > 0 ? "+" : ""}
+                  {h || ""}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="bare"
+              onClick={() => update({ start_day: "", end_day: "" })}
+            >
+              使用最近 K 线
+            </button>
+          </div>
+          {!market.dataset && catalog && (
+            <button type="button" onClick={() => state.create()}>
+              先载入示例，预览可用范围
+            </button>
+          )}
         </details>
-        {!market.dataset && catalog && (
-          <button type="button" onClick={() => state.create()}>
-            先载入示例，预览可用范围
-          </button>
-        )}
         {w && (
           <small>
             学习 {w.bars} 根 · 无缺口 · 预热 {schema.warmup} 根<br />
             {utc(w.start)} 至 {utc(w.end)} UTC（不含）
             <br />
-            训练 {plan.split.train} 根 · 验证 {plan.split.folds} × {plan.split.validation} 根
+            训练 {plan.split.train} 根 · 验证 {plan.split.folds} ×{" "}
+            {plan.split.validation} 根
             {plan.split.test
               ? " · 另留 " + plan.split.test + " 根"
               : " · 未留出测试段"}
           </small>
         )}
+        <h3>
+          <ShieldCheck size={17} />
+          风险控制
+        </h3>
+        <div className="quick-pair">
+          {field("leverage", "杠杆倍数", 1, 125)}
+          {field("allocation", "仓位 %", 0.01, 100, "any")}
+        </div>
+        {axes(["stop", "take"])}
+        <h3>
+          <Settings2 size={17} />
+          策略选择
+        </h3>
         <div className="quick-pair">
           <label>
             策略
@@ -527,7 +601,11 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             </select>
           </label>
         </div>
-        {id==="macd_rsi" && <small>金叉且 RSI 高于分界时开多，死叉且低于分界时开空。反向交叉退出。</small>}
+        {id === "macd_rsi" && (
+          <small>
+            金叉且 RSI 高于分界时开多，死叉且低于分界时开空。反向交叉退出。
+          </small>
+        )}
         {tuning && <small>列表用逗号分隔 · 范围含可达上界</small>}
         {id === "boll" && (
           <>
@@ -539,7 +617,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
         {axes(
           Object.keys(info.axes).filter((k) => !["buy", "sell"].includes(k)),
         )}
-        {axes(["stop", "take"])}
+
         <details>
           <summary>进出场与保护规则</summary>
           <small>保护值为 0 时关闭，止损止盈按成交价计算。</small>
@@ -552,29 +630,45 @@ export function Settings({ state, busy, launch, openConfig, go }) {
           {flag("atr", "止损、止盈改用 ATR 倍数")}
           {axes(["atr_period", "trail", "breakeven", "hold", "cooldown"])}
         </details>
-        {tuning ? (
-          <div className="quick-pair">
-            <label>
-              搜索方式
-              <select
-                aria-label="搜索方式"
-                value={s.method}
-                onChange={(e) => update({ method: e.target.value })}
-              >
-                <option value="auto">自动推荐</option>
-                <option value="hybrid">全局探索后细化</option>
-                <option value="evolution">进化搜索</option>
-                <option value="anneal">模拟退火</option>
-                <option value="tpe">贝叶斯 TPE</option>
-                <option value="grid">网格</option>
-                <option value="random">随机</option>
-              </select>
-            </label>
-            {field("budget", "尝试组数", 1, 50000)}
-          </div>
-        ) : (
-          field("leverage", "杠杆倍数", 1, 125)
-        )}
+        <h3>
+          <SlidersHorizontal size={17} />
+          参数优化
+        </h3>
+        <div className="quick-switch">
+          {["单组回测", "机器学习调参"].map((title, i) => (
+            <button
+              type="button"
+              key={title}
+              aria-pressed={tuning === !!i}
+              onClick={() => {
+                switchMode(i);
+              }}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        {tuning && <small>勾选一起优化的参数，未勾选的保持固定。</small>}
+        <div className="quick-pair">
+          <label>
+            搜索方式
+            <select
+              aria-label="搜索方式"
+              value={s.method}
+              onChange={(e) => update({ method: e.target.value })}
+            >
+              <option value="auto">自动推荐</option>
+              <option value="hybrid">全局探索后细化</option>
+              <option value="evolution">进化搜索</option>
+              <option value="anneal">模拟退火</option>
+              <option value="tpe">贝叶斯 TPE</option>
+              <option value="grid">网格</option>
+              <option value="random">随机</option>
+            </select>
+          </label>
+          {field("budget", "尝试组数", 1, 50000)}
+        </div>
+
         {tuning && <ScoreSettings {...{ s, update, data, field }} />}
         {tuning && s.method === "tpe" && (
           <small className="warning">
@@ -586,8 +680,6 @@ export function Settings({ state, busy, launch, openConfig, go }) {
         <details>
           <summary>{tuning ? "杠杆、费用与样本" : "费用与样本设置"}</summary>
           <div className="quick-pair">
-
-            {field("allocation", "仓位 %", 0.01, 100, "any")}
             {field("fee_pct", "单边手续费 %", 0, 5, "any")}
             {field("slippage_bps", "滑点 bps", 0, 500, "any")}
             {field("max_loss", "亏损上限 %", 0.01, 100, "any")}
@@ -613,7 +705,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
           <small>留出段仅用于封存，0 表示不留出。逐仓按 1m 撮合。</small>
           <ContractSettings key={market.dataset} />
         </details>
-        {w && (
+        {w && tuning && (
           <div className="desk-estimate">
             <b>
               {data.valid} 组有效 · 重复 {data.duplicates} 组
@@ -633,14 +725,60 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             {error?.includes("缺口") ? "检查与补齐行情" : "管理行情"}
           </button>
           <button
+            type="button"
+            onClick={(e) => submit(e, true)}
             className="bare"
-            value="edit"
             disabled={!catalog || !interval}
           >
             打开规则编辑器 <ArrowUpRight size={14} />
           </button>
         </div>
       </fieldset>
+      {error && <span role="alert">{error}</span>}
+      <div className="qt-actions">
+        <button
+          type="submit"
+          aria-label={
+            (market.dataset ? "" : "创建示例并") +
+            (tuning ? "开始调参" : "开始回测")
+          }
+          className="primary"
+          disabled={
+            busy ||
+            sending ||
+            state.pending ||
+            !interval ||
+            !catalog ||
+            !!localError ||
+            !!data?.error ||
+            !!state.failure ||
+            (!!market.dataset && !plan)
+          }
+        >
+          <Play size={15} />
+
+          {sending ? "准备中…" : tuning ? "开始调参" : "开始回测"}
+        </button>
+        <button
+          type="button"
+          disabled={busy || sending}
+          onClick={() => switchMode(!tuning)}
+        >
+          {tuning ? "返回单组" : "参数优化"}
+        </button>
+        <button type="button" disabled={!stop} onClick={stop}>
+          <Square size={12} />
+          取消
+        </button>
+        <button
+          type="button"
+          disabled={!download || exporting}
+          onClick={download}
+        >
+          <Download size={14} />
+          {exporting ? "导出中" : "导出报告"}
+        </button>
+      </div>
     </form>
   );
 }
