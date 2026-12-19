@@ -15,7 +15,7 @@ from quantlab.application.plans import generate
 from quantlab.data.catalog import ingest
 from quantlab.data.sources import sample
 from quantlab.domain.experiments import Experiment
-from quantlab.infrastructure.activity import Activity
+from quantlab.infrastructure.activity import Activity, track_cli_task
 from quantlab.infrastructure.settings import workspace
 from quantlab.infrastructure.store import TrialStore
 from web_quant.backend.app import app
@@ -190,3 +190,25 @@ list(experiments.run(Experiment(study_id="lost",origin="user",hypothesis="test")
     (trial,) = TrialStore(root).recent("lost", 1)
     assert trial.status == "failed" and trial.error == "OwnerLost"
     assert activity.events(run["run_id"])["items"][-2]["kind"] == "trial_failed"
+
+
+def test_cli_data_task_visible_in_runs():
+    root = workspace()
+    web = TestClient(app)
+    with track_cli_task(
+        root,
+        "eth-perp",
+        "data_download",
+        hypothesis="下载 ETHUSDT 行情",
+        symbol="ETHUSDT",
+        periods=["1m", "15m"],
+    ) as run_id:
+        live = web.get("/api/runs?status=running").json()["items"]
+        assert any(r["run_id"] == run_id and r["kind"] == "data_download" for r in live)
+    done = web.get("/api/runs?study=eth-perp").json()["items"]
+    assert len(done) == 1
+    assert done[0]["run_id"] == run_id
+    assert done[0]["status"] == "completed"
+    assert done[0]["channel"] == "cli"
+    assert done[0]["actor"] == "agent"
+    assert done[0]["symbol"] == "ETHUSDT"

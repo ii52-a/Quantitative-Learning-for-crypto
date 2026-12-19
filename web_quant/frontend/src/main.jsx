@@ -5,6 +5,7 @@ import { Check, RefreshCw, X } from "lucide-react";
 import { api, active, kindNames, timeText } from "./api";
 import { Badge, Empty } from "./components";
 import { QuickDesk } from "./QuickDesk";
+import { OptimizerDesk } from "./OptimizerDesk";
 import { Exchange } from "./Exchange";
 import { Mapping } from "./Mapping";
 import { Runs } from "./Runs";
@@ -27,8 +28,8 @@ import "./exchange.css";
 import "./runs.css";
 import "./mapping.css";
 import "./fills.css";
-import "./quick.css";
 import "./terminal.css";
+import "./quick.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -155,7 +156,11 @@ function App() {
       <Shell view={view} go={setView} connected={connected} running={running}
              clock={clock} start={start}>
         {view === "home" && (
-          <QuickDesk state={markets} go={setView} openConfig={openConfig} jobs={jobs} cancel={cancel}
+          <QuickDesk state={markets} intent={intent} go={setView} openConfig={openConfig} jobs={jobs} cancel={cancel}
+            submitted={(job)=>setJobs((rows)=>[job,...rows.filter(r=>r.id!==job.id)])}/>
+        )}
+        {view === "optimize" && (
+          <OptimizerDesk state={markets} go={setView} jobs={jobs} cancel={cancel}
             submitted={(job)=>setJobs((rows)=>[job,...rows.filter(r=>r.id!==job.id)])}/>
         )}
         {view === "desk" && (

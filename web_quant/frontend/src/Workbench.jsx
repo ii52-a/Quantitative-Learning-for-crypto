@@ -5,6 +5,7 @@ import {
   Layers3,
   History,
   Settings2,
+  SlidersHorizontal,
   Timer,
   PanelLeft,
   ArrowRight,
@@ -19,6 +20,7 @@ import { api, timeText } from "./api";
 
 const sections = [
   ["回测工作台", LayoutDashboard, { home: "回测工作台" }],
+  ["参数探索", SlidersHorizontal, { optimize: "参数探索" }],
   ["行情中心", CandlestickChart, { markets: "行情数据", desk: "行情看板" }],
   ["我的策略", Layers3, { strategies: "策略模板", editor: "规则编辑器", saved: "我的版本" }],
   ["研究记录", History, { records: "全部记录", reports: "研究报告", research: "调参结果", jobs: "运行任务", experiments: "批量实验", robust: "稳健性验证" }],
@@ -87,7 +89,7 @@ export function Shell({ view, go, running, connected, clock, children, controls,
           </svg>
           <span>QuantLab</span>
         </button>
-        <nav aria-label="主导航">{[0,2,1,4,5].map(group)}</nav>
+        <nav aria-label="主导航">{[0,1,3,2,5,6].map(group)}</nav>
       </aside>
       <main inert={mobile ? true : undefined}>
         <header className="topbar">

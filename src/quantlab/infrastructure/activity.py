@@ -121,7 +121,7 @@ class Activity:
                     break
 
     def finish(self, source, run_id, status, error=None):
-        if source.exists():
+        if source is not None and source.exists():
             self.publish(source, run_id)
         if error == "GeneratorExit":
             with self.connect() as db:
@@ -155,12 +155,13 @@ class Activity:
                             "SELECT 1 FROM runs WHERE run_id=? AND status='running'", (run_id,)
                         ).fetchone():
                             continue
-                    source = (
-                        SearchStore(self.root, study).path
-                        if kind == "search"
-                        else self.root / "experiments.sqlite3"
-                    )
-                    if kind == "experiment" and channel == "cli" and source.exists():
+                    if kind == "search":
+                        source = SearchStore(self.root, study).path
+                    elif kind == "experiment":
+                        source = self.root / "experiments.sqlite3"
+                    else:
+                        source = None
+                    if kind == "experiment" and channel == "cli" and source and source.exists():
                         self._close_lost_trial(source, run_id)
                     self.finish(source, run_id, "interrupted", "OwnerLost")
             except Timeout:
@@ -372,3 +373,52 @@ class Run:
             payload = encode(metadata)
             db.execute("UPDATE runs SET pinned=? WHERE run_id=?", (payload, self.id))
             append(db, self.id, "pin", now(), "pinned", payload)
+
+
+@contextmanager
+def track_cli_task(root, study_id, kind, *, actor="agent", **info):
+    """Track non-search CLI tasks (e.g. data download/update/repair) in activity.sqlite3."""
+    activity = Activity(root)
+    activity.prepare()
+    run_id = uuid4().hex
+    stop = Event()
+
+    def heartbeat():
+        while not stop.wait(2.0):
+            try:
+                with activity.connect() as db:
+                    db.execute(
+                        "UPDATE runs SET heartbeat_ms=? WHERE run_id=? AND status='running'",
+                        (now(), run_id),
+                    )
+            except sqlite3.OperationalError:
+                continue
+
+    with activity.lease(run_id):
+        stamp = now()
+        with activity.connect() as db:
+            db.execute(
+                """INSERT INTO runs(run_id,parent_run_id,study_id,job_id,kind,channel,actor,
+                   origin,status,started_ms,heartbeat_ms,info) VALUES (?,NULL,?,NULL,?,'cli',?,
+                   'agent','running',?,?,?)""",
+                (run_id, study_id, kind, actor, stamp, stamp, encode(info)),
+            )
+            append(db, run_id, "start", stamp, "started", encode(info))
+        thread = Thread(target=heartbeat, daemon=True)
+        thread.start()
+        status, error = "completed", None
+        try:
+            yield run_id
+        except BaseException as exc:
+            error = type(exc).__name__
+            if isinstance(exc, InterruptedError):
+                status = "cancelled"
+            elif isinstance(exc, (KeyboardInterrupt, GeneratorExit, SystemExit)):
+                status = "interrupted"
+            else:
+                status = "failed"
+            raise
+        finally:
+            stop.set()
+            thread.join()
+            activity.finish(None, run_id, status, error)

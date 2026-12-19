@@ -165,11 +165,19 @@ def download(
     """Download missing closed 1m candles via Binance, OKX, Bitget. No credentials required."""
     from quantlab.data.sources import download as fetch
     from quantlab.domain.market import timestamp
+    from quantlab.infrastructure.activity import track_cli_task
 
-    emit(
-        fetch(workspace(), dataset, symbol, timestamp(start), timestamp(stop), periods or ()),
-        json_output,
-    )
+    root = workspace()
+    with track_cli_task(
+        root,
+        dataset,
+        "data_download",
+        hypothesis=f"下载 {symbol} 行情 ({start} ~ {stop or 'now'})",
+        symbol=symbol,
+        periods=list(periods or ()),
+    ):
+        result = fetch(root, dataset, symbol, timestamp(start), timestamp(stop), periods or ())
+    emit(result, json_output)
 
 
 @data.command()
@@ -177,16 +185,23 @@ def update(dataset: Dataset, stop: Stop = None, json_output: Compact = False):
     """Continue exchange history from the next unseen minute."""
     from quantlab.data.sources import update as sync
     from quantlab.domain.market import timestamp
+    from quantlab.infrastructure.activity import track_cli_task
 
-    emit(sync(workspace(), dataset, timestamp(stop)), json_output)
+    root = workspace()
+    with track_cli_task(root, dataset, "data_update", hypothesis=f"更新 {dataset} 行情"):
+        result = sync(root, dataset, timestamp(stop))
+    emit(result, json_output)
 
 
 @data.command()
 def repair(dataset: Dataset, json_output: Compact = False):
     """Fetch only the internal gaps of an existing exchange dataset."""
     from quantlab.data.sources import update as sync
+    from quantlab.infrastructure.activity import track_cli_task
 
-    result = sync(workspace(), dataset, repair=True)
+    root = workspace()
+    with track_cli_task(root, dataset, "data_repair", hypothesis=f"补齐 {dataset} 缺口"):
+        result = sync(root, dataset, repair=True)
     emit(result, json_output)
     if not result["valid"]:
         raise SystemExit(4)

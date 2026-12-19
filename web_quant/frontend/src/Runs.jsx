@@ -5,6 +5,13 @@ import { Badge, Empty } from "./components";
 
 const actors = { agent: "Agent", user: "用户", unknown: "未声明" };
 const channels = { cli: "CLI", web: "Web" };
+const kindLabels = {
+  search: "参数搜索",
+  experiment: "批量实验",
+  data_download: "行情下载",
+  data_update: "行情更新",
+  data_repair: "行情补缺",
+};
 const states = Object.fromEntries(
   ["running", "completed", "interrupted", "failed", "cancelled"].map((k) => [k, statusNames[k]]),
 );
@@ -96,23 +103,26 @@ function usePoll(path, events = false) {
 }
 
 export function AgentMonitor({ go }) {
-  const { data, error } = usePoll("/runs?actor=agent&status=running&limit=1");
-  const run = data?.items[0];
+  const { data, error } = usePoll("/runs?status=running&limit=20");
+  const liveRuns = (data?.items || []).filter(
+    (r) => r.actor === "agent" || r.channel === "cli",
+  );
+  const run = liveRuns[0];
+  const progressText =
+    liveRuns.length > 1
+      ? liveRuns.length + " 项"
+      : run && (run.target ?? run.budget)
+        ? (run.previous || 0) + run.committed + "/" + (run.target ?? run.budget)
+        : run?.study_id || "";
   return (
     <button
       className={"agent-monitor" + (run && !error ? " live" : "")}
-      title={error || run?.study_id || "查看智能体执行进度与图表"}
-      onClick={() => go("runs", run ? { id: run.run_id } : { actor: "agent" })}
+      title={error || run?.hypothesis || run?.study_id || "查看 Agent / CLI 运行状态"}
+      onClick={() => go("runs", run ? { id: run.run_id } : {})}
     >
       <Radio size={15} /> Agent 可视化{" "}
       {error ? "重连中" : run ? (run.stale ? "心跳超时" : "运行中") : ""}
-      {run && !error && (
-        <b>
-          {data.total > 1
-            ? data.total + " 项"
-            : (run.previous || 0) + run.committed + "/" + (run.target ?? run.budget)}
-        </b>
-      )}
+      {run && !error && progressText && <b>{progressText}</b>}
     </button>
   );
 }
@@ -246,13 +256,16 @@ export function Runs({ intent, go, jobs, cancel }) {
                 <Badge status={r.status} />
               </span>
               <span>
-                {channels[r.channel]} · {actors[r.actor]} · {r.method.toUpperCase()}
+                {channels[r.channel]} · {actors[r.actor]} ·{" "}
+                {r.method ? r.method.toUpperCase() : kindLabels[r.kind] || r.kind}
                 <time>{clock(r.started_ms)}</time>
               </span>
               <span>
                 {short(r.run_id)}
                 <span>
-                  {(r.previous || 0) + r.committed} / {r.target ?? r.budget}
+                  {r.target != null || r.budget != null
+                    ? (r.previous || 0) + r.committed + " / " + (r.target ?? r.budget)
+                    : r.symbol || kindLabels[r.kind] || "—"}
                 </span>
               </span>
             </button>
@@ -351,17 +364,24 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
               · {market.synthetic ? "合成数据" : "市场数据"} ·{" "}
               <span title={market.version}>{short(market.version)}</span>
             </>
+          ) : run.symbol ? (
+            <>
+              {run.symbol} · {(run.periods || []).join(" / ") || "1m"} ·{" "}
+              {kindLabels[run.kind] || run.kind}
+            </>
           ) : (
-            "尚未固定行情"
+            kindLabels[run.kind] || "尚未固定行情"
           )}
         </div>
         <div className="run-stats">
-          <div>
-            累计 / 目标
-            <b>
-              {count} / {target}
-            </b>
-          </div>
+          {target != null && (
+            <div>
+              累计 / 目标
+              <b>
+                {count} / {target}
+              </b>
+            </div>
+          )}
           <div>
             本轮提交<b>{run.committed}</b>
           </div>
@@ -375,15 +395,19 @@ function RunPanel({ id, go, select, setMobile, jobs, cancel }) {
               </div>
             </>
           )}
-          <div>
-            配置进程<b>{run.workers}</b>
-          </div>
+          {run.workers != null && (
+            <div>
+              配置进程<b>{run.workers}</b>
+            </div>
+          )}
           <div>
             {run.ended_ms ? "结束" : "心跳"}
             <b>{clock(run.heartbeat_ms)}</b>
           </div>
         </div>
-        <progress value={count} max={Math.max(count, target, 1)} aria-label="累计研究进度" />
+        {target != null && (
+          <progress value={count} max={Math.max(count, target, 1)} aria-label="累计研究进度" />
+        )}
         <p className="run-goal">
           <small>研究假设</small>
           {run.hypothesis}
