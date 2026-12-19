@@ -3,6 +3,7 @@
 import argparse
 import subprocess
 import tempfile
+import tomllib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -19,6 +20,14 @@ def package(output, runtime, site):
                 if path.is_file() and "__pycache__" not in rel.parts and rel.parts[0] != "bin":
                     z.write(path, f"QuantLab/{target}/{rel.as_posix()}")
 
+        # The application loads from src, but importlib.metadata still needs its distribution.
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+        name, version = project["name"], project["version"]
+        dist = name.replace("-", "_")
+        z.writestr(
+            f"QuantLab/runtime/Lib/site-packages/{dist}-{version}.dist-info/METADATA",
+            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+        )
         add(runtime, "runtime")
         add(site, "runtime/Lib/site-packages")
         for folder in ("src/quantlab", "web_quant/backend", "web_quant/frontend/dist", "configs"):
