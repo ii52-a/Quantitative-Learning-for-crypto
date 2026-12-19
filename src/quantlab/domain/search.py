@@ -373,6 +373,8 @@ class Relation(Model):
 
 
 class SearchPlan(Model):
+    numeric_grid: bool = Field(False, exclude_if=lambda v: not v)
+
     parent_version: str | None = Field(
         None, pattern="^[a-f0-9]{32}$", exclude_if=lambda x: x is None
     )
@@ -408,6 +410,30 @@ class SearchPlan(Model):
         if self.split.development + self.split.test > 1_000_000:
             raise ValueError("At most 1,000,000 decision bars")
         mandatory = set(references(self.strategy))
+        if self.numeric_grid:
+            if (
+                self.method not in ("auto", "random", "grid")
+                or mandatory != set(self.space)
+                or any(
+                    any(type(x) not in (int, float) for x in axis) or len(set(axis)) != len(axis)
+                    for axis in self.space.values()
+                )
+                or any(
+                    (r.left, r.right)
+                    not in {
+                        ("fast", "slow"),
+                        ("slow", "signal"),
+                        ("lower", "upper"),
+                        ("short_low", "short_high"),
+                    }
+                    for r in self.relations
+                )
+                or len({r.left for r in self.relations}) != len(self.relations)
+                or any(r.left not in mandatory or r.right not in mandatory for r in self.relations)
+                or any(len(self.space.get(k, [])) > 300 for k in ("slow", "fast", "signal"))
+            ):
+                raise ValueError("Invalid numeric workbench grid")
+
         if len(self.space) > 32:
             raise ValueError("Maximum 32 axes")
         if prod(map(len, self.space.values())) > 50000:
@@ -465,7 +491,15 @@ class SearchPlan(Model):
         unique = {}
         higher = set()
         rejected = 0
-        for count, indices in enumerate(self.assignments(), 1):
+        assignments = self.assignments()
+        if self.numeric_grid:
+            from .large_space import blocks, draw
+
+            groups, size, _, _ = blocks(self.space, self.relations)
+            assignments = draw(
+                groups, size, self.budget, None if self.method == "grid" else self.seed
+            )
+        for count, indices in enumerate(assignments, 1):
             if count > 50000:
                 raise ValueError("Maximum 50,000 active combinations")
             if self.relations:
@@ -511,5 +545,6 @@ class SearchPlan(Model):
                 relation_rejected=rejected,
                 duplicates=count - rejected - len(unique),
                 valid=len(unique),
+                **({"available": size} if self.numeric_grid else {}),
             ),
         ), sorted(higher, key=INTERVALS.index)

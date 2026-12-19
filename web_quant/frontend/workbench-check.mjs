@@ -58,8 +58,37 @@ try {
   const label = (name) => page.getByLabel(name, { exact: true });
   page.setDefaultTimeout(9000);
   await page.goto(url);
+  await page.setViewportSize({width:1280,height:720});
+  await expect(button("创建示例并开始回测")).toBeInViewport();
+  if (process.env.CHECK_FIRST_RUN) {
+    const equity = page.getByRole("img",{name:"净权益"});
+    await button("创建示例并开始回测").click();
+    await expect(equity).toBeVisible({timeout:90000});
+    await page.getByText("查看行情、信号与成交明细").click();
+    await expect(page.getByText(/当前页成交/)).toBeVisible({timeout:30000});
+    await label("快线").fill("11");
+    const trial = await page.locator(".desk-analysis[data-trial]").getAttribute("data-trial");
+    await button("开始回测").click();
+    await expect(page.locator(".desk-analysis[data-trial]")).toHaveAttribute("data-trial",new RegExp("^(?!"+trial+"$).+"),{timeout:90000});
+    await button("机器学习调参").click();
+    await expect(label("快线")).toHaveValue("11");
+    await label("策略").selectOption({label:"MACD + RSI 趋势确认"});
+    await label("优化止损").check();
+    await label("止损最小").fill("1");
+    await label("止损最大").fill("5");
+    await label("优化止盈").check();
+    await label("止盈最小").fill("1");
+    await label("止盈最大").fill("5");
+    await label("尝试组数").fill("2");
+    await expect(page.locator(".desk-estimate")).toContainText("363096 组有效");
+    await button("开始调参").click();
+    await expect(page.locator(".result-caption")).toContainText("已算 2 组",{timeout:90000});
+    expect(failures).toEqual([]);
+    console.log("First run and joint search passed.");
+  } else {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(button("创建示例并开始回测")).toBeEnabled();
+  await page.getByText("自选日期与时区").click();
   await label("学习起日").fill("2025-01-10");
   await label("学习止日（含）").fill("2025-01-19");
   await label("学习时区").selectOption("480");
@@ -107,7 +136,7 @@ try {
   await page.locator(".quick-table tbody tr").nth(1).click();
   await expect(page.locator(".quick-output .outcome")).toHaveCount(1);
   await label("曲线样本").selectOption("train");
-  await expect(page.locator(".desk-analysis").first()).toContainText("672 根", {
+  await expect(page.locator(".desk-analysis[data-trial]").first()).toContainText("672 根", {
     timeout: 30000,
   });
   expect(
@@ -182,6 +211,7 @@ try {
   ).toBeVisible();
   expect(failures).toEqual([]);
   console.log("Workbench smoke passed.");
+  }
 } catch (e) {
   if (page)
     console.error((await page.locator("body").innerText()).slice(-1600));

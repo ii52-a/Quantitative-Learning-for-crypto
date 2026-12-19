@@ -72,6 +72,8 @@ class SearchStore:
     def candidates(self, plan, plan_id):
         """Reuse only the validated strategy index, never prices, test data or scores."""
         signature = "quantlab.index.v2:" + plan_id
+        if plan.numeric_grid:
+            signature += f":{plan.budget}"
         with closing(sqlite3.connect(self.path)) as db, db:
             row = db.execute(
                 "SELECT checksum,payload FROM candidate_index WHERE signature=?", (signature,)

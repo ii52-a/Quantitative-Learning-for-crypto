@@ -28,6 +28,8 @@ function Axis({ spec, name, tuning, value, edit, atr }) {
         <span>
           {label} <small>{unit}</small>
         </span>
+        {tuning && <input type="checkbox" aria-label={"优化"+label}
+          checked={value.mode!=="fixed"} onChange={e=>change("mode",e.target.checked?(spec.values.length>1?"list":"range"):"fixed")}/>}
         {tuning && (
           <select
             aria-label={label + "输入方式"}
@@ -338,12 +340,37 @@ export function Settings({ state, busy, launch, openConfig, go }) {
               type="button"
               key={title}
               aria-pressed={tuning === !!i}
-              onClick={() => update({ tuning: !!i })}
+              onClick={() => {
+                if (!!i===tuning) return;
+                const next=Object.fromEntries(Object.entries(inputs).map(([key,v])=>{
+                  const previous=params[preset+"."+!!i]?.[key] || axisDefault(fields[key],!!i);
+                  const changed=!!i && String(v.fixed)!==String(fields[key].default);
+                  return [key,{...previous,fixed:v.fixed,...(changed && !params[preset+".true"]?.[key]?{mode:"fixed"}:{})}];
+                }));
+                update({tuning:!!i,params:{...params,[preset+"."+!!i]:next}});
+              }}
             >
               {title}
             </button>
           ))}
         </div>
+        <small>{tuning ? "勾选要一起优化的参数，未勾选的保持当前值。" : !market.dataset ? "首次使用？直接点击下方按钮，离线试跑合成行情，无需密钥。" : "可直接运行，修改参数后再次点击回测。"}</small>
+        {error && <span role="alert">{error}</span>}
+        <button type="submit"
+          className="primary"
+          disabled={
+            !interval ||
+            !catalog ||
+            !!localError ||
+            !!data?.error ||
+            !!state.failure ||
+            (!!market.dataset && !plan)
+          }
+        >
+          <Play size={15} />
+          {market.dataset ? "" : "创建示例并"}
+          {sending ? "准备中…" : tuning ? "开始调参" : "开始回测"}
+        </button>
         <div className="quick-pair">
           <label>
             交易对
@@ -394,6 +421,18 @@ export function Settings({ state, busy, launch, openConfig, go }) {
               " UTC"
             : " · 可创建 35 天离线示例"}
         </small>
+        <div className="quick-line">
+          <label>最近 K 线根数
+            <input type="number" aria-label="最近 K 线根数" min="60" max="1000000" required disabled={!!(s.start_day||s.end_day)}
+              value={Number(s.train)+Number(s.validation)||""}
+              onChange={e=>{const n=Number(e.target.value);update({train:Math.floor(n/2),validation:Math.ceil(n/2)})}}/>
+          </label>
+          <button type="button" className="bare" onClick={()=>{
+            const n=Math.min(2000,Math.max(60,(stats?.rows||2350)-schema.warmup));
+            update({start_day:"",end_day:"",test:0,train:Math.floor(n/2),validation:Math.ceil(n/2)});
+          }}>恢复最近区间</button>
+        </div>
+        <details><summary>{s.start_day||s.end_day?"已指定日期 · 修改":"自选日期与时区"}</summary>
         <div className="quick-pair">
           {[
             ["start_day", "学习起日"],
@@ -430,6 +469,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             使用最近 K 线
           </button>
         </div>
+        </details>
         {!market.dataset && catalog && (
           <button type="button" onClick={() => state.create()}>
             先载入示例，预览可用范围
@@ -476,6 +516,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             </select>
           </label>
         </div>
+        {id==="macd_rsi" && <small>金叉且 RSI 高于分界时开多，死叉且低于分界时开空。反向交叉退出。</small>}
         {tuning && <small>列表用逗号分隔 · 范围含可达上界</small>}
         {id === "boll" && (
           <>
@@ -574,22 +615,6 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             </small>
           </div>
         )}
-        {error && <span role="alert">{error}</span>}
-        <button
-          className="primary"
-          disabled={
-            !interval ||
-            !catalog ||
-            !!localError ||
-            !!data?.error ||
-            !!state.failure ||
-            (!!market.dataset && !plan)
-          }
-        >
-          <Play size={15} />
-          {market.dataset ? "" : "创建示例并"}
-          {tuning ? "开始调参" : "开始回测"}
-        </button>
         <div className="quick-line">
           <button className="bare" type="button" onClick={() => go("markets")}>
             {error?.includes("缺口") ? "检查与补齐行情" : "管理行情"}

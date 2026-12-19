@@ -466,3 +466,17 @@
 .unlock input[type=number] { width:82px; }
 .unlock input[type=checkbox] { width:16px; accent-color:var(--accent); }
 .saved-library [role=alert] { color:var(--red); }
+
+.quick-output summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--accent);
+}
+@media (min-width: 901px) {
+  .quick-form fieldset > .primary {
+    position: sticky;
+    top: 12px;
+    z-index: 2;
+    box-shadow: 0 0 0 6px var(--panel);
+  }
+}

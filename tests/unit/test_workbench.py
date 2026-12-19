@@ -121,3 +121,67 @@ def test_disabled_protection_shares_identity():
         assert bool(values["stop"]) == bool(strategy.protection)
         restored = Strategy.model_validate_json(strategy.model_dump_json())
         assert identify(strategy, "15m") == identify(restored, "15m")
+
+
+def test_joint_budget(tmp_path):
+    create_preview(tmp_path)
+    d = request(
+        preset="macd_rsi",
+        method="auto",
+        budget=3,
+        axes=dict(
+            fast=list(range(2, 32)),
+            slow=list(range(12, 42)),
+            signal=list(range(2, 22)),
+            period=list(range(2, 22)),
+            threshold=list(range(30, 70)),
+            stop=[1, 2, 3],
+            take=[2, 4, 6],
+        ),
+    )
+    compiled = compile_plan(tmp_path, d)
+    plan = SearchPlan(**compiled["plan"])
+    assert (
+        compiled["valid"]
+        == sum(i < j for i in range(2, 32) for j in range(12, 42)) * 20 * 20 * 40 * 9
+    )
+    first, _ = plan.candidates()
+    assert len(first) == 3
+    more, _ = plan.model_copy(update={"budget": 6}).candidates()
+    assert len(more) == 6 and set(first) < set(more)
+    for key in more:
+        params, _ = plan.expand(more[key])
+        assert params["fast"] < params["slow"]
+    rows = []
+    search.run(tmp_path, plan, on_result=rows.append)
+    search.run(tmp_path, plan.model_copy(update={"budget": 6}), on_result=rows.append)
+    assert len(rows) == len({r["candidate"] for r in rows}) == 6
+
+
+@pytest.mark.parametrize(
+    "preset, axes",
+    [
+        ("macd_rsi", dict(fast=[21, 9], slow=[20, 26], signal=[9, 280], threshold=[45, 55])),
+        ("rsi", dict(lower=[30, 60], upper=[50, 70], short_low=[30, 60], short_high=[50, 70])),
+    ],
+)
+def test_ranked_space_matches_exhaustive(preset, axes):
+    d = request(
+        preset=preset,
+        direction="both",
+        atr=True,
+        axes=dict(**axes, stop=[0, 1], take=[2, 0], atr_period=[7, 14]),
+    )
+    params, stats = d.expand()
+    plan = SearchPlan(
+        study_id=d.study_id,
+        origin=d.origin,
+        hypothesis=preset,
+        market=d.market,
+        budget=50000,
+        **params,
+    )
+    exhaustive, _ = plan.candidates()
+    sampled, _ = plan.model_copy(update={"numeric_grid": True, "method": "random"}).candidates()
+    assert stats["valid"] == len(exhaustive) == len(sampled)
+    assert set(exhaustive) == set(sampled)

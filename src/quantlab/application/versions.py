@@ -163,8 +163,10 @@ def child_plan(item, study, budget, axes):
         if k not in space:
             plan["strategy"].setdefault("protection", {})[k] = "$" + k
         space[k] = values
-        if prod(map(len, space.values())) > 50000:
-            raise ValueError("参数组合不能超过 50,000")
+    if prod(map(len, space.values())) > 50000:
+        plan.update(numeric_grid=True, method="random")
+    else:
+        plan.pop("numeric_grid", None)
     plan["space"] = space
     return plan
 
@@ -187,7 +189,8 @@ def tune(root, identifier, request):
         item, request.study_id, request.budget, {k: v.values() for k, v in request.ranges.items()}
     )
     compiled = SearchPlan.model_validate(plan)
-    count = len(compiled.candidates()[0])
+    candidates, _ = compiled.candidates()
+    count = candidates.expansion.get("available", len(candidates))
     if not count:
         raise ValueError("没有可达的参数组合")
     plan["budget"] = min(count, request.budget)

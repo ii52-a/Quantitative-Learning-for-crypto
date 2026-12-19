@@ -385,6 +385,7 @@ def run(
             candidates, _ = store.candidates(plan, key_id)
             if plan.budget > meta["plan"]["budget"]:
                 meta["plan"]["budget"] = plan.budget
+                meta["expansion"] = candidates.expansion
                 store.save(meta)
         else:
             candidates, higher = store.candidates(plan, key_id)
@@ -399,11 +400,11 @@ def run(
                     for _, b, c in plan.split.windows()
                 ],
                 expansion=candidates.expansion,
-                sampler=selection(plan, len(candidates)),
+                sampler=selection(plan, candidates.expansion.get("available", len(candidates))),
                 formula=formula(plan),
                 plan=plan.model_dump(mode="json"),
                 market=market,
-                unique=len(candidates),
+                unique=candidates.expansion.get("available", len(candidates)),
                 created_via=channel,
             )
             with registry_lock(root):
@@ -417,7 +418,7 @@ def run(
             expansion=candidates.expansion,
             market=meta["market"],
             previous=len(records),
-            unique=len(candidates),
+            unique=candidates.expansion.get("available", len(candidates)),
             target=min(len(candidates), plan.budget),
         )
         if check:

@@ -3,13 +3,29 @@ $ErrorActionPreference = 'Stop'
 $webProjectPath = $PSScriptRoot
 $workspacePath = Split-Path -Parent $webProjectPath
 $pythonExecutable = Join-Path $workspacePath '.venv/Scripts/python.exe'
+$timer = [Diagnostics.Stopwatch]::StartNew()
+Write-Host "[1/3] Checking local files..."
+$portable = Join-Path $workspacePath 'runtime/python.exe'
+if (Test-Path -LiteralPath $portable) {
+    $pythonExecutable = $portable
+    $env:PYTHONPATH = Join-Path $workspacePath 'src'
+    $env:PYTHONNOUSERSITE = '1'
+}
 $runtimeDirectory = Join-Path $webProjectPath 'runtime'
 $serviceUrl = 'http://127.0.0.1:8765'
 
 function Test-QuantService {
     try {
         $healthResult = Invoke-RestMethod -Uri "$serviceUrl/api/health" -TimeoutSec 2
-        if ($healthResult.status -eq 'ok' -and $healthResult.project -eq $webProjectPath) { return $true }
+        if ($healthResult.status -eq 'ok' -and $healthResult.project -eq $webProjectPath) {
+            if ($env:QUANTLAB_WORKSPACE) {
+                $current = Invoke-RestMethod -Uri "$serviceUrl/api/workspace" -TimeoutSec 2
+                if ($current.workspace -ne [IO.Path]::GetFullPath($env:QUANTLAB_WORKSPACE)) {
+                    throw 'Another workspace is running. Finish active jobs before switching.'
+                }
+            }
+            return $true
+        }
         throw 'Port 8765 is serving another application.'
     } catch [System.Net.WebException] {
         return $false
@@ -22,6 +38,7 @@ if (-not (Test-Path -LiteralPath $pythonExecutable)) {
 if (-not (Test-Path -LiteralPath (Join-Path $webProjectPath 'frontend/dist/index.html'))) {
     throw 'Missing frontend build. Run web_quant/start.ps1 first.'
 }
+Write-Host "[2/3] Checking service and workspace... $($timer.Elapsed.TotalSeconds)s"
 if ($Restart -and (Test-QuantService)) {
     $jobStates = Invoke-RestMethod -Uri "$serviceUrl/api/jobs" -TimeoutSec 5
     $runningJobs = @($jobStates | Where-Object { $_.status -notin @('completed', 'failed', 'cancelled', 'interrupted') })
@@ -50,8 +67,8 @@ if (-not (Test-QuantService)) {
     }
     if (-not $serviceReady) {
         if (Test-Path -LiteralPath $stderrPath) { Get-Content -LiteralPath $stderrPath -Tail 25 | Write-Host }
-        throw 'Backend startup failed. See web_quant/runtime/server.stderr.log.'
+        throw 'Backend startup failed. See web_quant/runtime/server.stderr.log. For a fresh demo, open TryDemo.cmd.'
     }
 }
-Write-Host "Quant Web is ready: $serviceUrl"
+Write-Host "[3/3] Ready in $($timer.Elapsed.TotalSeconds)s: $serviceUrl"
 if (-not $NoBrowser) { Start-Process $serviceUrl }

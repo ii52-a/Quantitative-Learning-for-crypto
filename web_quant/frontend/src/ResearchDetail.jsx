@@ -139,6 +139,11 @@ export function Replay({ paths, folds = 0 }) {
           <div className="muted">
             各周期预热 {first.warmup} 根 · 收盘信号，下一根开盘执行 · 时间均为 UTC 开盘时间
           </div>
+          {data.map((d,i)=><div key={i} style={{overflow:"auto",maxHeight:220}}>
+            <strong>{letters[i]} · 当前页成交 {d.fills?.length || 0} 笔</strong>
+            {d.fills?.length>0 && <table><thead><tr><th>成交时间 UTC</th><th>操作</th><th>成交价</th><th>数量</th><th>手续费</th></tr></thead>
+            <tbody>{d.fills.map((f,j)=><tr key={j}><td>{new Date(f.minute).toISOString().slice(0,16).replace("T"," ")}</td><td>{f.reason==="entry"?"开仓":"平仓"}</td><td>{f.price}</td><td>{f.qty}</td><td>{f.fee}</td></tr>)}</tbody></table>}
+          </div>)}
           <Plot title="收盘价" data={[first]} field="close" cursor={cursor} />
           <div className="study-section">
             {data.map((d, i) => (
@@ -469,13 +474,13 @@ export function SearchDetail({
                 <input
                   type="number"
                   min={completed + 1}
-                  max={unique}
+                  max={Math.min(unique,50000)}
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                 />
               </label>
               <button
-                disabled={busy || budget <= completed || budget > unique}
+                disabled={busy || budget <= completed || budget > Math.min(unique,50000)}
                 onClick={() => submit(base + "/resume", { budget: Number(budget) })}
               >
                 续跑

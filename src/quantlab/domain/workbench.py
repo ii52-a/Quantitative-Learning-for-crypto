@@ -2,13 +2,13 @@
 
 from datetime import date
 from decimal import Decimal
-from itertools import product
 from math import prod
 from typing import Literal
 
 from pydantic import Field
 
 from .experiments import Direction, IsolatedRisk, Model, Origin, StudyId
+from .large_space import blocks
 from .market import MarketInput
 from .scope import Range
 from .scoring import Method, Scoring
@@ -102,6 +102,15 @@ PRESETS = {
         },
     ),
 }
+PRESETS["macd_rsi"] = dict(
+    name="MACD + RSI 趋势确认",
+    axes={
+        **{k: PRESETS["macd"]["axes"][k] for k in ("fast", "slow", "signal")},
+        "period": axis("RSI 周期", 14, values=[7, 14, 21]),
+        "threshold": axis("RSI 分界", 50, 0, 100, 0.1, [45, 50, 55], "点"),
+    },
+    relations=PRESETS["macd"]["relations"],
+)
 ATR = axis("ATR 周期", 14)
 
 
@@ -109,7 +118,7 @@ class Desk(Model):
     study_id: StudyId
     market: MarketInput
     origin: Origin = "user"
-    preset: Literal["macd", "ema", "rsi", "boll", "sma", "dual", "atr"] = "macd"
+    preset: Literal["macd", "ema", "rsi", "boll", "sma", "dual", "atr", "macd_rsi"] = "macd"
     direction: Direction = "long"
     axes: dict[str, list[Decimal] | Range] = Field(default_factory=dict, max_length=32)
     method: Method = "grid"
@@ -166,8 +175,8 @@ class Desk(Model):
                     raise ValueError(f"{desc['label']} 需使用整数范围和步长")
                 values = values.values()
             raw *= len(values)
-            if not values or raw > 50000:
-                raise ValueError("参数组合须为 1 至 50,000 组")
+            if not values or len(values) > 50000:
+                raise ValueError("单个参数须为 1 至 50,000 组")
             if any(
                 not desc["min"] <= v <= desc["max"] or (desc["type"] == "integer" and v != int(v))
                 for v in values
@@ -186,7 +195,7 @@ class Desk(Model):
         def side(short):
             up, down = ("cross_down", "cross_up") if short else ("cross_up", "cross_down")
             gt, lt = ("lt", "gt") if short else ("gt", "lt")
-            if self.preset == "macd":
+            if self.preset in ("macd", "macd_rsi"):
                 params = {k: ref(k) for k in ("fast", "slow", "signal")}
                 hist = dict(indicator="macd_hist", macd=params)
 
@@ -194,6 +203,9 @@ class Desk(Model):
                     return ref(k) if k in self.axes and self.axes[k] != [0] else 0
 
                 entry = rule(up, hist, level("sell" if short else "buy"))
+                if self.preset == "macd_rsi":
+                    line = dict(indicator="rsi", period=ref("period"))
+                    entry = dict(op="all", rules=[entry, rule(gt, line, ref("threshold"))])
                 if self.zero_filter:
                     entry = dict(
                         op="all", rules=[entry, rule(gt, dict(indicator="macd", macd=params), 0)]
@@ -269,31 +281,14 @@ class Desk(Model):
                 "当前方向或模式未使用 " + ", ".join(fields[k]["label"] for k in sorted(inactive))
             )
         relations = [r for r in preset.get("relations", []) if r.left in space and r.right in space]
-        reasons = {}
-        dormant = 0
-        for row in product(*space.values()):
-            params = dict(zip(space, row, strict=True))
-            for r in relations:
-                if not r.accepts(params):
-                    reason = (
-                        "慢线与信号线之和不能超过 301"
-                        if r.sum_limit
-                        else ("快线须小于慢线" if r.left == "fast" else "低位须小于高位")
-                    )
-                    reasons[reason] = reasons.get(reason, 0) + 1
-                    break
-            else:
-                # ATR period has no effect if both distances are disabled.
-                if (
-                    self.atr
-                    and not (params.get("stop") or params.get("take"))
-                    and params["atr_period"] != space["atr_period"][0]
-                ):
-                    dormant += 1
         count = prod(map(len, space.values()))
-        valid = count - sum(reasons.values()) - dormant
-        if not valid:
-            raise ValueError("、".join(reasons))
-        return dict(strategy=strategy, space=space, relations=relations), dict(
-            valid=valid, duplicates=raw - count + dormant, rejected=reasons
-        )
+        _, valid, reasons, dormant = blocks(space, relations)
+        large = count > 50000
+        if large and self.method not in ("auto", "random", "grid"):
+            raise ValueError("超过 5 万组请使用自动、随机或网格搜索")
+        return dict(
+            **({"numeric_grid": True} if large else {}),
+            strategy=strategy,
+            space=space,
+            relations=relations,
+        ), dict(valid=valid, duplicates=raw - count + dormant, rejected=reasons)

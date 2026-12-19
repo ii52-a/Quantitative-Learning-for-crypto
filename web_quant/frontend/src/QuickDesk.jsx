@@ -3,12 +3,13 @@ import React, { useEffect, useState } from "react";
 import { ArrowUpRight, FileText, ChevronRight } from "lucide-react";
 import { active, api, numberText as num, statusNames, timeText } from "./api";
 import { Settings } from "./DeskSettings";
-import { Heatmap } from "./ResearchDetail";
+import { Heatmap, Replay } from "./ResearchDetail";
 import { Equity, Trajectory } from "./DeskCharts";
 import { Ranking, Compare, Breakdown } from "./Scoring";
 import { Validation, methodName } from "./Results";
 
 function QuickResult({ report, go }) {
+  const [replay, toggleReplay] = useState(false);
   const [index, focus] = useState(0),
     [saving, save] = useState(false),
     [error, fail] = useState("");
@@ -42,7 +43,7 @@ function QuickResult({ report, go }) {
         </span>
       </div>
       <p className="result-caption">
-        {plan.hypothesis} ·{" "}
+        {plan.hypothesis} · {plan.costs.leverage} 倍杠杆 ·{" "}
         {unique > 1 &&
           methodName[report.sampler?.method || plan.method] +
             " · 已算 " +
@@ -71,10 +72,15 @@ function QuickResult({ report, go }) {
           study={plan.study_id}
         />
       )}
+      {row && <details onToggle={e=>toggleReplay(e.currentTarget.open)}>
+        <summary>查看行情、信号与成交明细</summary>
+        {replay && <Replay key={row.trial_id} folds={row.folds.length} paths={["searches/"+plan.study_id+"/trials/"+row.trial_id+"/replay"]}/>}
+      </details>}
       <Trajectory study={plan.study_id} completed={completed} />
       {unique > 1 && Object.keys(plan.space).length > 0 && (
         <Heatmap report={report} />
       )}
+      {!report.final && completed < Math.min(unique,50000) && <small>想继续计算？打开「查看详情与回放」，设置累计预算后续跑，已完成的组合会保留。</small>}
       <div className="quick-actions">
         {row&&<SaveCandidate key={row.trial_id} row={row} go={go}/>}
         <button onClick={() => go("saved")}>我的版本</button>

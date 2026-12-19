@@ -82,6 +82,8 @@ def selection(plan, size):
     cost = minutes * (plan.split.train + plan.split.validation) * plan.split.folds
     method = plan.method
     reason = "手动选择"
+    if plan.numeric_grid and method == "auto":
+        method, reason = "random", "大空间按预算无放回抽样"
     if method == "auto":
         if plan.budget >= size:
             method, reason = "grid", "预算足够，按顺序遍历所有有效组合"
