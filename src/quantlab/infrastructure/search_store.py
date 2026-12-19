@@ -218,6 +218,13 @@ class SearchStore:
             for (raw,) in db.execute("SELECT payload FROM results ORDER BY rowid"):
                 yield json.loads(raw)
 
+    def eligible_points(self):
+        """Only read evaluated index coordinates and scores for local sensitivity."""
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            for indices, score in db.execute("""SELECT json_extract(payload,'$.indices'),
+                json_extract(payload,'$.score') FROM results WHERE json_extract(payload,'$.eligible')"""):
+                yield json.loads(indices), score
+
     def trajectory(self, *, training=False):
         """Read consistent, bounded sparkline data without transferring full reports."""
         with closing(sqlite3.connect(self.path)) as db:

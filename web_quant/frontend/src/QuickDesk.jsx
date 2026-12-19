@@ -1,3 +1,4 @@
+import { CandidateReview } from "./CandidateReview";
 import {SaveCandidate} from "./SavedStrategies";
 import React, { useEffect, useState } from "react";
 import { ArrowUpRight, FileText, ChevronRight } from "lucide-react";
@@ -8,7 +9,7 @@ import { Equity, Trajectory } from "./DeskCharts";
 import { Ranking, Compare, Breakdown } from "./Scoring";
 import { Validation, methodName } from "./Results";
 
-function QuickResult({ report, go }) {
+function QuickResult({ report, go, launch }) {
   const [replay, toggleReplay] = useState(false);
   const [index, focus] = useState(0),
     [saving, save] = useState(false),
@@ -48,12 +49,12 @@ function QuickResult({ report, go }) {
           methodName[report.sampler?.method || plan.method] +
             " · 已算 " +
             completed +
-            " 组，入榜 " +
+            " 组，淘汰 " + (completed-eligible) + " 组，入榜 " +
             eligible +
             " 组 · " +
             (report.exhausted
               ? "已穷尽"
-              : "剩余 " + (unique - completed) + " 组") +
+              : "剩余预算 " + Math.max(0,plan.budget-completed) + " 组") +
             " · "}
         {report.final
           ? "已封存，仅展示验证结果"
@@ -63,6 +64,7 @@ function QuickResult({ report, go }) {
       </p>
       {row && <Validation key={row.trial_id} row={row} />}
       <Ranking {...{ report, index, focus }} />
+      {row && unique > 1 && <CandidateReview key={"review-"+row.trial_id} {...{report,row,launch,go}} />}
       <Breakdown row={row} />
       {unique > 1 && <Compare report={report} />}
       {row && (
@@ -82,7 +84,7 @@ function QuickResult({ report, go }) {
       )}
       {!report.final && completed < Math.min(unique,50000) && <small>想继续计算？打开「查看详情与回放」，设置累计预算后续跑，已完成的组合会保留。</small>}
       <div className="quick-actions">
-        {row&&<SaveCandidate key={row.trial_id} row={row} go={go}/>}
+        {row && unique===1 && <SaveCandidate key={row.trial_id} row={row} go={go}/>}
         <button onClick={() => go("saved")}>我的版本</button>
         <button onClick={() => go("research", { study: plan.study_id })}>
           查看详情与回放
@@ -240,7 +242,7 @@ export function QuickDesk({ state, jobs, cancel, go, submitted, openConfig }) {
                 </p>
               )}
               {report ? (
-                <QuickResult key={study} report={report} go={go} />
+                <QuickResult key={study} report={report} go={go} launch={launch} />
               ) : error ? (
                 <p role="alert">{error}</p>
               ) : study ? (

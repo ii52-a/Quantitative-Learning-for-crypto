@@ -140,3 +140,107 @@ def experiment(root, trial_id, offset, limit):
     trace = {}
     summary = run(spec, trace=trace)
     return pack(trace, summary, trial.summary.model_dump(), offset, limit)
+
+
+def refill(root, study, trial_id):
+    """Independently replay indexed and single-point rules against one development pin."""
+    from statistics import mean, pstdev
+    from uuid import uuid4
+
+    from quantlab.domain.mapping import describe
+    from quantlab.domain.search import digest
+
+    meta, rows, _ = load(SearchStore(root, study), trial_id=trial_id)
+    if not rows:
+        raise LookupError("研究中没有该候选")
+    row = rows[0]
+    original = SearchPlan.model_validate(meta["plan"])
+    market = meta["market"]
+    params, rules = original.expand(row["indices"])
+    if (
+        params != row["params"]
+        or describe(original, market, rules, WARMUP).evaluation_id != row["evaluation_id"]
+    ):
+        raise ValueError("候选与原始研究不一致")
+    fixed = SearchPlan.model_validate(
+        {
+            **original.model_dump(),
+            "study_id": "single-" + uuid4().hex,
+            "market": {k: market[k] for k in ("dataset", "symbol", "interval", "version", "start")},
+            "method": "grid",
+            "budget": 1,
+            "numeric_grid": False,
+            "space": {k: [v[row["indices"][k]]] for k, v in original.space.items()},
+        }
+    )
+    candidates, _ = fixed.candidates()
+    _, selected = fixed.expand(candidates[next(iter(candidates))])
+    if rules != selected:
+        raise ValueError("回填规则变化，已停止复算")
+
+    fee_returns = []
+
+    def traces(plan, strategy):
+        evaluator = Evaluator(root, plan, market)
+        events = evaluator.signals.events(strategy)
+        for i, (a, b, c) in enumerate(plan.split.windows()):
+            for segment, region in (("train", slice(a, b)), ("validation", slice(b, c))):
+                trace = {}
+                expected = row["folds"][i][segment]
+                actual = execute(
+                    evaluator.spec,
+                    evaluator.frame[region],
+                    events[region],
+                    trace=trace,
+                    tape=evaluator.tape,
+                    protection=strategy.protection,
+                    with_metrics="analytics" in expected,
+                ).model_dump()
+                if plan is fixed and segment == "validation" and 0 < plan.costs.fee_rate <= 0.025:
+                    stressed = evaluator.spec.model_copy(
+                        update={"fee_rate": plan.costs.fee_rate * 2}
+                    )
+                    fee_returns.append(
+                        execute(
+                            stressed,
+                            evaluator.frame[region],
+                            events[region],
+                            tape=evaluator.tape,
+                            protection=strategy.protection,
+                        ).return_pct
+                    )
+                if actual != expected:
+                    raise ValueError(f"第 {i + 1} 折 {segment} 汇总与原记录不一致")
+                yield dict(
+                    fold=i + 1,
+                    segment=segment,
+                    fills=len(trace["fills"]),
+                    fingerprint=digest(trace["fills"]),
+                )
+
+    reference = list(traces(original, rules))
+    if reference != list(traces(fixed, selected)):
+        raise ValueError("回填后的逐笔成交与原候选回放不一致")
+    returns = [fold["validation"]["return_pct"] for fold in row["folds"]]
+    adjacent = []
+    for indices, score in SearchStore(root, study).eligible_points():
+        if (
+            indices.keys() == row["indices"].keys()
+            and sum(abs(i - row["indices"][k]) for k, i in indices.items()) == 1
+        ):
+            adjacent.append(score)
+    return dict(
+        stability=dict(
+            worst=min(returns),
+            mean=mean(returns),
+            deviation=pstdev(returns),
+            double_fee=mean(fee_returns) if fee_returns else None,
+            neighbors=len(adjacent),
+            neighbor_mean=mean(adjacent) if adjacent else None,
+        ),
+        plan=fixed.model_dump(mode="json"),
+        trial_id=trial_id,
+        segments=reference,
+        fills=sum(s["fills"] for s in reference),
+        eligible=row["eligible"],
+    )

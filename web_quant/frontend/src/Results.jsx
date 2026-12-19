@@ -33,6 +33,7 @@ export const labels = {
   lower: "低位",
   upper: "高位",
   period: "周期",
+  threshold: "RSI 分界",
   direction: "方向",
   buy: "买入",
   sell: "卖出",

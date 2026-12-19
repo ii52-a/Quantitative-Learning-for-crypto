@@ -659,3 +659,40 @@ def test_workspace_versions_across_clients(web, tmp_path):
         == web.post(url + "/" + key + "/tune", json=body).json()["plan"]
     )
     assert cli("search", "version-report", key) == web.post(url + "/" + key + "/archive").json()
+
+
+def test_candidate_refill(web):
+    desk = dict(
+        study_id="refill",
+        market=dict(dataset="demo", interval="1m"),
+        preset="macd_rsi",
+        train=500,
+        validation=500,
+        folds=2,
+        test=100,
+        fee_pct=0.07,
+        axes=dict(fast=[8, 12], stop=[1.5], take=[2]),
+        budget=2,
+        min_trades=0,
+    )
+    plan = web.post("/api/research/desk", json=desk).json()["plan"]
+    url = "/api/research/searches"
+    complete(web, web.post(url, json=plan))
+    row = web.get(url + "/refill/trials").json()[1]
+    base = url + "/refill/trials/" + row["trial_id"]
+    response = web.post(base + "/refill")
+    assert response.status_code == 200, response.text
+    result = response.json()
+    fixed = result["plan"]
+    assert result["stability"]["double_fee"] is not None
+    verify = cli("search", "refill", "--study", "refill", "--trial-id", row["trial_id"])
+    assert verify["segments"] == result["segments"] and verify["stability"] == result["stability"]
+    assert result["trial_id"] == row["trial_id"] and len(result["segments"]) == 4
+    assert fixed["costs"] == plan["costs"] and fixed["market"] == plan["market"]
+    assert fixed["split"] == plan["split"] and fixed["budget"] == 1
+    assert {k: v[0] for k, v in fixed["space"].items()} == row["params"]
+    complete(web, web.post(url, json=fixed))
+    copy = web.get(url + "/" + fixed["study_id"] + "/trials").json()[0]
+    assert copy["folds"] == row["folds"] and copy["reused"]
+    assert web.get(url + "/refill").json()["final"] is None
+    assert web.post(url + "/refill/trials/unknown/refill").status_code == 404

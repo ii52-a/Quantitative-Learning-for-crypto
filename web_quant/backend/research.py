@@ -402,3 +402,10 @@ def import_draft(payload: SearchPlan, source: str = Query(min_length=1, max_leng
 @router.get("/drafts")
 def workspace_drafts():
     return Versions(workspace()).drafts()
+
+
+@router.post("/searches/{study}/trials/{trial_id}/refill")
+def refill_candidate(study: StudyId, trial_id: str):
+    from quantlab.application.replay import refill
+
+    return refill(workspace(), study, trial_id)

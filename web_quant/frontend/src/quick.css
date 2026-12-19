@@ -480,3 +480,25 @@
     box-shadow: 0 0 0 6px var(--panel);
   }
 }
+.candidate-review {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  margin-block: 14px;
+  background: #162530;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.candidate-review > button { justify-self: start; }
+.candidate-changes { display: flex; flex-wrap: wrap; gap: 6px; }
+.candidate-changes span { padding: 5px 8px; color: #83dfcb; background: #203941; border-radius: 4px; }
+.candidate-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px,1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.candidate-values input { display: block; width: 100%; margin-top: 5px; min-width: 0; }
+.candidate-values label { min-width: 0; font-size: 13px; }
+.candidate-check { display: grid; gap: 6px; padding: 10px; border-left: 2px solid var(--accent); }

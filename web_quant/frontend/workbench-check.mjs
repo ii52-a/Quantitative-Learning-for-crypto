@@ -84,7 +84,15 @@ try {
     await button("开始调参").click();
     await expect(page.locator(".result-caption")).toContainText("已算 2 组",{timeout:90000});
     expect(failures).toEqual([]);
-    console.log("First run and joint search passed.");
+    await button("回填并复算").click();
+    await expect(page.locator(".candidate-review")).toContainText("复算一致",{timeout:60000});
+    await expect(label("回填快线")).not.toHaveValue("");
+    await label("回填止损").fill("1.25");
+    await button("按原行情和费用另跑单组").click();
+    await expect(page.locator(".quick-output h2")).toHaveText("回测结果",{timeout:60000});
+    await expect(page.locator(".quick-output")).toContainText("1.25");
+    expect(failures).toEqual([]);
+    console.log("First run, joint search and refill passed.");
   } else {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(button("创建示例并开始回测")).toBeEnabled();

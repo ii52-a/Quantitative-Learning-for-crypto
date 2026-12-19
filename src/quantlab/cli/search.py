@@ -108,7 +108,7 @@ def plan(
 
 @search.command()
 def validate(path: Path, json_output: Compact = False):
-    """Validate every expanded rule without accessing markets."""
+    """Validate the materialized candidate index without accessing markets."""
     from quantlab.application.sampling import selection
     from quantlab.application.scoring import formula
 
@@ -116,9 +116,9 @@ def validate(path: Path, json_output: Compact = False):
     candidates, higher = plan.candidates()
     emit(
         dict(
-            unique=len(candidates),
+            unique=candidates.expansion.get("available", len(candidates)),
             expansion=candidates.expansion,
-            sampler=selection(plan, len(candidates)),
+            sampler=selection(plan, candidates.expansion.get("available", len(candidates))),
             formula=formula(plan),
             higher=higher,
             windows=list(plan.split.windows()),
@@ -404,3 +404,13 @@ def version_report(identifier: str, json_output: Compact = False):
     from quantlab.application.versions import archive
 
     emit(archive(workspace(), identifier, "cli"), json_output)
+
+
+@search.command()
+def refill(
+    study: Study, trial_id: str = typer.Option(..., "--trial-id"), json_output: Compact = False
+):
+    """Replay a pinned candidate and return a single-point plan, without using the holdout."""
+    from quantlab.application.replay import refill as replay_fixed
+
+    emit(replay_fixed(workspace(), study, trial_id), json_output)

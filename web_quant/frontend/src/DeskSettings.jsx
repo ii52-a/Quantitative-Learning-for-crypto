@@ -323,7 +323,13 @@ export function Settings({ state, busy, launch, openConfig, go }) {
         timeoutMs: 60000,
       });
       if (edit) openConfig(plan, !tuning);
-      else await launch(plan);
+      else {
+        if (tuning) {
+          const baseline = Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.fixed]));
+          sessionStorage.setItem("baseline."+plan.study_id, JSON.stringify(baseline));
+        }
+        await launch(plan);
+      }
     } catch (e) {
       fail(e.message);
     } finally {
