@@ -499,3 +499,51 @@ def test_original_fold_reuse_requires_checked_replay(tmp_path, monkeypatch):
     assert new["folds"] == old["folds"] and mapping.lookup(old["evaluation_id"]) == before
     result = rerank(tmp_path, "new", Scoring(objective="sharpe"))
     assert result["eligible"] == int(new["eligible"])
+
+
+@pytest.mark.parametrize(
+    ("override", "leverage", "reason"),
+    [
+        (dict(trades=2, return_pct=999), 1, "交易数"),
+        ({}, 4, "杠杆"),
+        (dict(max_drawdown_pct=21), 1, "最大回撤"),
+        (dict(isolated={"status": "liquidated"}), 1, "强平"),
+    ],
+)
+def test_hard_limits_before_scoring(override, leverage, reason):
+    from quantlab.application.scoring import score_folds
+
+    p = plan(min_trades=5, costs=dict(leverage=leverage), safety={})
+    ok = dict(
+        trades=5, return_pct=25, max_drawdown_pct=20, win_rate=50, isolated={"status": "completed"}
+    )
+    for segment in ("train", "validation"):
+        folds = [dict(train=ok, validation=ok) for _ in range(2)]
+        folds[1][segment] = {**ok, **override}
+        out = score_folds(p, folds)
+        assert not out["eligible"] and out["score"] is None
+        assert reason in str(out["exclusions"])
+        assert out["train_score"] == (5 if leverage == 1 else None)
+        if segment == "validation":
+            assert out["validation_scores"][1]["contributions"] == {}
+
+
+def test_sealed_prices_do_not_change_search(tmp_path):
+    raw = sample(3000, START)
+    changed = raw.with_columns(
+        pl.when(pl.col("open_time") >= raw["open_time"][2900])
+        .then(pl.col(k) * 1.2)
+        .otherwise(pl.col(k))
+        .alias(k)
+        for k in ("open", "high", "low", "close")
+    )
+    histories = []
+    for name, frame in (("base", raw), ("changed", changed)):
+        publish(tmp_path, name, frame)
+        p = plan(study_id=name, market={"dataset": name}, safety={}, method="anneal")
+        rows = []
+        run(tmp_path, p, on_result=rows.append)
+        histories.append(
+            [(r["candidate"], r["train_score"], r["score"], r["eligible"]) for r in rows]
+        )
+    assert histories[0] and histories[0] == histories[1]

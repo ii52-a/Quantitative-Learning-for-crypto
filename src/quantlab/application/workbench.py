@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from quantlab.data.bars import bounds
 from quantlab.data.catalog import Snapshot
 from quantlab.data.service import shift
+from quantlab.domain.scoring import SafetyLimits
 from quantlab.domain.search import SearchPlan
 from quantlab.domain.workbench import ATR, COMMON, PRESETS, Desk
 
@@ -83,6 +84,11 @@ def inspect_window(root, d):
         end = shift(start, tf, count)
     if min(train, validation) < 30 or count + d.test > 1000000:
         raise ValueError("训练和验证各需至少 30 根，合计含留出不超过 100 万根")
+    # Preserve the selected date range. Put leftover bars in training.
+    validation, remainder = divmod(validation, d.folds)
+    train += remainder
+    if validation < 30:
+        raise ValueError("每个滚动验证窗口至少需 30 根，请减少窗口数或增加行情")
     warm = shift(start, tf, -WARMUP)
     finish = shift(end, tf, d.test)
 
@@ -131,7 +137,7 @@ def inspect_window(root, d):
             version=snap.version,
             start=start,
         ),
-        dict(train=train, validation=validation, folds=1, test=d.test),
+        dict(train=train, validation=validation, folds=d.folds, test=d.test),
         dict(
             warmup=warm,
             start=start,
@@ -148,6 +154,11 @@ def inspect_window(root, d):
 def compile_plan(root, d: Desk):
     params, stats = d.expand()
     market, split, period = inspect_window(root, d)
+    safety = d.safety or (SafetyLimits() if stats["valid"] > 1 else None)
+    if safety and d.leverage > safety.leverage_cap:
+        raise ValueError(
+            f"当前杠杆 {d.leverage} 倍超过优化上限 {safety.leverage_cap} 倍，请降低杠杆"
+        )
     plan = SearchPlan(
         study_id=d.study_id,
         origin=d.origin,
@@ -162,7 +173,8 @@ def compile_plan(root, d: Desk):
         ),
         method=d.method,
         scoring=d.scoring,
-        min_trades=d.min_trades,
+        safety=safety,
+        min_trades=5 if safety and "min_trades" not in d.model_fields_set else d.min_trades,
         drawdown_weight=d.drawdown_weight,
         budget=min(d.budget, stats["valid"]),
         seed=d.seed,

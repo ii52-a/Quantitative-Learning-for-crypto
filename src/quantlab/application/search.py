@@ -187,12 +187,12 @@ def finalize(root, study):
         meta, ranked, final = load(store, ranked=True, limit=1)
         if final:
             return final
-        if not ranked:
-            raise ValueError("No eligible candidates")
-        winner = ranked[0]
         plan = SearchPlan.model_validate(meta["plan"])
         if not plan.split.test:
             raise ValueError("本次学习未预留测试段，无法封存")
+        if not ranked:
+            raise ValueError("No eligible candidates")
+        winner = ranked[0]
         _, strategy = plan.expand(winner["indices"])
         evaluator = Evaluator(root, plan, meta["market"], final=True)
         final = dict(

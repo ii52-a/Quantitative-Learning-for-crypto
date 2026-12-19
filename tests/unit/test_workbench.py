@@ -185,3 +185,16 @@ def test_ranked_space_matches_exhaustive(preset, axes):
     sampled, _ = plan.model_copy(update={"numeric_grid": True, "method": "random"}).candidates()
     assert stats["valid"] == len(exhaustive) == len(sampled)
     assert set(exhaustive) == set(sampled)
+
+
+def test_window_guards(tmp_path):
+    create_preview(tmp_path)
+    d = request(axes=dict(fast=[9, 12]), folds=3, test=100)
+    result = compile_plan(tmp_path, d)
+    plan = SearchPlan(**result["plan"])
+    assert plan.min_trades == 5 and plan.safety.leverage_cap == 3
+    assert plan.split.development == 2000 and plan.split.validation == 333
+    with pytest.raises(ValueError, match="上限"):
+        compile_plan(tmp_path, d.model_copy(update={"leverage": 4}))
+    with pytest.raises(ValueError, match="至少"):
+        compile_plan(tmp_path, d.model_copy(update={"folds": 50}))

@@ -19,6 +19,13 @@ Metric = Literal[
 Method = Literal["grid", "random", "tpe", "anneal", "auto"]
 
 
+class SafetyLimits(Model):
+    """Eligibility thresholds, separate from account-level execution stops."""
+
+    leverage_cap: int = Field(3, ge=1, le=125, strict=True)
+    drawdown_pct: float = Field(20, gt=0, le=100)
+
+
 class Bounds(Model):
     low: float | None = None
     high: float | None = None

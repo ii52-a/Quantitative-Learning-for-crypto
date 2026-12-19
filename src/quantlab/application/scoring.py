@@ -95,6 +95,31 @@ def grade(plan, summary, validation):
     for k, v in data.items():
         if v is None:
             missing.setdefault(k, "旧记录缺少指标")
+    failures = []
+    gap = 0.0
+    if plan.safety:
+        checks = [
+            ("交易数", summary["trades"], plan.min_trades, "<"),
+            ("杠杆", plan.costs.leverage, plan.safety.leverage_cap, ">"),
+            ("最大回撤 %", dd, plan.safety.drawdown_pct, ">"),
+        ]
+        for label, value, limit, op in checks:
+            if value < limit if op == "<" else value > limit:
+                failures.append(f"{label} {value:g} {op} {limit:g}")
+                gap += abs(value - limit) / max(limit, 1)
+        status = summary["isolated"]["status"]
+        if status != "completed":
+            failures.append("强平" if status == "liquidated" else "风控停止")
+            gap += 1
+        if failures:
+            return dict(
+                score=None,
+                metrics=data,
+                missing=missing,
+                contributions={},
+                reasons=failures,
+                distance=gap,
+            )
     parts = {k: None if data[k] is None else w * data[k] for k, w in weights(plan).items()}
     score = None if None in parts.values() else sum(parts.values())
     reasons = []
@@ -135,21 +160,25 @@ def score_folds(plan, folds):
     reasons = []
     distance = 0
     for i, (fold, g) in enumerate(zip(folds, grades, strict=True), 1):
-        for name, m in fold.items():
+        if plan.safety:
+            training = train if i == 1 else grade(plan, fold["train"], False)
+            reasons.extend(f"第 {i} 折训练{r}" for r in training["reasons"])
+            distance += training["distance"]
+        for name, m in () if plan.safety else fold.items():
             status = m["isolated"]["status"]
             if status != "completed":
                 reasons.append(
                     f"第 {i} 折{'训练' if name == 'train' else '验证'}{'强平' if status == 'liquidated' else '风控停止'}"
                 )
                 distance += 1
-        reasons.extend(f"第 {i} 折{r}" for r in g["reasons"])
+        reasons.extend(f"第 {i} 折验证{r}" for r in g["reasons"])
         distance += g["distance"]
     scores = [g["score"] for g in grades]
     return dict(
         folds=folds,
         train_score=train["score"],
         validation_scores=grades,
-        score=mean(scores) if None not in scores else None,
+        score=mean(scores) if None not in scores and not (plan.safety and reasons) else None,
         eligible=not reasons,
         exclusions=reasons,
         distance=distance,

@@ -11,7 +11,7 @@ from .experiments import Direction, IsolatedRisk, Model, Origin, StudyId
 from .large_space import blocks
 from .market import MarketInput
 from .scope import Range
-from .scoring import Method, Scoring
+from .scoring import Method, SafetyLimits, Scoring
 from .search import Relation
 
 
@@ -122,6 +122,7 @@ class Desk(Model):
     direction: Direction = "long"
     axes: dict[str, list[Decimal] | Range] = Field(default_factory=dict, max_length=32)
     method: Method = "grid"
+    safety: SafetyLimits | None = Field(None, exclude_if=lambda v: v is None)
     scoring: Scoring | None = Field(None, exclude_if=lambda v: v is None)
     min_trades: int = Field(1, ge=0, le=1000000)
     drawdown_weight: float = Field(1, ge=0, le=10000)
@@ -132,6 +133,7 @@ class Desk(Model):
     offset_minutes: int = Field(0, ge=-720, le=840)
     train: int = Field(1000, ge=30, le=1000000)
     validation: int = Field(1000, ge=30, le=1000000)
+    folds: int = Field(1, ge=1, le=100)
     train_pct: int = Field(70, ge=1, le=99)
     test: int = Field(0, ge=0, le=1000000)
     fee_pct: Decimal = Field(Decimal("0.04"), ge=0, le=5)

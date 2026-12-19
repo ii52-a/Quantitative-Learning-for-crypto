@@ -106,7 +106,10 @@ const initial = {
   funding_rate: 0,
   method: "auto",
   objective: "composite",
-  minimum: 1,
+  minimum: 5,
+  leverage_cap: 3,
+  risk_dd: 20,
+  folds: 1,
   penalty: 1,
   seed: 42,
   weights: { return_pct: 1, max_drawdown_pct: -1 },
@@ -184,6 +187,8 @@ export function Settings({ state, busy, launch, openConfig, go }) {
       ? {
           scoring: scoreRequest(s),
           min_trades: s.minimum,
+          folds: s.folds,
+          safety: {leverage_cap: Number(s.leverage_cap), drawdown_pct: s.risk_dd},
           drawdown_weight: s.penalty,
           seed: s.seed,
         }
@@ -480,7 +485,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
             学习 {w.bars} 根 · 无缺口 · 预热 {schema.warmup} 根<br />
             {utc(w.start)} 至 {utc(w.end)} UTC（不含）
             <br />
-            训练 {plan.split.train} 根 · 验证 {plan.split.validation} 根
+            训练 {plan.split.train} 根 · 验证 {plan.split.folds} × {plan.split.validation} 根
             {plan.split.test
               ? " · 另留 " + plan.split.test + " 根"
               : " · 未留出测试段"}
@@ -573,7 +578,7 @@ export function Settings({ state, busy, launch, openConfig, go }) {
         <details>
           <summary>{tuning ? "杠杆、费用与样本" : "费用与样本设置"}</summary>
           <div className="quick-pair">
-            {tuning && field("leverage", "杠杆倍数", 1, 125)}
+
             {field("allocation", "仓位 %", 0.01, 100, "any")}
             {field("fee_pct", "单边手续费 %", 0, 5, "any")}
             {field("slippage_bps", "滑点 bps", 0, 500, "any")}

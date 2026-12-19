@@ -10,7 +10,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from .experiments import BarCount, Direction, IsolatedRisk, Macd, Model, Origin, StudyId
 from .market import INTERVALS, MarketInput, interval
-from .scoring import Method, Scoring
+from .scoring import Method, SafetyLimits, Scoring
 
 Period = Annotated[int, Field(ge=2, le=299, strict=True)]
 Number = Annotated[float, Field(strict=True)]
@@ -391,6 +391,7 @@ class SearchPlan(Model):
         default_factory=dict
     )
     method: Method = "grid"
+    safety: SafetyLimits | None = Field(None, exclude_if=lambda v: v is None)
     scoring: Scoring | None = Field(None, exclude_if=lambda v: v is None)
     seed: int = Field(42, ge=0, le=2**32 - 1, strict=True)
     budget: int = Field(20, ge=1, le=50000, strict=True)

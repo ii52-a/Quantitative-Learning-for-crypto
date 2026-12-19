@@ -98,7 +98,15 @@ export function ScoreSettings({ s, update, data, field }) {
           value={s.objective}
           change={(objective) => update({ objective })}
         />
+        {field("folds", "滚动验证窗口", 1, 100)}
+      </div>
+      <strong>风险底线 · 强平直接淘汰</strong>
+      <small>每段训练和验证都要达标。杠杆始终固定，未达标时不自动放宽。</small>
+      <div className="quick-pair">
         {field("minimum", "每折最少交易", 0, 1000000)}
+        {field("risk_dd", "每段最大回撤 %", 0.01, 100, "any")}
+        {field("leverage", "杠杆倍数", 1, 125)}
+        {field("leverage_cap", "杠杆上限", 1, 125)}
       </div>
       {s.objective === "custom" && (
         <div className="score-fields">
@@ -148,7 +156,7 @@ export function ScoreSettings({ s, update, data, field }) {
         <button
           type="button"
           className="bare"
-          onClick={() => update({ bounds: {}, minimum: 1 })}
+          onClick={() => update({ bounds: {}, minimum: 5, leverage_cap: 3, risk_dd: 20 })}
         >
           恢复默认限制
         </button>
