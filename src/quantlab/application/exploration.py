@@ -83,13 +83,20 @@ def coverage(root, plan, study, limit):
 
 def next_candidate(root, plan, study):
     plan, candidates, market, history, sealed = snapshot(root, plan, study)
+    available = candidates.expansion.get("available", len(candidates))
+    if (
+        plan.numeric_grid
+        and len(history) == len(candidates)
+        and len(history) < min(available, 50000)
+    ):
+        candidates, _ = plan.model_copy(update={"budget": len(history) + 1}).candidates()
     info = dict(
         study_id=plan.study_id,
         market=market,
         method=plan.method,
         completed=len(history),
         budget=plan.budget,
-        unique=len(candidates),
+        unique=available,
     )
     if sealed or len(history) == len(candidates):
         return {**info, "status": "sealed" if sealed else "exhausted", "proposal": None}

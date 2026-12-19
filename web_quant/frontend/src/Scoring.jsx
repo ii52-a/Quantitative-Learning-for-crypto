@@ -88,6 +88,9 @@ export function ScoreSettings({ s, update, data, field }) {
           （每组约 {data.sampler.minutes_per_trial.toLocaleString()} 分钟行情）
         </small>
       )}
+      {["hybrid","evolution"].includes(s.method) && <small>
+        前 5 组随机探索，随后{s.method==="hybrid"?"优先细化训练高分区域":"交叉与变异训练优胜组合"}。建议预算至少 10 组。
+      </small>}
       {s.method === "anneal" && (
         <small>
           按参数列表相邻值探索。初温 1，每步降温 3%，只读取第一折训练分。

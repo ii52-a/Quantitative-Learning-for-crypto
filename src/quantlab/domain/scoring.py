@@ -16,7 +16,7 @@ Metric = Literal[
     "trades",
     "win_rate",
 ]
-Method = Literal["grid", "random", "tpe", "anneal", "auto"]
+Method = Literal["grid", "random", "tpe", "anneal", "evolution", "hybrid", "auto"]
 
 
 class SafetyLimits(Model):

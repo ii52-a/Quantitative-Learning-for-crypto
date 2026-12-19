@@ -346,8 +346,10 @@ def run(
     actor="unknown",
     job_id=None,
 ):
-    if not 1 <= workers <= 32 or (plan.method in ("tpe", "anneal", "auto") and workers != 1):
-        raise ValueError("Choose 1..32 workers, or 1 for TPE, annealing or auto")
+    if not 1 <= workers <= 32 or (
+        plan.method in ("tpe", "anneal", "evolution", "hybrid", "auto") and workers != 1
+    ):
+        raise ValueError("Choose 1..32 workers, or 1 for adaptive or automatic search")
     if plan.parent_version:
         from .versions import check_parent
 

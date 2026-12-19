@@ -167,7 +167,7 @@ def capabilities(json_output: Compact = False):
                 short_rules=["short_entry", "short_exit"],
                 simulation_reverse=True,
             ),
-            "search_methods": ["grid", "random", "tpe", "anneal", "auto"],
+            "search_methods": ["grid", "random", "tpe", "anneal", "evolution", "hybrid", "auto"],
             "adaptive_search": {
                 "method": "tpe",
                 "engine": "Optuna",

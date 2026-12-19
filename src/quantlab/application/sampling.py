@@ -5,6 +5,9 @@ import random
 
 def proposals(plan, candidates, records, *, sources=None, states=None):
     method = selection(plan, len(candidates))["method"]
+    if method in ("hybrid", "evolution"):
+        yield from adaptive(plan, candidates, records, sources)
+        return
     if method == "anneal":
         yield from annealing(plan, candidates, records, sources, states)
         return
@@ -89,6 +92,13 @@ def selection(plan, size):
             method, reason = "grid", "预算足够，按顺序遍历所有有效组合"
         elif plan.budget <= 5:
             method, reason = "random", "前 5 组仅采样，采用无放回随机"
+        elif (
+            plan.safety
+            and 10 <= plan.budget
+            and size <= 256
+            and all(type(v) in (float, int) for axis in plan.space.values() for v in axis)
+        ):
+            method, reason = "hybrid", "小型数值空间先探索，再细化训练表现较好的区域"
         elif cost >= 1000 or plan.budget >= 20:
             method, reason = "tpe", "单组成本较高或反馈充足，先采样 5 组再自适应"
         else:
@@ -170,4 +180,55 @@ def annealing(plan, candidates, records, sources, states):
         result = transition(state, key, row["train_score"])
         current, current_score = result["current"], result["current_score"]
         best, best_score = result["best"], result["best_score"]
+        step += 1
+
+
+def adaptive(plan, candidates, records, sources):
+    """Replay the same bounded proposal window from training-only observations."""
+    from itertools import islice
+
+    rng = random.Random(plan.seed)
+    order = list(candidates)
+    if not plan.numeric_grid:
+        rng.shuffle(order)
+    stream = iter(order)
+    pool = {k: candidates[k] for k in islice(stream, 64)}
+    axes = [k for k, v in sorted(plan.space.items()) if len(v) > 1]
+    elite = []
+    step = 0
+    while pool:
+        if step < 5 or not elite or step % 5 == 4 or not axes:
+            key = rng.choice(list(pool))
+            kind = "explore"
+        else:
+            target = dict(rng.choice(elite[:3])[2])
+            kind = "refine"
+            if plan.method == "evolution":
+                other = rng.choice(elite)[2]
+                for axis in axes:
+                    if rng.random() < 0.5:
+                        target[axis] = other[axis]
+                axis = rng.choice(axes)
+                target[axis] = rng.randrange(len(plan.space[axis]))
+                kind = "mutation"
+
+            def distance(k, target=target):
+                return sum(abs(pool[k][a] - target[a]) / (len(plan.space[a]) - 1) for a in axes)
+
+            key = min(pool, key=distance)
+        point = pool.pop(key)
+        if step == len(records):
+            if sources is not None:
+                sources[key] = kind
+            yield key
+        row = records[step]
+        if row["candidate"] != key:
+            raise ValueError("搜索历史与参数或种子不一致，无法续跑")
+        if row["train_score"] is not None:
+            elite.append((row["train_score"], key, point))
+            elite.sort(reverse=True)
+            del elite[8:]
+        fresh = next(stream, None)
+        if fresh is not None:
+            pool[fresh] = candidates[fresh]
         step += 1

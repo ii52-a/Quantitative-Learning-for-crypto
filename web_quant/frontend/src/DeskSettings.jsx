@@ -556,6 +556,8 @@ export function Settings({ state, busy, launch, openConfig, go }) {
                 onChange={(e) => update({ method: e.target.value })}
               >
                 <option value="auto">自动推荐</option>
+                <option value="hybrid">全局探索后细化</option>
+                <option value="evolution">进化搜索</option>
                 <option value="anneal">模拟退火</option>
                 <option value="tpe">贝叶斯 TPE</option>
                 <option value="grid">网格</option>

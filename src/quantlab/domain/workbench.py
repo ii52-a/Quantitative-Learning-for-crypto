@@ -286,8 +286,8 @@ class Desk(Model):
         count = prod(map(len, space.values()))
         _, valid, reasons, dormant = blocks(space, relations)
         large = count > 50000
-        if large and self.method not in ("auto", "random", "grid"):
-            raise ValueError("超过 5 万组请使用自动、随机或网格搜索")
+        if large and self.method not in ("auto", "random", "grid", "hybrid", "evolution"):
+            raise ValueError("超过 5 万组请使用自动、随机、网格、进化或全局探索后细化")
         return dict(
             **({"numeric_grid": True} if large else {}),
             strategy=strategy,

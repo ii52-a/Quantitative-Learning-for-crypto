@@ -198,3 +198,40 @@ def test_window_guards(tmp_path):
         compile_plan(tmp_path, d.model_copy(update={"leverage": 4}))
     with pytest.raises(ValueError, match="至少"):
         compile_plan(tmp_path, d.model_copy(update={"folds": 50}))
+
+
+@pytest.mark.parametrize("method", ["hybrid", "evolution"])
+def test_adaptive_stream_resume(method):
+    from itertools import islice
+
+    from quantlab.application.sampling import proposals
+
+    d = request(
+        preset="macd_rsi",
+        method=method,
+        axes=dict(
+            fast=list(range(3, 20)),
+            slow=list(range(20, 60)),
+            signal=list(range(3, 20)),
+            period=list(range(5, 20)),
+        ),
+    )
+    params, _ = d.expand()
+
+    def extend(records, budget):
+        p = SearchPlan(
+            study_id="resume",
+            origin="agent",
+            market=d.market,
+            hypothesis="resume",
+            method=method,
+            budget=budget,
+            **params,
+        )
+        candidates, _ = p.candidates()
+        assert len(candidates) == budget + 63
+        for k in islice(proposals(p, candidates, records), budget - len(records)):
+            records.append(dict(candidate=k, train_score=int(k[:4], 16)))
+        return records
+
+    assert extend(extend([], 8), 20) == extend([], 20)

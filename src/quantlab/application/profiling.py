@@ -237,7 +237,7 @@ def launch(root, plan, market, mode, workers):
 def benchmark(root, plan, workers, repeat, gpu):
     if not 1 <= workers <= 32 or not 1 <= repeat <= 20:
         raise ValueError("Expected 1..32 workers and 1..20 repetitions")
-    if plan.method in ("tpe", "anneal", "auto") and workers != 1:
+    if plan.method in ("tpe", "anneal", "evolution", "hybrid", "auto") and workers != 1:
         raise ValueError("Use one worker for adaptive search")
     # Resolve HEAD once locally. No network or synthetic fallback.
     snapshot = Snapshot(root, plan.market.dataset, plan.market.version)

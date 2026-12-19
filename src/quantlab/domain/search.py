@@ -348,7 +348,11 @@ class CandidateIndex(Mapping):
     def __init__(self, names, rows, expansion=None):
         self.expansion = expansion
         self.names = names
-        self.rows = dict(sorted(rows.items(), key=lambda item: item[1]))
+        self.rows = (
+            rows
+            if expansion and expansion.get("stream")
+            else dict(sorted(rows.items(), key=lambda item: item[1]))
+        )
 
     def __len__(self):
         return len(self.rows)
@@ -413,7 +417,7 @@ class SearchPlan(Model):
         mandatory = set(references(self.strategy))
         if self.numeric_grid:
             if (
-                self.method not in ("auto", "random", "grid")
+                self.method not in ("auto", "random", "grid", "hybrid", "evolution")
                 or mandatory != set(self.space)
                 or any(
                     any(type(x) not in (int, float) for x in axis) or len(set(axis)) != len(axis)
@@ -498,7 +502,10 @@ class SearchPlan(Model):
 
             groups, size, _, _ = blocks(self.space, self.relations)
             assignments = draw(
-                groups, size, self.budget, None if self.method == "grid" else self.seed
+                groups,
+                size,
+                min(50000, self.budget + (63 if self.method in ("hybrid", "evolution") else 0)),
+                None if self.method == "grid" else self.seed,
             )
         for count, indices in enumerate(assignments, 1):
             if count > 50000:
@@ -547,5 +554,10 @@ class SearchPlan(Model):
                 duplicates=count - rejected - len(unique),
                 valid=len(unique),
                 **({"available": size} if self.numeric_grid else {}),
+                **(
+                    {"stream": True}
+                    if self.numeric_grid and self.method in ("hybrid", "evolution")
+                    else {}
+                ),
             ),
         ), sorted(higher, key=INTERVALS.index)

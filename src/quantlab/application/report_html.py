@@ -277,6 +277,8 @@ def render(document):
             "random": "随机",
             "tpe": "TPE 调参",
             "anneal": "模拟退火",
+            "hybrid": "全局探索后细化",
+            "evolution": "进化搜索",
             "auto": "自动",
         }.get(data.get("sampler", {}).get("method", data["plan"].get("method")), "参数搜索")
         caption = (

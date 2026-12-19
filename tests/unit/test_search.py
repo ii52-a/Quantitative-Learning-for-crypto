@@ -133,7 +133,9 @@ def test_validation_and_grid():
     assert len(plan(strategy=dict(entry=UP, exit=DOWN), space={}).candidates()[0]) == 1
 
 
-@pytest.mark.parametrize("method", ["tpe", "random", "grid", "anneal", "auto"])
+@pytest.mark.parametrize(
+    "method", ["tpe", "random", "grid", "anneal", "auto", "hybrid", "evolution"]
+)
 def test_resume_identical_to_uninterrupted(method):
     p = generate("test", "demo", None, "1m", ["5m"], ["ema", "rsi"], [5, 10, 15], method, 20, 42)
     candidates, higher = p.candidates()
@@ -411,7 +413,7 @@ def test_validation_metrics_and_limits():
             plan(scoring=bad)
 
 
-@pytest.mark.parametrize("method", ["auto", "anneal", "tpe"])
+@pytest.mark.parametrize("method", ["auto", "anneal", "tpe", "hybrid", "evolution"])
 def test_adaptive_history_and_rerank(tmp_path, method, monkeypatch):
     from quantlab.application.exploration import next_candidate
     from quantlab.application.search import rerank

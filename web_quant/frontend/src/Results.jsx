@@ -7,6 +7,8 @@ export const methodName = {
   random: "随机",
   tpe: "贝叶斯 TPE",
   auto: "自动",
+  hybrid: "全局探索后细化",
+  evolution: "进化搜索",
   anneal: "模拟退火",
 };
 export const labels = {
